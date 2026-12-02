@@ -31,6 +31,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check shell syntax before starting the matrix
+        run: |
+          for script in scripts/*.sh; do bash -n "$script"; done
       - name: Verify the complete immutable environment release
         id: matrix
         run: python3 ci/consumer/prepare-matrix.py matrix >> "$GITHUB_OUTPUT"

@@ -14,3 +14,9 @@ Framework: exact scoped minified UIBMS CSS distribution from [05aafa60b114](http
 - Real-browser layout/contrast/keyboard/assistive technology testing and full paired frontend overhead measurements remain necessary before release-level claims. Current tests validate server-rendered semantics and scope, not comprehensive accessibility or performance certification.
 
 No product decision, diagnostic engine, storage schema or edition policy is changed. DIA-02 introduces diagnostic contracts and storage after DIA-01 acceptance.
+
+## First validation and targeted local browser checks
+
+The first run [46965031249](https://github.com/UIBMS/WPInternals/actions/runs/46965031249) passed packaging and isolated PHP checks. All four HTTP jobs failed due to a malformed shell test generated during implementation (not evidence of a plugin defect). Corrected the shell script, added local Bash syntax verification, and moved a syntax gate into the existing package job before matrix fan-out. Revalidate the exact fixed commit; no test removed.
+
+The first build artifact was independently downloaded, ZIP checksum verified, pinned CSS SHA-256 verified and isolated PHP 8.4.24 admin tests passed. Local Chromium 144 render fixture using the actual packaged dashboard markup and styles (not a full WordPress browser session) passed 320, 768 and 1440 px in both light and dark. Checked no horizontal overflow, 44 px disclosure target, keyboard open, settled details content, unchanged mock surrounding chrome, derived panel/inset geometry and sampled text contrast (light 17.93:1 and 7.81:1, dark 17.83:1 and 10.34:1). Reproduce with `python3 tests/browser-check.py --chromium /usr/bin/chromium` on a machine with PHP, Chromium and Python Playwright installed. No browser dependency added to the plugin or standard CI images. These are targeted checks, not a complete WCAG AAA, real-admin cross-browser or assistive technology audit.
