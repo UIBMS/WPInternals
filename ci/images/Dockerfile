@@ -16,8 +16,18 @@ ENV WP_CLI_ALLOW_ROOT=1 \
     WP_CLI_CACHE_DIR=/tmp/uibms-wp-cli-cache
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends ca-certificates curl git zip unzip \
+    . /etc/os-release; \
+    if [[ "$VERSION_CODENAME" == bullseye ]]; then \
+        test -r /usr/share/keyrings/debian-archive-keyring.gpg; \
+        printf '%s\n' \
+            'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://archive.debian.org/debian bullseye main' \
+            'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://archive.debian.org/debian-security bullseye-security main' \
+            > /etc/apt/sources.list; \
+        rm -f /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; \
+    fi; \
+    rm -rf /var/lib/apt/lists/*; \
+    apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update; \
+    DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y --no-install-recommends ca-certificates curl git zip unzip \
         default-mysql-client libzip-dev libonig-dev; \
     for ext in mysqli pdo_mysql mbstring zip; do \
         if ! php -r "exit(extension_loaded('$ext') ? 0 : 1);"; then \
