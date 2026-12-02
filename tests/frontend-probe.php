@@ -11,8 +11,21 @@ add_action('muplugins_loaded', function () {
 add_action('plugins_loaded', function () {
     $GLOBALS['wpi_test_boot_queries'] = $GLOBALS['wpdb']->num_queries - $GLOBALS['wpi_test_query_start'];
 }, PHP_INT_MIN);
+// Attribute WordPress HTTP API calls to this plugin during early request execution.
+add_filter('pre_http_request', function ($pre) {
+    $prefix = str_replace('\\', '/', WP_PLUGIN_DIR) . '/wp-internals/';
+    foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
+        if (isset($frame['file']) && strpos(str_replace('\\', '/', $frame['file']), $prefix) === 0) {
+            $GLOBALS['wpi_test_http_calls'] = isset($GLOBALS['wpi_test_http_calls']) ? $GLOBALS['wpi_test_http_calls'] + 1 : 1;
+            break;
+        }
+    }
+    return $pre;
+}, PHP_INT_MIN);
 add_action('send_headers', function () {
     if (isset($GLOBALS['wpi_test_boot_queries'])) {
         header('X-WPI-Boot-Queries: ' . (int) $GLOBALS['wpi_test_boot_queries']);
+        header('X-WPI-Admin-Loaded: ' . (int) (class_exists('UIBMS\\WPInternals\\Admin\\Menu', false) || class_exists('UIBMS\\WPInternals\\Admin\\Dashboard', false)));
+        header('X-WPI-Plugin-HTTP: ' . (int) ($GLOBALS['wpi_test_http_calls'] ?? 0));
     }
 });

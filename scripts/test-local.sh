@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-find "$root/wp-internals" "$root/tests" -name '*.php' -print0 | xargs -0 -n1 php -l
-php "$root/tests/bootstrap.php"
+bash "$root/scripts/test-php.sh"
 bash "$root/scripts/package.sh"

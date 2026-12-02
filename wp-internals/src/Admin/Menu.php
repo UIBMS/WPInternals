@@ -1,0 +1,64 @@
+<?php
+
+namespace UIBMS\WPInternals\Admin;
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+final class Menu
+{
+    const CAPABILITY = 'manage_options';
+    const SLUG = 'wp-internals';
+    const VERSION = '0.0.2';
+
+    public static function register($pluginFile)
+    {
+        if (!current_user_can(self::CAPABILITY)) {
+            return;
+        }
+
+        $screen = add_menu_page(
+            __('WP Internals by UIBMS', 'wp-internals'),
+            __('WP Internals', 'wp-internals'),
+            self::CAPABILITY,
+            self::SLUG,
+            array(self::class, 'render'),
+            'dashicons-chart-area'
+        );
+
+        if (!is_string($screen) || $screen === '') {
+            return;
+        }
+
+        add_action('admin_enqueue_scripts', static function ($hookSuffix) use ($screen, $pluginFile) {
+            if ($hookSuffix !== $screen || !current_user_can(self::CAPABILITY)) {
+                return;
+            }
+
+            wp_enqueue_style(
+                'wp-internals-uibms',
+                plugins_url('assets/css/uibms.scoped.min.css', $pluginFile),
+                array(),
+                '05aafa60b114'
+            );
+            wp_enqueue_style(
+                'wp-internals-admin',
+                plugins_url('assets/css/admin.css', $pluginFile),
+                array('wp-internals-uibms'),
+                self::VERSION
+            );
+        });
+    }
+
+    public static function render()
+    {
+        if (!current_user_can(self::CAPABILITY)) {
+            wp_die(esc_html__('You are not allowed to view WP Internals.', 'wp-internals'), '', array('response' => 403));
+            return;
+        }
+
+        require_once __DIR__ . '/Dashboard.php';
+        Dashboard::render();
+    }
+}

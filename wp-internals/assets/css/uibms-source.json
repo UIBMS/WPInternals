@@ -1,0 +1,10 @@
+{
+  "repository": "UIBMS/UIBMSCSS",
+  "source_commit": "05aafa60b114cfd74db8cfa701a838b96cdbf956",
+  "source_path": "dist/uibms.scoped.min.css",
+  "git_blob": "80c1920863eb4a4a9375645e996cf656e0a572fe",
+  "sha256": "d1591f2164b0ac545c52b5173b18cafeecda92188b66430d92d59af07b25f647",
+  "bytes": 46541,
+  "license": "MIT",
+  "license_file": "UIBMS-LICENSE.txt"
+}
