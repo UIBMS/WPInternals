@@ -128,8 +128,14 @@ jobs:
           test "$(wp --path="$wp_path" core version)" = "$WP_VERSION"
           echo "WP_TEST_PATH=$wp_path" >> "$GITHUB_ENV"
           wp --path="$wp_path" config create --dbname=wordpress --dbuser=wordpress --dbpass=disposable-wordpress --dbhost=database:3306 --skip-check
+          # Freeze this disposable fixture before the first WordPress request.
+          wp --path="$wp_path" config set DISABLE_WP_CRON true --raw --type=constant
+          wp --path="$wp_path" config set AUTOMATIC_UPDATER_DISABLED true --raw --type=constant
+          wp --path="$wp_path" config set WP_AUTO_UPDATE_CORE false --raw --type=constant
           wp --path="$wp_path" core install --url="$WP_TEST_URL" --title='WP Internals CI' --admin_user=ci_admin --admin_password='disposable-ci-password-123' --admin_email=ci@example.invalid --skip-email
       - name: Test public and administration HTTP requests
+        env:
+          WP_VERSION: ${{ matrix.wp }}
         run: |
           set -euo pipefail
           php -S 127.0.0.1:8080 -t "$WP_TEST_PATH" > "$RUNNER_TEMP/wpi-php-server.log" 2>&1 &
@@ -148,3 +154,6 @@ jobs:
             cat "$RUNNER_TEMP/wpi-php-server.log"
             exit 1
           fi
+          test "$(wp --path="$WP_TEST_PATH" core version)" = "$WP_VERSION"
+          (cd "$WP_TEST_PATH" && sha256sum --quiet -c /opt/uibms/wordpress.SHA256SUMS)
+          echo "PASS: pinned WordPress fixture files unchanged after testing."
