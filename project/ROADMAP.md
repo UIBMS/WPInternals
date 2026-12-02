@@ -5,7 +5,7 @@ First public alpha target: 0.1.0; development begins at 0.0.1. Batch order follo
 | Batch | Deliverable | Acceptance focus | Status |
 |---|---|---|---|
 | DIA-00 | Project foundation | Specification, roadmap, inert installable bootstrap, test/CI infrastructure, repository, review | Completed; [PR #1](https://github.com/UIBMS/WPInternals/pull/1), [8/8 CI passed](https://github.com/UIBMS/WPInternals/actions/runs/46962755652) |
-| DIA-01 | Plugin foundation and administration | Conditional admin bootstrap, guided dashboard, scoped UIBMS CSS/GEO-002, localization and permissions | In validation; [PR #6](https://github.com/UIBMS/WPInternals/pull/6) |
+| DIA-01 | Plugin foundation and administration | Conditional admin bootstrap, guided dashboard, scoped UIBMS CSS/GEO-002, localization and permissions | Completed; [PR #6](https://github.com/UIBMS/WPInternals/pull/6), [8/8 CI passed](https://github.com/UIBMS/WPInternals/actions/runs/46966129177) |
 | DIA-02 | Universal diagnostic and storage engine | Contracts, status/evidence, dedicated prefixed tables, migrations, retention, access controls | Not started |
 | DIA-03 | WordPress Core Diagnostics | Reuse Site Health, bounded integrity/config/REST/cron checks, clear limitations | Not started |
 | DIA-04 | MySQL/MariaDB Diagnostics | Metadata, autoload size, options, transients, revisions; bounded SQL, prefix and privilege safety | Not started |
