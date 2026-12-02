@@ -31,18 +31,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check shell syntax before starting the matrix
+        run: |
+          for script in scripts/*.sh; do bash -n "$script"; done
       - name: Verify the complete immutable environment release
         id: matrix
         run: python3 ci/consumer/prepare-matrix.py matrix >> "$GITHUB_OUTPUT"
-      - run: bash scripts/package.sh
-      - name: Record ZIP checksum
-        working-directory: dist
-        run: sha256sum wp-internals-0.0.1.zip > SHA256SUMS
+      - name: Package current plugin version
+        id: zip
+        run: |
+          bash scripts/package.sh
+          filename="wp-internals-$(bash scripts/version.sh).zip"
+          (cd dist && sha256sum "$filename" > SHA256SUMS)
+          printf 'filename=%s\n' "$filename" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: wp-internals-foundation-zip
+          name: wp-internals-zip
           path: |
-            dist/wp-internals-0.0.1.zip
+            dist/${{ steps.zip.outputs.filename }}
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
@@ -64,11 +70,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: PHP lint and isolated bootstrap
-        run: |
-          set -euo pipefail
-          find wp-internals tests -name '*.php' -print0 | xargs -0 -n1 php -l
-          php tests/bootstrap.php
+      - name: PHP lint, isolated bootstrap and admin contract
+        run: bash scripts/test-php.sh
   wordpress:
     needs: [package]
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
@@ -104,14 +107,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: PHP lint and isolated bootstrap
-        run: |
-          set -euo pipefail
-          find wp-internals tests -name '*.php' -print0 | xargs -0 -n1 php -l
-          php tests/bootstrap.php
+      - name: PHP lint, isolated bootstrap and admin contract
+        run: bash scripts/test-php.sh
       - uses: actions/download-artifact@v4
         with:
-          name: wp-internals-foundation-zip
+          name: wp-internals-zip
           path: dist
       - name: Verify the shared installable ZIP
         working-directory: dist
@@ -128,8 +128,14 @@ jobs:
           test "$(wp --path="$wp_path" core version)" = "$WP_VERSION"
           echo "WP_TEST_PATH=$wp_path" >> "$GITHUB_ENV"
           wp --path="$wp_path" config create --dbname=wordpress --dbuser=wordpress --dbpass=disposable-wordpress --dbhost=database:3306 --skip-check
+          # Freeze this disposable fixture before the first WordPress request.
+          wp --path="$wp_path" config set DISABLE_WP_CRON true --raw --type=constant
+          wp --path="$wp_path" config set AUTOMATIC_UPDATER_DISABLED true --raw --type=constant
+          wp --path="$wp_path" config set WP_AUTO_UPDATE_CORE false --raw --type=constant
           wp --path="$wp_path" core install --url="$WP_TEST_URL" --title='WP Internals CI' --admin_user=ci_admin --admin_password='disposable-ci-password-123' --admin_email=ci@example.invalid --skip-email
-      - name: Test plugin with actual WordPress HTTP requests
+      - name: Test public and administration HTTP requests
+        env:
+          WP_VERSION: ${{ matrix.wp }}
         run: |
           set -euo pipefail
           php -S 127.0.0.1:8080 -t "$WP_TEST_PATH" > "$RUNNER_TEMP/wpi-php-server.log" 2>&1 &
@@ -148,3 +154,6 @@ jobs:
             cat "$RUNNER_TEMP/wpi-php-server.log"
             exit 1
           fi
+          test "$(wp --path="$WP_TEST_PATH" core version)" = "$WP_VERSION"
+          (cd "$WP_TEST_PATH" && sha256sum --quiet -c /opt/uibms/wordpress.SHA256SUMS)
+          echo "PASS: pinned WordPress fixture files unchanged after testing."
