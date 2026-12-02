@@ -21,7 +21,9 @@
     --wpi-surface-padding: max(var(--wpi-space), calc(var(--wpi-surface-radius) - var(--wpi-border)));
     --wpi-inner-radius: max(0px, calc(var(--wpi-surface-radius) - var(--wpi-surface-padding) - var(--wpi-border)));
     --wpi-target: var(--target-size, max(44px, 2.75rem));
-    color-scheme: light dark;
+    /* Administration is light by default, independent of OS preference. */
+    color-scheme: light;
+    color-scheme: only light;
     color: var(--wpi-ink);
     background-color: var(--wpi-bg);
     font-family: var(--font-family, system-ui, sans-serif);
@@ -32,16 +34,6 @@
     max-inline-size: 90rem;
     min-inline-size: 0;
     overflow-wrap: anywhere;
-}
-@media (prefers-color-scheme: dark) {
-    #wpi-dashboard {
-        --wpi-fallback-bg: #101010;
-        --wpi-fallback-ink: #f4f4f4;
-        --wpi-fallback-muted: #cfcfcf;
-        --wpi-fallback-border: #737373;
-        --wpi-fallback-subtle: #242424;
-        --wpi-fallback-focus: #eeeeee;
-    }
 }
 /* Avoid computing an unsupported light-dark() color on older browsers. */
 @supports (color: light-dark(black, white)) {

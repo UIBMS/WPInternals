@@ -9,7 +9,7 @@ function expect($condition, $message) {
 }
 expect(is_file($plugin), 'Plugin entrypoint exists');
 $source = file_get_contents($plugin);
-foreach (array('Plugin Name: WP Internals by UIBMS', 'Version: 0.0.2', 'Requires at least: 6.4', 'Requires PHP: 7.4', 'Text Domain: wp-internals') as $header) {
+foreach (array('Plugin Name: WP Internals by UIBMS', 'Version: 0.0.3', 'Requires at least: 6.4', 'Requires PHP: 7.4', 'Text Domain: wp-internals') as $header) {
     expect(strpos($source, $header) !== false, 'Header: ' . $header);
 }
 // Deliberate direct-access guard check in a separate PHP process.
