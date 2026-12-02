@@ -73,6 +73,7 @@ Performance targets: median added execution time under 1 ms and added PHP memory
 
 - UX-001–006: human-readable explanations first; technical details expandable; actionable suggestions; distinguish facts from hypotheses; no arbitrary health score; consistent results.
 - UX-007–012: responsive, accessible, light/dark administration; restrained visual effects; plugin-screen-only assets; opening dashboard does not trigger heavy diagnostics; data freshness and measurement limits visible; consistent UX across editions.
+- Administration appearance clarification (owner request, DIA-01): the dashboard defaults to explicit light, not OS-driven dark appearance. Retain the UIBMS scoped design, native WordPress surrounding chrome and forced-colors accessibility. Any future optional dark-mode controls are separate work, not part of this correction.
 - Navigation proposed for initial scope: Overview, WordPress, Database, Themes & Plugins, Frontend, Optimizer, Repairs, Reports, Settings. Infrastructure page may remain unavailable until its module exists. Exact layout and visual choices to be validated in DIA-01.
 - Finding template: what happened, why it matters, evidence, recommendation, confidence, technical details, last verified.
 
