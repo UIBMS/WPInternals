@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "registry": "ghcr.io/uibms/ci-php",
+  "platform": "linux/amd64",
+  "wp_cli": "3.0.1",
+  "environments": [
+    {
+      "php": "7.4",
+      "base": "docker.io/library/php:7.4.33-cli-bullseye",
+      "wordpress": "6.4"
+    },
+    {
+      "php": "8.0",
+      "base": "docker.io/library/php:8.0.30-cli-bullseye",
+      "wordpress": null
+    },
+    {
+      "php": "8.1",
+      "base": "docker.io/library/php:8.1-cli-bookworm",
+      "wordpress": null
+    },
+    {
+      "php": "8.2",
+      "base": "docker.io/library/php:8.2-cli-bookworm",
+      "wordpress": null
+    },
+    {
+      "php": "8.3",
+      "base": "docker.io/library/php:8.3-cli-bookworm",
+      "wordpress": "7.1.5"
+    },
+    {
+      "php": "8.4",
+      "base": "docker.io/library/php:8.4-cli-bookworm",
+      "wordpress": "7.1.5"
+    },
+    {
+      "php": "8.5",
+      "base": "docker.io/library/php:8.5-cli-bookworm",
+      "wordpress": "7.1.5"
+    }
+  ]
+}
