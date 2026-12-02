@@ -126,17 +126,26 @@ final class Runner
     const MAX_QUERIES = 20;
     const MAX_MEMORY_BYTES = 1048576;
 
-    public static function execute(Registry $registry, array $ids, callable $queryCount): array
+    // Only the explicit integrity group may use the extended, single-check budget.
+    const INTEGRITY_MAX_MS = 4000;
+    const INTEGRITY_MAX_MEMORY_BYTES = 8388608;
+
+    public static function execute(Registry $registry, array $ids, callable $queryCount, bool $integrity = false): array
     {
+        if ($integrity && $ids !== array('core.integrity')) {
+            throw new \InvalidArgumentException('Extended budget is only for the explicit integrity check');
+        }
         $checks = $registry->select($ids);
+        $maxMs = $integrity ? self::INTEGRITY_MAX_MS : self::MAX_MS;
+        $maxMemory = $integrity ? self::INTEGRITY_MAX_MEMORY_BYTES : self::MAX_MEMORY_BYTES;
         $started = hrtime(true);
         $queries = (int) $queryCount();
         $memory = memory_get_usage();
         $results = array();
-        $overBudget = static function () use ($started, $queries, $memory, $queryCount): bool {
-            return (hrtime(true) - $started) / 1000000 >= self::MAX_MS
+        $overBudget = static function () use ($started, $queries, $memory, $queryCount, $maxMs, $maxMemory): bool {
+            return (hrtime(true) - $started) / 1000000 >= $maxMs
                 || (int) $queryCount() - $queries >= self::MAX_QUERIES
-                || memory_get_usage() - $memory >= self::MAX_MEMORY_BYTES;
+                || memory_get_usage() - $memory >= $maxMemory;
         };
         foreach ($checks as $id => $check) {
             if ($overBudget()) {

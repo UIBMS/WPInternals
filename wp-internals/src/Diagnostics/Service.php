@@ -23,20 +23,34 @@ final class Service
         }
     }
 
-    public static function run(): string
+    public static function run(string $group = 'runtime'): string
     {
-        if (!current_user_can('manage_options')) {
+        if (!current_user_can('manage_options') || !in_array($group, array('runtime', 'core', 'integrity'), true)) {
             return 'restricted';
         }
         try {
             global $wpdb;
             $storage = new Storage($wpdb);
-            return $storage->record(static function () use ($wpdb) {
+            return $storage->record(static function () use ($wpdb, $group) {
                 $registry = new Registry();
-                $registry->add(new RuntimeCheck());
-                return Runner::execute($registry, array(RuntimeCheck::ID), static function () use ($wpdb) {
+                if ($group === 'runtime') {
+                    $registry->add(new RuntimeCheck());
+                    $ids = array(RuntimeCheck::ID);
+                } else {
+                    require_once __DIR__ . '/Core.php';
+                    if ($group === 'core') {
+                        $ids = CoreCheck::IDS;
+                        foreach ($ids as $id) {
+                            $registry->add(new CoreCheck($id));
+                        }
+                    } else {
+                        $registry->add(new CoreIntegrityCheck());
+                        $ids = array(CoreIntegrityCheck::ID);
+                    }
+                }
+                return Runner::execute($registry, $ids, static function () use ($wpdb) {
                     return $wpdb->num_queries;
-                });
+                }, $group === 'integrity');
             });
         } catch (\Throwable $error) {
             return 'restricted';

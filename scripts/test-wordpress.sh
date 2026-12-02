@@ -16,7 +16,7 @@ wp_test plugin install "$root/dist/wp-internals-$(bash "$root/scripts/version.sh
 mkdir -p "$WP_TEST_PATH/wp-content/mu-plugins"
 cp "$root/tests/frontend-probe.php" "$WP_TEST_PATH/wp-content/mu-plugins/wpi-ci-probe.php"
 work="$(mktemp -d)"
-cleanup() { rm -f "$WP_TEST_PATH/wp-content/mu-plugins/wpi-ci-probe.php"; rm -rf "$work"; }
+cleanup() { rm -f "$WP_TEST_PATH/wp-content/mu-plugins/wpi-ci-probe.php" "$WP_TEST_PATH/wp-content/mu-plugins/wpi-ci-checksums.php"; rm -rf "$work"; }
 trap cleanup EXIT
 sample() {
   local name="$1" key count
@@ -112,6 +112,26 @@ status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -o /dev/null -w '%{ht
 status="$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' --data 'action=wpi_run_diagnostics' "$post")"
 [[ "$status" == 400 || "$status" == 403 ]] || { echo "FAIL: anonymous action status $status" >&2; exit 1; }
 wp_test eval-file "$root/tests/storage-wordpress.php"
+# Preserve DIA-02 storage tests, then exercise the newly allowlisted groups.
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=unknown' "$post")"
+[[ "$status" == 400 ]] || { echo "FAIL: unknown group status $status" >&2; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group[]=core' "$post")"
+[[ "$status" == 400 ]] || { echo "FAIL: array group status $status" >&2; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/core.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core' "$post")"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/core.headers" || { echo 'FAIL: core group not saved' >&2; exit 1; }
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard" -o "$work/core.html"
+for id in core.version core.https core.debug core.memory core.cron core.filesystem core.dropins core.connectivity; do
+    grep -Fq "$id" "$work/core.html"
+done
+grep -Fq 'Open native Site Health for active REST and loopback checks' "$work/core.html"
+cp "$root/tests/core-http-fixture.php" "$WP_TEST_PATH/wp-content/mu-plugins/wpi-ci-checksums.php"
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/integrity.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=integrity' "$post")"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/integrity.headers" || { echo 'FAIL: integrity group not saved' >&2; exit 1; }
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard" -o "$work/integrity.html"
+grep -Fq 'core_integrity_sample_matched' "$work/integrity.html"
+grep -Fq 'data-theme="light"' "$work/integrity.html"
+rm -f "$WP_TEST_PATH/wp-content/mu-plugins/wpi-ci-checksums.php"
+wp_test eval-file "$root/tests/core-wordpress.php"
 sample initialized
 cmp -s "$work/baseline.count" "$work/initialized.count" || { echo 'FAIL: initialized storage changes public boot queries' >&2; exit 1; }
 no_dashboard "$work/initialized.html"

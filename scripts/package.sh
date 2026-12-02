@@ -7,7 +7,7 @@ rm -f "$archive"
 (cd "$root" && zip -q -r "$archive" wp-internals -x '*/.DS_Store' '*/.git/*')
 unzip -tq "$archive"
 entries="$(unzip -Z1 "$archive")"
-for path in wp-internals.php src/Admin/Menu.php src/Admin/Dashboard.php src/Diagnostics/Engine.php src/Diagnostics/Storage.php src/Diagnostics/Service.php assets/css/admin.css assets/css/uibms.scoped.min.css assets/css/UIBMS-LICENSE.txt assets/css/uibms-source.json; do
+for path in wp-internals.php src/Admin/Menu.php src/Admin/Dashboard.php src/Diagnostics/Engine.php src/Diagnostics/Storage.php src/Diagnostics/Service.php src/Diagnostics/Core.php src/Admin/CoreText.php assets/css/admin.css assets/css/uibms.scoped.min.css assets/css/UIBMS-LICENSE.txt assets/css/uibms-source.json; do
     grep -Fxq "wp-internals/$path" <<< "$entries"
 done
 if grep -Eqv '^wp-internals(/|$)' <<< "$entries"; then

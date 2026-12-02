@@ -120,7 +120,7 @@ $enqueue('toplevel_page_wp-internals');
 expect(array_keys($styles) === array('wp-internals-uibms', 'wp-internals-admin'), 'Only two local styles on the plugin screen');
 expect($styles['wp-internals-admin'][1] === array('wp-internals-uibms'), 'WP bridge depends on pinned framework');
 expect($styles['wp-internals-uibms'][2] === '05aafa60b114', 'Framework version pin');
-expect($styles['wp-internals-admin'][2] === '0.0.4', 'Plugin asset version');
+expect($styles['wp-internals-admin'][2] === '0.0.5', 'Plugin asset version');
 ob_start();
 call_user_func($menu['callback']);
 $html = ob_get_clean();
@@ -128,12 +128,15 @@ expect(class_exists($dashboardClass, false), 'Dashboard loaded only when rendere
 expect(strpos($html, 'id="wpi-dashboard"') !== false && strpos($html, 'data-uibms') !== false, 'Scoped dashboard root');
 expect(strpos($html, 'data-theme="light"') !== false && strpos($html, 'data-theme="auto"') === false, 'Explicit light dashboard theme');
 expect(strpos($html, 'Not verified') !== false && strpos($html, 'No diagnostics have been run.') !== false, 'Honest empty state');
-expect(substr_count($html, 'Not available in this build') === 9, 'All future areas clearly unavailable');
+expect(substr_count($html, 'Not available in this build') === 8, 'Eight future areas clearly unavailable');
 expect(strpos($html, '<details>') !== false && strpos($html, '<summary>') !== false, 'Native disclosure');
 expect(strpos($html, '&lt;script&gt;unsafe&lt;/script&gt;') !== false && strpos($html, '<script>') === false, 'Escaped runtime fact');
 expect(substr_count($html, '<form') === 1 && strpos($html, 'method="post"') !== false
     && strpos($html, 'value="wpi_run_diagnostics"') !== false && strpos($html, 'name="wpi_nonce"') !== false,
     'Only authorized diagnostic POST form with nonce');
+expect(strpos($html, 'value="core"') !== false && strpos($html, 'value="integrity"') !== false
+    && strpos($html, 'value="runtime"') !== false && strpos($html, 'Core checks available') !== false,
+    'Explicit core, runtime and optional integrity groups');
 expect(strpos(file_get_contents($plugin), 'Version: ' . $menuClass::VERSION) !== false, 'Version metadata agrees');
 $allowed = false;
 try {
