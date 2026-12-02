@@ -163,3 +163,36 @@
         outline-color: Highlight;
     }
 }
+
+/* Native POST action. Reuse shared geometry and visible keyboard focus. */
+#wpi-dashboard button[type="submit"] {
+    box-sizing: border-box;
+    font: inherit;
+    font-weight: 600;
+    color: #171717;
+    background: #eac344;
+    color: var(--color-on-accent, #171717);
+    background-color: var(--color-accent, #eac344);
+    border: var(--wpi-border) solid var(--wpi-focus);
+    border-radius: var(--wpi-inner-radius);
+    min-block-size: var(--wpi-target);
+    padding-block: calc(var(--wpi-space) * 0.5);
+    padding-inline: max(var(--wpi-space), var(--wpi-inner-radius));
+    cursor: pointer;
+}
+#wpi-dashboard button[type="submit"]:hover {
+    background-color: #dbb63c;
+    background-color: color-mix(in oklab, var(--color-accent, #eac344), black 5%);
+}
+#wpi-dashboard button[type="submit"]:active {
+    background-color: #caa535;
+    background-color: color-mix(in oklab, var(--color-accent, #eac344), black 12%);
+}
+#wpi-dashboard button[type="submit"]:focus-visible {
+    outline: 2px solid var(--wpi-focus);
+    outline-offset: 2px;
+}
+@media (forced-colors: active) {
+    #wpi-dashboard button[type="submit"] { border-color: ButtonText; }
+    #wpi-dashboard button[type="submit"]:focus-visible { outline-color: Highlight; }
+}

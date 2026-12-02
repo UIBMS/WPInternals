@@ -10,7 +10,7 @@ final class Menu
 {
     const CAPABILITY = 'manage_options';
     const SLUG = 'wp-internals';
-    const VERSION = '0.0.3';
+    const VERSION = '0.0.4';
 
     public static function register($pluginFile)
     {
@@ -59,6 +59,28 @@ final class Menu
         }
 
         require_once __DIR__ . '/Dashboard.php';
-        Dashboard::render();
+        require_once dirname(__DIR__) . '/Diagnostics/Service.php';
+        Dashboard::render(\UIBMS\WPInternals\Diagnostics\Service::read());
+    }
+
+    public static function handleRun()
+    {
+        if (!current_user_can(self::CAPABILITY)) {
+            wp_die(esc_html__('You are not allowed to run diagnostics.', 'wp-internals'), '', array('response' => 403));
+            return;
+        }
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            wp_die(esc_html__('A POST request is required.', 'wp-internals'), '', array('response' => 405));
+            return;
+        }
+        check_admin_referer('wpi_run_diagnostics', 'wpi_nonce');
+        require_once dirname(__DIR__) . '/Diagnostics/Service.php';
+        $outcome = \UIBMS\WPInternals\Diagnostics\Service::run();
+        // Internal allowlisted codes only, not request-controlled redirect destinations.
+        if (!in_array($outcome, array('saved', 'busy', 'restricted'), true)) {
+            $outcome = 'restricted';
+        }
+        wp_safe_redirect(admin_url('admin.php?page=wp-internals&wpi_run=' . $outcome), 303);
+        exit;
     }
 }

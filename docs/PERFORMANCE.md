@@ -18,3 +18,7 @@ CI PHP lint/smoke covers a legacy/modern matrix. The real WordPress test matrix 
 ## DIA-01 additional gates
 
 The public bootstrap stub provides only is_admin(); any unexpected WordPress function call or extra plugin file inclusion fails. Real WordPress HTTP probes additionally assert no administration classes and no attributable WordPress HTTP API calls through send_headers. This attribution is limited to WordPress HTTP API requests and the measured early request interval, not all PHP networking or end-to-end rendering. Administrator/subscriber HTTP tests verify permission checks and two local styles only on the plugin page. No browser-rendered visual or full end-to-end time/memory certification is claimed.
+
+## DIA-02 gates
+
+The diagnostic engine, storage and version option are never loaded/read on ordinary frontend requests. The existing HTTP probe additionally checks diagnostic classes and attributable early SQL before and after the first real persisted run. Tests compare boot-query parity, not full-page end-to-end performance. Runner budgets (8 checks, 500 ms, 20 queries, 1 MiB retained memory) are cooperative boundaries between trusted bounded checks; they do not hard-interrupt a single slow PHP callback or database call. Advisory lock is nonblocking; DB metadata/row waits and connection failures are host-dependent. Storage cleanup is bounded to 50 expired rows plus at most 8 capacity evictions per explicit run; reads inspect at most 10 recent rows. No scheduled jobs or default frontend cleanup.
