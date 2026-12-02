@@ -1,0 +1,37 @@
+# Development roadmap — WP Internals
+
+First public alpha target: 0.1.0; development begins at 0.0.1. Batch order follows the ten approved decisions. Dependencies below are implementation sequencing, not release dates.
+
+| Batch | Deliverable | Acceptance focus | Status |
+|---|---|---|---|
+| DIA-00 | Project foundation | Specification, roadmap, inert installable bootstrap, test/CI infrastructure, repository, review | In progress; foundation branch submitted for CI |
+| DIA-01 | Plugin foundation and administration | Conditional admin bootstrap, guided dashboard, scoped UIBMS CSS/GEO-002, localization and permissions | Not started |
+| DIA-02 | Universal diagnostic and storage engine | Contracts, status/evidence, dedicated prefixed tables, migrations, retention, access controls | Not started |
+| DIA-03 | WordPress Core Diagnostics | Reuse Site Health, bounded integrity/config/REST/cron checks, clear limitations | Not started |
+| DIA-04 | MySQL/MariaDB Diagnostics | Metadata, autoload size, options, transients, revisions; bounded SQL, prefix and privilege safety | Not started |
+| DIA-05 | PHP Diagnostics and Upgrade Advisor | PHP/DB/WP version lifecycle, compatibility and staged upgrade guidance | Not started |
+| DIA-06 | Theme and plugin diagnostics | Bounded file inventory, parent/child/block themes, update info, safe ownership attribution | Not started |
+| DIA-07 | Frontend diagnostics | Selected-page HTML/CSS/JS and dependencies, size and source scope; no global buffering | Not started |
+| DIA-08 | WordPress Optimizer | Opt-in native hooks, conflict detection, individual reversible controls and comparison tests | Not started |
+| DIA-09 | Safe remediation engine | Preview, permissions, authorization, safeguards, bounded execution, verify, audit | Not started |
+| DIA-10 | Diagnostic reports | Plain-language explanations, technical evidence, export and recent results | Not started |
+| DIA-11 | Public alpha validation | Full applicable CI, staging tests on shared hosting and VPS, security review, performance evidence, ZIP, documentation | Not started |
+
+## Batch acceptance
+
+1. Scope and approved principles documented; branch and PR opened.
+2. Functional implementation and automated tests reviewed.
+3. Applicable PHP, WordPress, MySQL/MariaDB and security tests pass at exact PR head.
+4. Frontend assets, database activity, network activity and performance budgets validated; run targeted regressions. Real shared hosting and restricted capabilities tested before public support claims.
+5. Any repair has authorization, preview, bounded operation, recovery and verification tests.
+6. Documentation and handover updated, installable ZIP verified, applicable review complete.
+7. Merge only with successful mandatory checks. Do not claim completion for pending CI or missing evidence.
+
+## Later milestones (proposed sequencing)
+
+- 0.2 infrastructure and existing cache diagnostics (Nginx, LiteSpeed, Redis, etc.).
+- 0.3 historical monitoring and baselines; 0.4 sampled plugin/theme profiling.
+- 0.5 incident correlation and advanced remediation; 0.6 optional external intelligence.
+- 0.7 licensing/trial/billing; 1.0 validated Community/Professional. Ultimate ecosystem benchmarking and vulnerability intelligence later.
+
+Specific scope, version dates and edition allocation require further approval. Do not delay the alpha for the future cloud or Ultimate infrastructure.
