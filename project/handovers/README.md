@@ -1,0 +1,11 @@
+# Session handovers
+
+Read these records alongside [the current status](../STATUS.md) and live GitHub evidence. Handovers are snapshots, not proof of current status.
+
+| Date | Batch | Record | Recorded state |
+|---|---|---|---|
+| 2026-12-02 | DIA-00 | [Foundation and repository setup](DIA-00-2026-12-02.md) | Open PR; CI not verified; knowledge folder being added |
+
+## Procedure
+
+Use [TEMPLATE.md](TEMPLATE.md) to add a new dated record at a session boundary or material change in state. Name it `DIA-NN-YYYY-MM-DD.md`; add a time/sequence suffix when there are multiple records on a date. Keep the table in reverse chronological order and update ../STATUS.md. Record exact checked SHA, run/job/artifact links, test results, failures, decisions and pending actions. Preserve earlier records and identify any correction explicitly. Do not mark a batch as completed or merged until verified in GitHub.

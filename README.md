@@ -13,9 +13,11 @@ WP Internals helps website owners understand and improve WordPress without requi
 
 ## Canonical documentation
 
-- [Approved specification](docs/SPECIFICATION.md)
-- [Development roadmap and batch gates](docs/ROADMAP.md)
-- [DIA-00 handover](docs/DIA-00-HANDOVER.md)
+- [Start here: project knowledge and session continuity](project/README.md)
+- [Approved principles and decisions](project/PRINCIPLES.md)
+- [Development roadmap and batch gates](project/ROADMAP.md)
+- [Current project status](project/STATUS.md)
+- [Session handovers](project/handovers/README.md)
 - [Performance validation methodology](docs/PERFORMANCE.md)
 - [Contribution and security rules](CONTRIBUTING.md)
 
