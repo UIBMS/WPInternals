@@ -11,17 +11,29 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  packages: read
 concurrency:
   group: foundation-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
 jobs:
   package:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
     name: Build and verify installable ZIP
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      lint_matrix: ${{ steps.matrix.outputs.lint_matrix }}
+      integration_matrix: ${{ steps.matrix.outputs.integration_matrix }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the complete immutable environment release
+        id: matrix
+        run: python3 ci/consumer/prepare-matrix.py matrix >> "$GITHUB_OUTPUT"
       - run: bash scripts/package.sh
       - name: Record ZIP checksum
         working-directory: dist
@@ -35,21 +47,23 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   php:
+    needs: [package]
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
     name: PHP ${{ matrix.php }} lint and bootstrap
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
-      matrix:
-        php: ['8.0', '8.1', '8.2']
+      matrix: ${{ fromJSON(needs.package.outputs.lint_matrix) }}
+    container:
+      image: ${{ matrix.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
-      # Transitional provisioning until reviewed reusable images are available.
-      - uses: shivammathur/setup-php@v2
         with:
-          php-version: ${{ matrix.php }}
-          coverage: none
+          persist-credentials: false
       - name: PHP lint and isolated bootstrap
         run: |
           set -euo pipefail
@@ -63,22 +77,20 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - {wp: '6.4', php: '7.4', database: 'MariaDB 10.11', image: 'mariadb:10.11'}
-          - {wp: 'latest', php: '8.3', database: 'MySQL 8.4', image: 'mysql:8.4'}
-          - {wp: 'latest', php: '8.4', database: 'MariaDB 10.11', image: 'mariadb:10.11'}
-          - {wp: 'latest', php: '8.5', database: 'MySQL 8.4', image: 'mysql:8.4'}
+      matrix: ${{ fromJSON(needs.package.outputs.integration_matrix) }}
+    container:
+      image: ${{ matrix.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     services:
       database:
-        image: ${{ matrix.image }}
+        image: ${{ matrix.db_image }}
         env:
           MYSQL_ROOT_PASSWORD: disposable-root
           MYSQL_DATABASE: wordpress
           MYSQL_USER: wordpress
           MYSQL_PASSWORD: disposable-wordpress
-        ports:
-          - 3306/tcp
         options: >-
           --health-cmd="mysqladmin ping -h 127.0.0.1 -u root -pdisposable-root"
           --health-interval=10s
@@ -87,15 +99,11 @@ jobs:
     env:
       WP_TEST_URL: http://127.0.0.1:8080
       WPI_DISPOSABLE_TEST_SITE: 'yes'
-      DB_PORT: ${{ job.services.database.ports[3306] }}
+      WP_CLI_ALLOW_ROOT: '1'
     steps:
       - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
         with:
-          php-version: ${{ matrix.php }}
-          extensions: mysqli, curl, mbstring, zip
-          coverage: none
-          tools: wp-cli:2.12.0
+          persist-credentials: false
       - name: PHP lint and isolated bootstrap
         run: |
           set -euo pipefail
@@ -108,32 +116,34 @@ jobs:
       - name: Verify the shared installable ZIP
         working-directory: dist
         run: sha256sum --check SHA256SUMS
-      - name: Install disposable WordPress site
+      - name: Install disposable WordPress site from verified fixture
         env:
           WP_VERSION: ${{ matrix.wp }}
         run: |
           set -euo pipefail
-          wp_path="$RUNNER_TEMP/wpi-wordpress"
-          mkdir -p "$wp_path"
+          (cd /opt/uibms/wordpress && sha256sum --quiet -c /opt/uibms/wordpress.SHA256SUMS)
+          wp_path="$(mktemp -d "$RUNNER_TEMP/wpi-wordpress.XXXXXX")"
+          cp -a /opt/uibms/wordpress/. "$wp_path/"
+          test ! -e "$wp_path/wp-config.php"
+          test "$(wp --path="$wp_path" core version)" = "$WP_VERSION"
           echo "WP_TEST_PATH=$wp_path" >> "$GITHUB_ENV"
-          if [[ "$WP_VERSION" == latest ]]; then
-            wp --path="$wp_path" core download
-          else
-            wp --path="$wp_path" core download --version="$WP_VERSION"
-          fi
-          wp --path="$wp_path" config create --dbname=wordpress --dbuser=wordpress --dbpass=disposable-wordpress --dbhost="127.0.0.1:$DB_PORT" --skip-check
+          wp --path="$wp_path" config create --dbname=wordpress --dbuser=wordpress --dbpass=disposable-wordpress --dbhost=database:3306 --skip-check
           wp --path="$wp_path" core install --url="$WP_TEST_URL" --title='WP Internals CI' --admin_user=ci_admin --admin_password='disposable-ci-password-123' --admin_email=ci@example.invalid --skip-email
-          wp --path="$wp_path" core version
       - name: Test plugin with actual WordPress HTTP requests
         run: |
           set -euo pipefail
           php -S 127.0.0.1:8080 -t "$WP_TEST_PATH" > "$RUNNER_TEMP/wpi-php-server.log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=false
           for i in {1..30}; do
-            if curl -fsS "$WP_TEST_URL/" >/dev/null; then break; fi
+            if curl -fsS "$WP_TEST_URL/" >/dev/null; then ready=true; break; fi
             sleep 1
           done
+          if [[ "$ready" != true ]]; then
+            cat "$RUNNER_TEMP/wpi-php-server.log"
+            exit 1
+          fi
           if ! bash scripts/test-wordpress.sh; then
             cat "$RUNNER_TEMP/wpi-php-server.log"
             exit 1

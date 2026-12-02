@@ -1,15 +1,14 @@
-# Application CI migration — staged
+# Application CI — immutable reusable environments
 
-Status: image-definition PR #4 merged after 7/7 build/smoke jobs passed on 46942893811, corrected head cb847b6014175f867c58a577b5dcff01ee3be360. Trusted main merge d1aadfc02aee2cfe8c6292a44824ef0f1991190c. Publication not yet observed in the Actions runs API. No image references are fabricated.
+The first UIBMS CI environment release was published successfully by trusted main run [46947689002](https://github.com/UIBMS/WPInternals/actions/runs/46947689002), attempt 1, source revision d1aadfc02aee2cfe8c6292a44824ef0f1991190c. All seven publish jobs passed. The seven JSON reports printed by those jobs are recorded in `images.lock.json`. These are the reported registry manifest references, not the digest of the downloadable report ZIP.
 
-The current application workflow remains on temporary setup-based provisioning. The candidate `foundation-ci.yml` here is deliberately outside .github/workflows and is not executable by Actions. Do not mark the application PR ready until the intended workflow is reviewed and its prerequisites are available.
+The active application workflow is [.github/workflows/ci.yml](../../.github/workflows/ci.yml). Its package job verifies the complete release lock, emits two matrices, builds and checksums one ZIP. Three lint jobs and four WordPress integration jobs reuse GHCR images by immutable digest with read-only package credentials. Integration jobs verify the ZIP and bundled WordPress fixture, use a fresh database and install a disposable site. No repeated PHP/WP-CLI/WordPress tool installation. Normal PR runs never publish images.
 
-## Activation procedure
+## Updating environments
 
-1. Inspect [UIBMS CI images](https://github.com/UIBMS/WPInternals/actions/workflows/ci-images.yml). If the main publication run did not start, use Run workflow on main. Verify all seven publishing jobs passed and collect their JSON reports from that exact run/attempt.
-2. Confirm GHCR package visibility and read access for this repository. Do not expose private images or use persistent privileged credentials. Check that the release source SHA is on main and that each reported digest corresponds to the published package.
-3. From the repository root, run `python3 ci/consumer/prepare-matrix.py lock --source-revision VERIFIED_MAIN_SHA path/to/php-*.json` using the seven actual publication reports. Review the resulting images.lock.json and run `python3 ci/consumer/prepare-matrix.py matrix`. The lock validator rejects incomplete, mixed, unverified or mutable-reference reports; it does not independently query GitHub or prove the reports authentic. A reviewer must verify the live run first.
-4. Move foundation-ci.yml into .github/workflows/ci.yml (remove the staging copy), commit the real lock, and validate DIA-00 on the resulting exact head. The package job outputs the two matrices; three lint jobs and four integration jobs consume pinned GHCR digests. Each integration job uses the one checksummed ZIP, a fresh DB service and a copy of the preverified fixture. There are no PHP, WP-CLI or WordPress download/install setup steps.
-5. Check all eight jobs, the packaged artifact, and CI time before merging. Record results in the handover. This is application validation, not a repeat of image build validation. No actual registry publication or application CI pass is claimed by this staged configuration.
+1. Verify a successful, trusted main publication run, including all seven jobs and their exact source revision and attempt. Review all seven JSON reports and confirm access to the published package. Do not mix report sets, use mutable tags or substitute an artifact ZIP digest.
+2. Run `python3 ci/consumer/prepare-matrix.py lock --source-revision VERIFIED_MAIN_SHA path/to/php-*.json` with the actual reports. Review the generated lock. The validator checks the complete set and consistent provenance fields; the successful GitHub run must be verified separately.
+3. Run `python3 ci/consumer/prepare-matrix.py matrix`, review the matrices and commit the lock. The lock is outside the image-build trigger paths, so updating it does not rebuild the images.
+4. Validate all eight application jobs on the exact candidate before merging. Registry pull and application test success must be verified by application CI; publication alone does not establish either. Record the artifact and run in the handover.
 
-Image maintenance changes are handled separately by ci-images.yml. Lock updates live under ci/consumer, outside the image-build paths, so recording the lock does not itself rebuild the image set.
+The older publication attempts 46947044558 (cancelled) and 46947274459 (failed) are superseded by the successful release. Do not use partial images from those attempts.
