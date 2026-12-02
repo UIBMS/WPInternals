@@ -1,6 +1,6 @@
 # DIA-03 — WordPress Core Diagnostics
 
-Development build 0.0.5. Uses the existing registry, evidence contract, storage and authorized POST route. Three fixed groups: runtime (existing single check); core (eight local checks); integrity (explicit optional checksum request). Reject all unknown/non-scalar group values. Dashboard is read-only except the authorized diagnostic action, stays light, and displays localized explanations and recommendations alongside measured evidence. No settings, core files, caches, cron configuration, repair or optimizer changes. No new dependencies or schema changes.
+Completed development build 0.0.5; [PR #13](https://github.com/UIBMS/WPInternals/pull/13) merged after [8/8 CI checks](https://github.com/UIBMS/WPInternals/actions/runs/46972255274). Uses the existing registry, evidence contract, storage and authorized POST route. Three fixed groups: runtime (existing single check); core (eight local checks); integrity (explicit optional checksum request). Reject all unknown/non-scalar group values. Dashboard is read-only except the authorized diagnostic action, stays light, and displays localized explanations and recommendations alongside measured evidence. No settings, core files, caches, cron configuration, repair or optimizer changes. No new dependencies or schema changes.
 
 ## Core checks and limitations
 
@@ -24,3 +24,7 @@ User explicitly selects Verify core file sample. Fixed official HTTPS api.wordpr
 ## Validation
 
 Isolated PHP tests cover actual core check semantics using fixed stubs, stale/mismatched update metadata, debug environment, native memory conversion contract, cron, file-policy, drop-ins and no local HTTP; simulated official endpoint with exact request arguments, unavailable/malformed/oversized response, matching/mismatched/oversized/missing/symlinked local samples. Existing eight-job CI additionally runs real administrator POST for core and integrity on four pinned WordPress/DB pairs, rejects unknown and array groups, checks stored findings and native Site Health link, preserves storage cap/events and reruns initialized public isolation. Integrity HTTP response is mocked by a CI-only MU plugin using the fixture's real file hashes: this tests integration and comparison, not live official service reachability/authenticity. All previous tests retained. No public release authorized.
+
+## Verified completion
+
+See [DIA-03 completion handover](../project/handovers/DIA-03-2026-12-02.md) for exact head/merge/run/job/artifact evidence, local render fixture and residual limitations. No public release authorized.
