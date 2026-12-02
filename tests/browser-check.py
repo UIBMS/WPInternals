@@ -30,11 +30,13 @@ with sync_playwright() as p:
               const lum=(a)=>a.map(x=>x/255).map(x=>x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4).reduce((s,x,i)=>s+x*[.2126,.7152,.0722][i],0);
               const ratio=(a,b)=>{let u=lum(rgb(a)),v=lum(rgb(b));return (Math.max(u,v)+.05)/(Math.min(u,v)+.05)};
               const cs=getComputedStyle(root), ps=getComputedStyle(panel), muted=getComputedStyle(root.querySelector('.wpi-availability'));
-              return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,rootWidth:root.clientWidth,rootScroll:root.scrollWidth,summaryHeight:summary.getBoundingClientRect().height,normalContrast:ratio(cs.color,cs.backgroundColor),mutedContrast:ratio(muted.color,ps.backgroundColor),radius:ps.borderTopLeftRadius,padding:ps.paddingLeft,border:ps.borderLeftWidth,innerRadius:getComputedStyle(root.querySelector('.wpi-status')).borderTopLeftRadius,frameworkSpace:cs.getPropertyValue('--space').trim(),outsideBackground:getComputedStyle(document.querySelector('#outside')).backgroundColor,modules:root.querySelectorAll('article.panel').length};
+              return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,rootWidth:root.clientWidth,rootScroll:root.scrollWidth,summaryHeight:summary.getBoundingClientRect().height,rootRGB:rgb(cs.backgroundColor),panelRGB:rgb(ps.backgroundColor),inkRGB:rgb(cs.color),scheme:cs.colorScheme,normalContrast:ratio(cs.color,cs.backgroundColor),mutedContrast:ratio(muted.color,ps.backgroundColor),radius:ps.borderTopLeftRadius,padding:ps.paddingLeft,border:ps.borderLeftWidth,innerRadius:getComputedStyle(root.querySelector('.wpi-status')).borderTopLeftRadius,frameworkSpace:cs.getPropertyValue('--space').trim(),outsideBackground:getComputedStyle(document.querySelector('#outside')).backgroundColor,modules:root.querySelectorAll('article.panel').length};
             }""")
             assert result["documentWidth"] <= width + 1, result
             assert result["rootScroll"] <= result["rootWidth"] + 1, result
             assert result["modules"] == 9, result
+            assert result["rootRGB"] == [255, 255, 255] and result["panelRGB"] == [255, 255, 255], result
+            assert max(result["inkRGB"]) < 70 and "dark" not in result["scheme"], result
             assert result["summaryHeight"] >= 44, result
             assert result["normalContrast"] >= 7 and result["mutedContrast"] >= 7, result
             assert result["outsideBackground"] == "rgb(29, 35, 39)", result
@@ -48,4 +50,4 @@ with sync_playwright() as p:
             print(theme, width, json.dumps(result))
             page.close()
     browser.close()
-print("PASS: six Chromium theme/viewport combinations and targeted geometry, contrast and keyboard checks.")
+print("PASS: six Chromium OS preference/viewport combinations, explicit light dashboard, geometry, contrast and keyboard checks.")

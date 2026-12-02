@@ -2,7 +2,7 @@
 /**
  * Plugin Name: WP Internals by UIBMS
  * Description: WordPress diagnostics, optimization and repair. Administration foundation.
- * Version: 0.0.2
+ * Version: 0.0.3
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: UIBMS
