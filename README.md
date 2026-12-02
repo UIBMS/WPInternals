@@ -17,6 +17,6 @@ WP Internals helps website owners understand and improve WordPress without requi
 
 ## Status
 
-Product identity and all ten foundational decisions are approved. DIA-00 implementation is tracked in [PR #1](https://github.com/UIBMS/WPInternals/pull/1); executable plugin foundation and CI configuration must pass software validation before merging. The intended first public alpha is 0.1.0, after DIA-11 acceptance. No public release or paid service is implied by these project documents.
+Product identity and all ten foundational decisions are approved. DIA-00 is completed and [PR #1](https://github.com/UIBMS/WPInternals/pull/1) merged following [8/8 successful application CI jobs](https://github.com/UIBMS/WPInternals/actions/runs/46962755652). The reusable Docker-based CI infrastructure is operational. Next: DIA-01 — plugin foundation and administration dashboard. The intended first public alpha is 0.1.0, after DIA-11 acceptance. No public release or paid service is implied by these project documents.
 
 Repository: UIBMS/WPInternals. Plugin slug and text domain: wp-internals. Intended PHP namespace: UIBMS\\WPInternals. Public distribution, license terms, naming clearance and directory acceptance have not been finalized.

@@ -1,6 +1,6 @@
 # Current project status
 
-Snapshot: 2026-12-02 (CI architecture and reusable environment approval). Verify against GitHub at the start of every session; CI and branch state can change after this record was written.
+Snapshot: 2026-12-02 — DIA-00 validated and merged. Verify live GitHub state at the beginning of each session.
 
 | Item | Last verified state |
 |---|---|
@@ -8,36 +8,27 @@ Snapshot: 2026-12-02 (CI architecture and reusable environment approval). Verify
 | Approved foundational decisions | 10/10; see PRINCIPLES.md |
 | Repository | UIBMS/WPInternals (private) |
 | Target branch | main |
-| Current batch | DIA-00 — Project foundation |
-| Pull request | [#1](https://github.com/UIBMS/WPInternals/pull/1), open, draft, unmerged at inspection |
-| Working branch | dia-00/project-foundation |
-| Inspected foundation commit | d45b9537fa040f928ce97391a98a669993f152f0 |
-| CI | No pull_request workflow runs returned for inspected head at the latest check; not a pass |
-| Build | 0.0.1 inert foundation only; initial public alpha target 0.1.0 |
-| Completed batches | 0 of 12 |
-| Next batch after DIA-00 | DIA-01 — administration and plugin foundation |
+| Completed batch | DIA-00 — Project foundation |
+| Software pull request | [#1](https://github.com/UIBMS/WPInternals/pull/1), merged |
+| Tested head | e0eccd3e48235bebe64ec88c3e84f11e03bebeca |
+| Software merge commit | 003cb6a3f9b338c730e11463746fd09ea0e851ff |
+| Application CI | [46962755652](https://github.com/UIBMS/WPInternals/actions/runs/46962755652), 8/8 jobs passed |
+| Image publication | [46947689002](https://github.com/UIBMS/WPInternals/actions/runs/46947689002), 7/7 |
+| Build | 0.0.1 inert foundation only; [ZIP artifact](https://github.com/UIBMS/WPInternals/actions/runs/46962755652/artifacts/15647349761) |
+| Completed batches | 1 of 12 |
+| Next batch | DIA-01 — administration and plugin foundation; not started |
 
 ## What exists
 
-The approved specification, roadmap, minimal installable plugin entrypoint, PHP bootstrap/lint tests, initial WordPress/MySQL/MariaDB CI smoke tests, performance methodology and ZIP packaging have been submitted in PR #1. The initial local foundation test was reported as passing; see the dated handover for the scope of that evidence. The knowledge folder and initial CI policy have been merged separately from executable changes. PR #1 remains the software foundation candidate; inspect live GitHub for exact merge and run status. Documentation approval does not certify the software.
+Minimal plugin bootstrap; validated lint and bootstrap across PHP 7.4–8.5; real WordPress HTTP smoke and activation/deactivation tests on four representative WordPress/database pairs; one verified installable ZIP; digest-locked reusable UIBMS CI images. Image infrastructure is separate from application CI. Integration jobs verified the same artifact and tested boot query parity and absence of detected plugin frontend assets. See [CI environment](CI-ENVIRONMENT.md) and [completion handover](handovers/DIA-00-2026-12-02-04.md).
 
-## What is not complete
+## Remaining limitations
 
-- Obtain actual CI runs and verify all mandatory jobs for the current PR head.
-- Review workflow/test correctness and fix failures without weakening requirements.
-- Verify packaging artifact and applicable acceptance gates, record evidence, then merge through the normal PR process.
-- Confirm branch protection / required checks if available; do not imply configured protections without verification.
-- DIA-01 onward is not started. No diagnostics, optimizer, cloud, billing, dashboard or remediation engine is implemented.
-- Public distribution, license, naming clearance and support claims are not finalized. Do not modify a production installation.
+- The foundation is inert; DIA-01 onward has not started. No dashboard, diagnostic engine, optimizer, cloud, billing or repair engine exists.
+- Branch protection settings, measured billing savings, real shared hosting, full performance and security/release gates remain to be verified as applicable. Foundation smoke tests do not establish full production compatibility.
+- The CI artifact expires 2026-12-09; it is an Actions archive containing the installable ZIP and SHA256SUMS, not a public release.
+- Public distribution, license, naming clearance and support claims are not finalized. Do not modify production sites.
 
 ## Next action
 
-Read the latest [handover](handovers/README.md), inspect PR #1 and current workflow runs on its actual head, diagnose missing/failing CI, and finish DIA-00 only after required validation and merge. Update this status and add a new handover with evidence before continuing to DIA-01.
-
-## CI policy update
-
-The owner approved skipping CI for documentation-only PRs and reducing redundant software runs. See [CI-POLICY.md](CI-POLICY.md). The workflow change is tracked in PR #1; no new CI success is claimed.
-
-## Reusable CI environment
-
-The owner approved batch-based validation and preconfigured Docker images on GitHub-hosted runners. See [CI environment design](CI-ENVIRONMENT.md). The eight-job workflow and image build/publish infrastructure are implementation work; no registry images or new CI success have been verified. Do not change production hosts.
+Read the approved principles and latest handover; begin DIA-01 in a draft software PR. Implement conditional administration bootstrap and guided dashboard, scoped UIBMS CSS/GEO-002, localization and permissions. Keep frontend overhead at the approved minimum. Batch validation uses the merged eight-job workflow; add relevant acceptance tests for new functionality.

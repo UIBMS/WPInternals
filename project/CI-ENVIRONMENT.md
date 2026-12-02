@@ -1,6 +1,6 @@
 # UIBMS CI — reusable testing environment
 
-Status: architecture approved 2026-12-02 (Option B); implementation and image publishing are pending. This design applies first to WP Internals; other UIBMS projects can adopt the same versioned environments when appropriate.
+Status: architecture approved and initial reusable environment implementation validated and merged 2026-12-02 (Option B). This design applies first to WP Internals; other UIBMS projects can adopt the same versioned environments when appropriate.
 
 ## Approved direction
 
@@ -40,4 +40,6 @@ The ZIP is produced once, checksummed and uploaded; integration jobs download, v
 - After publishing and verifying image digests, switch the same eight-job validation matrix to those images and rerun required validation. Compare setup/pull time, runtime and actual CI minutes against baseline; report real results rather than estimated billing savings.
 - Keep application tests and image provisioning separate so future use of a dedicated self-hosted CI machine does not require redesign. Self-hosting remains out of scope unless explicitly approved; do not install runners on UIBMS production hosting servers.
 
-The shared infrastructure name UIBMS CI describes the approved concept; repository name, registry package visibility, publication permissions, exact base/tool versions, and initial image digests remain implementation details to verify. No registry packages have been created, no images built, no CI runner installed and no production changes made by approval alone.
+## Verified initial release
+
+Seven images published in [46947689002](https://github.com/UIBMS/WPInternals/actions/runs/46947689002). The immutable [image lock](../ci/consumer/images.lock.json) records exact PHP versions, WP-CLI 3.0.1, WordPress 6.4/7.1.5 fixtures, base and registry digests. The eight-job [application validation](https://github.com/UIBMS/WPInternals/actions/runs/46962755652) passed using these images; [PR #1](https://github.com/UIBMS/WPInternals/pull/1) merged. Registry access from this repository is proven. Cross-repository package permissions and actual CI minute savings remain to be checked. No self-hosted runner or production changes.
