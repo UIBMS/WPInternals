@@ -1,0 +1,146 @@
+# STAGED: copy to .github/workflows/ci.yml only after images.lock.json is reviewed.
+name: Foundation CI
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'CONTRIBUTING.md'
+      - 'docs/**/*.md'
+      - 'project/**/*.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: foundation-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  package:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    name: Build and verify installable ZIP
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      lint_matrix: ${{ steps.matrix.outputs.lint_matrix }}
+      integration_matrix: ${{ steps.matrix.outputs.integration_matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the complete immutable environment release
+        id: matrix
+        run: python3 ci/consumer/prepare-matrix.py matrix >> "$GITHUB_OUTPUT"
+      - run: bash scripts/package.sh
+      - name: Record ZIP checksum
+        working-directory: dist
+        run: sha256sum wp-internals-0.0.1.zip > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wp-internals-foundation-zip
+          path: |
+            dist/wp-internals-0.0.1.zip
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+  php:
+    needs: [package]
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    name: PHP ${{ matrix.php }} lint and bootstrap
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.package.outputs.lint_matrix) }}
+    container:
+      image: ${{ matrix.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: PHP lint and isolated bootstrap
+        run: |
+          set -euo pipefail
+          find wp-internals tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/bootstrap.php
+  wordpress:
+    needs: [package]
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    name: WordPress ${{ matrix.wp }} / PHP ${{ matrix.php }} / ${{ matrix.database }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.package.outputs.integration_matrix) }}
+    container:
+      image: ${{ matrix.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    services:
+      database:
+        image: ${{ matrix.db_image }}
+        env:
+          MYSQL_ROOT_PASSWORD: disposable-root
+          MYSQL_DATABASE: wordpress
+          MYSQL_USER: wordpress
+          MYSQL_PASSWORD: disposable-wordpress
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -u root -pdisposable-root"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      WP_TEST_URL: http://127.0.0.1:8080
+      WPI_DISPOSABLE_TEST_SITE: 'yes'
+      WP_CLI_ALLOW_ROOT: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: PHP lint and isolated bootstrap
+        run: |
+          set -euo pipefail
+          find wp-internals tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/bootstrap.php
+      - uses: actions/download-artifact@v4
+        with:
+          name: wp-internals-foundation-zip
+          path: dist
+      - name: Verify the shared installable ZIP
+        working-directory: dist
+        run: sha256sum --check SHA256SUMS
+      - name: Install disposable WordPress site from verified fixture
+        env:
+          WP_VERSION: ${{ matrix.wp }}
+        run: |
+          set -euo pipefail
+          (cd /opt/uibms/wordpress && sha256sum --quiet -c /opt/uibms/wordpress.SHA256SUMS)
+          wp_path="$(mktemp -d "$RUNNER_TEMP/wpi-wordpress.XXXXXX")"
+          cp -a /opt/uibms/wordpress/. "$wp_path/"
+          test ! -e "$wp_path/wp-config.php"
+          test "$(wp --path="$wp_path" core version)" = "$WP_VERSION"
+          echo "WP_TEST_PATH=$wp_path" >> "$GITHUB_ENV"
+          wp --path="$wp_path" config create --dbname=wordpress --dbuser=wordpress --dbpass=disposable-wordpress --dbhost=database:3306 --skip-check
+          wp --path="$wp_path" core install --url="$WP_TEST_URL" --title='WP Internals CI' --admin_user=ci_admin --admin_password='disposable-ci-password-123' --admin_email=ci@example.invalid --skip-email
+      - name: Test plugin with actual WordPress HTTP requests
+        run: |
+          set -euo pipefail
+          php -S 127.0.0.1:8080 -t "$WP_TEST_PATH" > "$RUNNER_TEMP/wpi-php-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for i in {1..30}; do
+            if curl -fsS "$WP_TEST_URL/" >/dev/null; then break; fi
+            sleep 1
+          done
+          if ! bash scripts/test-wordpress.sh; then
+            cat "$RUNNER_TEMP/wpi-php-server.log"
+            exit 1
+          fi
