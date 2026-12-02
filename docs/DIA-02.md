@@ -1,6 +1,6 @@
 # DIA-02 — Universal diagnostic and storage engine
 
-Candidate v0.0.4. The first implemented check records the actual PHP runtime version identifier (Information), not lifecycle, security or overall site health. Full core/database/PHP diagnostic modules remain future batches. No optimization, repair, automated scan, remote service, scheduled task or database operation during ordinary frontend requests. The explicit light dashboard keeps the prior UIBMS framework and geometry.
+Completed development build v0.0.4, merged [PR #11](https://github.com/UIBMS/WPInternals/pull/11) following [8/8 CI checks](https://github.com/UIBMS/WPInternals/actions/runs/46970461855). The first implemented check records the actual PHP runtime version identifier (Information), not lifecycle, security or overall site health. Full core/database/PHP diagnostic modules remain future batches. No optimization, repair, automated scan, remote service, scheduled task or database operation during ordinary frontend requests. The explicit light dashboard keeps the prior UIBMS framework and geometry.
 
 ## Contracts and trust boundary
 
@@ -19,3 +19,7 @@ All writes are serialized by a nonblocking site/database-specific advisory lock,
 ## Validation
 
 Isolated PHP checks exercise result contract, evidence caps, registry/selection, restricted and failing checks, query budget and denied storage capabilities. Four disposable WordPress/DB integrations use non-default prefix, verify fresh activation and GET do not create storage, reject GET/invalid nonce/subscriber/anonymous POST, run actual administrator POST and display stored measurement, test schema/non-autoload, expiration, capacity, rollback, lock contention, future-version denial, service capability and deactivation data preservation. Existing public frontend probe runs both before and after initialization. Standard eight-job digest-locked CI; no environment rebuild. Actual host privileges, real multisite, cross-browser accessibility and production end-to-end performance still require release validation. No public release authorized.
+
+## Verified completion
+
+See [DIA-02 completion handover](../project/handovers/DIA-02-2026-12-02.md) for exact head/merge/run/job/artifact evidence, local browser fixture results and residual limitations. All standard integration jobs passed; no production deployment or public release.
