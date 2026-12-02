@@ -4,6 +4,7 @@ Read these records alongside [the current status](../STATUS.md) and live GitHub 
 
 | Date | Batch | Record | Recorded state |
 |---|---|---|---|
+| 2026-12-02 | DIA-01 | [Administration candidate](DIA-01-2026-12-02.md) | 7/8 prior CI; fixture isolation fix awaiting validation |
 | 2026-12-02 | DIA-00 | [Foundation completion](DIA-00-2026-12-02-04.md) | 8/8 software checks passed; merged; next DIA-01 |
 | 2026-12-02 | DIA-00 | [CI architecture approval](DIA-00-2026-12-02-03.md) | Batch-based CI and reusable Docker environments approved; implementation pending |
 | 2026-12-02 | DIA-00 | [Documentation split and CI policy](DIA-00-2026-12-02-02.md) | Documentation-only merge authorized; software CI pending |

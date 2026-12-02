@@ -1,6 +1,6 @@
 # Current project status
 
-Snapshot: 2026-12-02 — DIA-00 validated and merged. Verify live GitHub state at the beginning of each session.
+Snapshot: 2026-12-02 — DIA-00 completed; DIA-01 in validation. Verify live GitHub state at the beginning of each session.
 
 | Item | Last verified state |
 |---|---|
@@ -16,7 +16,9 @@ Snapshot: 2026-12-02 — DIA-00 validated and merged. Verify live GitHub state a
 | Image publication | [46947689002](https://github.com/UIBMS/WPInternals/actions/runs/46947689002), 7/7 |
 | Build | 0.0.1 inert foundation only; [ZIP artifact](https://github.com/UIBMS/WPInternals/actions/runs/46962755652/artifacts/15647349761) |
 | Completed batches | 1 of 12 |
-| Next batch | DIA-01 — administration and plugin foundation; not started |
+| Current batch | DIA-01 — administration and plugin foundation; [PR #6](https://github.com/UIBMS/WPInternals/pull/6), open |
+| DIA-01 candidate | 0.0.2; e66bf1a1694fb82edfe47571de86bc0a77cdebe2 |
+| DIA-01 CI | Previous run 7/8 passed; fixture isolation fix awaiting validation |
 
 ## What exists
 
@@ -24,11 +26,11 @@ Minimal plugin bootstrap; validated lint and bootstrap across PHP 7.4–8.5; rea
 
 ## Remaining limitations
 
-- The foundation is inert; DIA-01 onward has not started. No dashboard, diagnostic engine, optimizer, cloud, billing or repair engine exists.
+- The merged foundation remains inert. DIA-01 dashboard exists in an unmerged candidate; DIA-02 onward has not started. No diagnostic engine, optimizer, cloud, billing or repair engine exists.
 - Branch protection settings, measured billing savings, real shared hosting, full performance and security/release gates remain to be verified as applicable. Foundation smoke tests do not establish full production compatibility.
 - The CI artifact expires 2026-12-09; it is an Actions archive containing the installable ZIP and SHA256SUMS, not a public release.
 - Public distribution, license, naming clearance and support claims are not finalized. Do not modify production sites.
 
 ## Next action
 
-Read the approved principles and latest handover; begin DIA-01 in a draft software PR. Implement conditional administration bootstrap and guided dashboard, scoped UIBMS CSS/GEO-002, localization and permissions. Keep frontend overhead at the approved minimum. Batch validation uses the merged eight-job workflow; add relevant acceptance tests for new functionality.
+Read [DIA-01 candidate handover](handovers/DIA-01-2026-12-02.md). Inspect [PR #6](https://github.com/UIBMS/WPInternals/pull/6) and exact current head CI. Correct failures without reducing coverage; merge only after all eight jobs pass and artifact verification. Update completion record before DIA-02.
