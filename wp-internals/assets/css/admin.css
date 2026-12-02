@@ -196,3 +196,24 @@
     #wpi-dashboard button[type="submit"] { border-color: ButtonText; }
     #wpi-dashboard button[type="submit"]:focus-visible { outline-color: Highlight; }
 }
+
+/* Secondary actions are neutral; reserve the accent for the main action. */
+#wpi-dashboard button[type="submit"]:not(.primary) {
+    background: var(--wpi-bg);
+    color: var(--wpi-ink);
+    border-color: var(--wpi-focus);
+}
+#wpi-dashboard button[type="submit"]:not(.primary):hover {
+    background: var(--wpi-subtle);
+}
+#wpi-dashboard button[type="submit"]:not(.primary):active {
+    background: #e5e5e5;
+}
+#wpi-dashboard a {
+    color: var(--wpi-ink);
+    text-decoration: underline;
+}
+#wpi-dashboard a:focus-visible {
+    outline: 2px solid var(--wpi-focus);
+    outline-offset: 2px;
+}
