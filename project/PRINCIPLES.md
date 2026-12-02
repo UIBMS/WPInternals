@@ -98,7 +98,7 @@ Performance targets: median added execution time under 1 ms and added PHP memory
 ### QA — release gates
 
 - QA-001–014: mandatory CI, installable artifact each completed batch, PHP/WP and database compatibility, shared-hosting validation, accessible/responsive admin, permanent performance tests, no frontend assets/diagnostic queries in default mode, repair safety tests, settings/data preservation, synchronized docs, no unresolved critical security issues, correct failures rather than bypassing them.
-- All modifications via scoped branches and reviewed pull requests. Required checks must pass for the exact head commit before merge. Tests cannot be skipped or weakened merely to obtain a green result. Batch completion includes verified artifact and documented handover; actual host testing and any unverified combinations must be disclosed.
+- All modifications via scoped branches and reviewed pull requests. Required software checks must pass for the exact head commit before merge. Owner-approved documentation-only PRs require content review but no CI; mixed changes remain software PRs. See [CI policy](CI-POLICY.md). Tests cannot be skipped or weakened merely to obtain a green result. Batch completion includes verified artifact and documented handover; actual host testing and any unverified combinations must be disclosed.
 - First release through GitHub/UIBMS distribution subject to approval; WordPress.org listing requires separate review and compliance. Foundation CI is a smoke-test framework, not full coverage or production certification.
 
 ## Initial scope (public alpha 0.1.0)

@@ -1,28 +1,63 @@
 name: Foundation CI
 on:
-  push:
-    branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'CONTRIBUTING.md'
+      - 'docs/**/*.md'
+      - 'project/**/*.md'
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: foundation-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
+  package:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    name: Build and verify installable ZIP
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/package.sh
+      - name: Record ZIP checksum
+        working-directory: dist
+        run: sha256sum wp-internals-0.0.1.zip > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wp-internals-foundation-zip
+          path: |
+            dist/wp-internals-0.0.1.zip
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
   php:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
     name: PHP ${{ matrix.php }} lint and bootstrap
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        php: ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5']
+        php: ['8.0', '8.1', '8.2']
     steps:
       - uses: actions/checkout@v4
+      # Transitional provisioning until reviewed reusable images are available.
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
           coverage: none
-      - run: bash scripts/test-local.sh
+      - name: PHP lint and isolated bootstrap
+        run: |
+          set -euo pipefail
+          find wp-internals tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/bootstrap.php
   wordpress:
+    needs: [package]
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
     name: WordPress ${{ matrix.wp }} / PHP ${{ matrix.php }} / ${{ matrix.database }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -43,7 +78,7 @@ jobs:
           MYSQL_USER: wordpress
           MYSQL_PASSWORD: disposable-wordpress
         ports:
-          - 3306:3306
+          - 3306/tcp
         options: >-
           --health-cmd="mysqladmin ping -h 127.0.0.1 -u root -pdisposable-root"
           --health-interval=10s
@@ -52,6 +87,7 @@ jobs:
     env:
       WP_TEST_URL: http://127.0.0.1:8080
       WPI_DISPOSABLE_TEST_SITE: 'yes'
+      DB_PORT: ${{ job.services.database.ports[3306] }}
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -60,7 +96,18 @@ jobs:
           extensions: mysqli, curl, mbstring, zip
           coverage: none
           tools: wp-cli:2.12.0
-      - run: bash scripts/test-local.sh
+      - name: PHP lint and isolated bootstrap
+        run: |
+          set -euo pipefail
+          find wp-internals tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/bootstrap.php
+      - uses: actions/download-artifact@v4
+        with:
+          name: wp-internals-foundation-zip
+          path: dist
+      - name: Verify the shared installable ZIP
+        working-directory: dist
+        run: sha256sum --check SHA256SUMS
       - name: Install disposable WordPress site
         env:
           WP_VERSION: ${{ matrix.wp }}
@@ -74,7 +121,7 @@ jobs:
           else
             wp --path="$wp_path" core download --version="$WP_VERSION"
           fi
-          wp --path="$wp_path" config create --dbname=wordpress --dbuser=wordpress --dbpass=disposable-wordpress --dbhost=127.0.0.1:3306 --skip-check
+          wp --path="$wp_path" config create --dbname=wordpress --dbuser=wordpress --dbpass=disposable-wordpress --dbhost="127.0.0.1:$DB_PORT" --skip-check
           wp --path="$wp_path" core install --url="$WP_TEST_URL" --title='WP Internals CI' --admin_user=ci_admin --admin_password='disposable-ci-password-123' --admin_email=ci@example.invalid --skip-email
           wp --path="$wp_path" core version
       - name: Test plugin with actual WordPress HTTP requests
@@ -91,16 +138,3 @@ jobs:
             cat "$RUNNER_TEMP/wpi-php-server.log"
             exit 1
           fi
-  package:
-    name: Verify installable ZIP
-    needs: [php, wordpress]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - run: bash scripts/package.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wp-internals-foundation-zip
-          path: dist/wp-internals-0.0.1.zip
-          if-no-files-found: error

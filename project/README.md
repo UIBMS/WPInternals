@@ -11,7 +11,8 @@ This folder is the canonical project record for WP Internals by UIBMS (formerly 
 3. [Current status](STATUS.md) — current batch, last verified repository state, blockers and next action.
 4. [Handover index](handovers/README.md) — session records and handover procedure; read the latest applicable record and any earlier record needed to understand dependencies.
 5. [Performance methodology](../docs/PERFORMANCE.md) and [contribution/security rules](../CONTRIBUTING.md).
-6. Actual GitHub state: branch heads, open PRs, CI jobs/artifacts, source and recent commits. Documentation is a snapshot, not evidence that CI is currently green.
+6. [CI policy](CI-POLICY.md) — documentation-only exception and resource-efficient software validation.
+7. Actual GitHub state: branch heads, open PRs, CI jobs/artifacts, source and recent commits. Documentation is a snapshot, not evidence that CI is currently green.
 
 ## Authority and updates
 
@@ -20,7 +21,7 @@ This folder is the canonical project record for WP Internals by UIBMS (formerly 
 - Maintain one canonical copy of the principles and roadmap here. Legacy docs paths link here rather than duplicating content.
 - At each material milestone or session boundary, add a dated handover using the template and update STATUS.md in a reviewed change. Preserve historical handovers; append a correction or new record instead of rewriting history.
 - Record evidence precisely: exact head SHA tested, workflow run/job links, artifact link, actual test outcome, limitations and the next action. No untested claims, no secrets, no private site logs or credentials.
-- No batch is complete before its applicable CI, review, packaging and merge gates. Do not skip tests or weaken checks to get green. Do not change production websites without explicit authorization.
+- No software batch is complete before its applicable CI, review, packaging and merge gates. Documentation-only PRs may merge after content review without CI, as specified in CI-POLICY.md. Do not skip tests or weaken checks to get green. Do not change production websites without explicit authorization.
 
 ## Quick resume prompt
 

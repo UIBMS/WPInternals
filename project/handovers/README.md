@@ -4,6 +4,8 @@ Read these records alongside [the current status](../STATUS.md) and live GitHub 
 
 | Date | Batch | Record | Recorded state |
 |---|---|---|---|
+| 2026-12-02 | DIA-00 | [CI architecture approval](DIA-00-2026-12-02-03.md) | Batch-based CI and reusable Docker environments approved; implementation pending |
+| 2026-12-02 | DIA-00 | [Documentation split and CI policy](DIA-00-2026-12-02-02.md) | Documentation-only merge authorized; software CI pending |
 | 2026-12-02 | DIA-00 | [Foundation and repository setup](DIA-00-2026-12-02.md) | Open PR; CI not verified; knowledge folder being added |
 
 ## Procedure

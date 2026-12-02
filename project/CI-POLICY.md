@@ -1,0 +1,48 @@
+# CI policy — approved 2026-12-02
+
+The owner approved documentation-only merges without CI and avoiding unnecessary use of GitHub Actions minutes. This refines QA-001 and QA-014 without relaxing software validation.
+
+## Change classification
+
+- Documentation-only: Markdown project records, handovers, principles, roadmap, README, contributor instructions and documentation. No executable files, configuration, build/test scripts, workflow files, dependencies or plugin-distributed assets. Review content and links; no automated CI required. Merge in a separate PR. Do not mix documentation with unvalidated executable changes.
+- Software or CI changes: mandatory applicable validation before merging. Changes to tests, workflows, scripts, packaging, security, database, runtime or assets are software changes. A mixed PR is a software PR. Never label executable changes as documentation to avoid CI.
+
+## Efficient workflow
+
+1. Develop in a draft PR; collect related changes, run targeted local checks, and update the handover without repeatedly starting the full matrix.
+2. When a batch is ready for validation, mark it ready for review. Run the required compatibility/integration/packaging checks once for that candidate head. New changes to a ready software PR require validation of the new head. Cancel superseded runs when a newer commit is submitted.
+3. Reuse coverage within the matrix: an integration job can also perform PHP lint and bootstrap checks for its PHP version. Keep standalone PHP jobs for versions not covered by the integration jobs. Never remove compatibility or safety coverage merely to save minutes.
+4. Do not automatically repeat the full matrix on a push to main after a validated PR merge. Manual workflow dispatch is available once the workflow is on the default branch. Use full validation for release candidates, changes affecting compatibility/security and unresolved regressions.
+5. Documentation-only PRs do not trigger the full workflow. If branch protection/rulesets are later configured, account for skipped workflows: a required check from a path-filtered workflow can remain pending. Do not weaken the software merge gate; establish a compatible conditional required check or explicit documentation review policy before enabling such a rule.
+
+All required software checks must pass for the exact current candidate before merge. Failures are corrected rather than bypassed. Record CI run IDs, exact SHA, job results and ZIP artifact in the handover. PHP 7.4 and supported modern PHP, representative WordPress/MySQL/MariaDB combinations, performance and repair safety requirements remain in force. No automatic claim of full production compatibility.
+
+The workflow implementation is tracked in DIA-00 PR #1. The repository's Actions availability, billing, and branch protection settings must be verified separately; these rules do not change GitHub account-level quotas.
+
+## Additional owner approvals — 2026-12-02
+
+CI-ARCH-01: Option B, batch-based validation. Local targeted tests during development; mandatory standard CI on a ready software PR; extended release validation. Documentation-only PRs remain exempt. Do not equate approval of architecture with passing tests.
+
+CI-ARCH-02: Option B, GitHub-hosted runners with reusable preconfigured Docker testing images (UIBMS CI). Cache or preinstall testing tools, not persistent application data. No self-hosted runner or production-server installation initially. See [CI environment design](CI-ENVIRONMENT.md).
+
+## Permanent CI principles
+
+| ID | Requirement |
+|---|---|
+| CI-001 | Documentation-only changes: review, no CI. |
+| CI-002 | Start software development in draft pull requests. |
+| CI-003 | Targeted local tests during intermediate development. |
+| CI-004 | Run mandatory CI when a batch is ready for validation. |
+| CI-005 | Cancel superseded PR runs. |
+| CI-006 | Avoid duplicate tests; integration jobs include PHP lint and bootstrap. |
+| CI-007 | Build one installable package per validation run and test that exact artifact. |
+| CI-008 | Rerun failed jobs only where the same code, dependencies and artifact are still being tested. |
+| CI-009 | No redundant full matrix after a validated merge. |
+| CI-010 | Linux runners by default; other OS/browser coverage only where required. |
+| CI-011 | Seven-day intermediate ZIP artifact retention as initial default; release artifacts follow release policy. |
+| CI-012 | Extended validation for public releases. |
+| CI-013 | Never remove necessary validation merely to reduce CI minutes. |
+| CI-014 | Never merge unvalidated software. |
+| CI-015 | Record actual validation evidence in GitHub handovers. |
+
+Standard target: 8 jobs (one package build, three standalone PHP checks, four WordPress/database integration checks). Actual billing savings depend on execution time, setup and image-pull cost. The image build/publishing pipeline is separate from application validation and runs only when a trusted image definition changes or a maintenance refresh is deliberately requested. Its initial implementation is not yet validated.
