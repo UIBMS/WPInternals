@@ -24,7 +24,7 @@ sample() {
   curl -fsS --max-time 30 -D "$work/$name.headers" -o "$work/$name.html" "$WP_TEST_URL/"
   awk 'tolower($1)=="x-wpi-boot-queries:" {gsub(/\r/,"",$2); print $2}' "$work/$name.headers" > "$work/$name.count"
   grep -Eq '^[0-9]+$' "$work/$name.count"
-  for key in x-wpi-admin-loaded: x-wpi-plugin-http:; do
+  for key in x-wpi-admin-loaded: x-wpi-plugin-http: x-wpi-storage-queries: x-wpi-engine-loaded:; do
     count="$(awk -v key="$key" 'tolower($1)==key {gsub(/\r/,"",$2); print $2}' "$work/$name.headers")"
     [[ "$count" == 0 ]] || { echo "FAIL: $key $count during $name" >&2; exit 1; }
   done
@@ -90,6 +90,33 @@ status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -o "$work/denied.html
 [[ "$status" == 403 ]] || { echo "FAIL: subscriber HTTP status $status" >&2; exit 1; }
 no_dashboard "$work/denied.html"
 printf 'PASS: actual administrator dashboard, exact served local CSS, no unrelated screen assets, anonymous redirect, subscriber 403.\n'
+# Fresh activation and read-only dashboard do not create storage.
+wp_test eval 'global $wpdb; if (get_option("uibms_wpi_schema_version",false)!==false || $wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s",$wpdb->esc_like($wpdb->prefix."uibms_diagnostics")))!==null || $wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s",$wpdb->esc_like($wpdb->prefix."uibms_events")))!==null) { exit(1); }'
+nonce="$(sed -nE 's/.*name="wpi_nonce" value="([^"]+)".*/\1/p' "$work/admin.html" | head -n 1)"
+[[ "$nonce" =~ ^[a-zA-Z0-9]+$ ]]
+post="$WP_TEST_URL/wp-admin/admin-post.php"
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' "$post?action=wpi_run_diagnostics")"
+[[ "$status" == 405 ]] || { echo "FAIL: diagnostic GET status $status" >&2; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' --data 'action=wpi_run_diagnostics&wpi_nonce=invalid' "$post")"
+[[ "$status" == 403 ]] || { echo "FAIL: invalid nonce status $status" >&2; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/run.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics' "$post")"
+[[ "$status" == 303 ]] || { echo "FAIL: diagnostic POST status $status" >&2; exit 1; }
+grep -Eiq '^location: .*wpi_run=saved' "$work/run.headers" || { echo 'FAIL: authorized run not saved' >&2; exit 1; }
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard" -o "$work/results.html"
+grep -Fq 'Recent recorded findings' "$work/results.html"
+grep -Fq 'PHP runtime measurement' "$work/results.html"
+grep -Fq 'runtime_version_observed' "$work/results.html"
+grep -Fq 'data-theme="light"' "$work/results.html"
+status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics' "$post")"
+[[ "$status" == 403 ]] || { echo "FAIL: subscriber action status $status" >&2; exit 1; }
+status="$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' --data 'action=wpi_run_diagnostics' "$post")"
+[[ "$status" == 400 || "$status" == 403 ]] || { echo "FAIL: anonymous action status $status" >&2; exit 1; }
+wp_test eval-file "$root/tests/storage-wordpress.php"
+sample initialized
+cmp -s "$work/baseline.count" "$work/initialized.count" || { echo 'FAIL: initialized storage changes public boot queries' >&2; exit 1; }
+no_dashboard "$work/initialized.html"
+printf 'PASS: explicit POST/nonce authorization, real recorded results, storage invariants and initialized frontend isolation.\n'
 wp_test plugin deactivate wp-internals
 sample deactivated
+wp_test eval 'global $wpdb; if ((string)get_option("uibms_wpi_schema_version",false)!=="1" || (int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}uibms_diagnostics")!==500 || (int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}uibms_events")!==1) { exit(1); }'
 printf 'PASS: WordPress install, activate, HTTP smoke test, boot query parity (%s), no detected plugin frontend assets, deactivate.\n' "$(cat "$work/active.count")"

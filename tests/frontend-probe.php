@@ -22,10 +22,18 @@ add_filter('pre_http_request', function ($pre) {
     }
     return $pre;
 }, PHP_INT_MIN);
+add_filter('query', function ($sql) {
+    if (preg_match('/uibms_diagnostics|uibms_events|uibms_wpi_schema_version/i', $sql)) {
+        $GLOBALS['wpi_test_storage_queries'] = ($GLOBALS['wpi_test_storage_queries'] ?? 0) + 1;
+    }
+    return $sql;
+});
 add_action('send_headers', function () {
     if (isset($GLOBALS['wpi_test_boot_queries'])) {
         header('X-WPI-Boot-Queries: ' . (int) $GLOBALS['wpi_test_boot_queries']);
         header('X-WPI-Admin-Loaded: ' . (int) (class_exists('UIBMS\\WPInternals\\Admin\\Menu', false) || class_exists('UIBMS\\WPInternals\\Admin\\Dashboard', false)));
         header('X-WPI-Plugin-HTTP: ' . (int) ($GLOBALS['wpi_test_http_calls'] ?? 0));
+        header('X-WPI-Storage-Queries: ' . (int) ($GLOBALS['wpi_test_storage_queries'] ?? 0));
+        header('X-WPI-Engine-Loaded: ' . (int) class_exists('UIBMS\\WPInternals\\Diagnostics\\Service', false));
     }
 });

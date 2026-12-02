@@ -38,6 +38,23 @@ function esc_html_e($message, $domain) { echo esc_html__($message, $domain); }
 function get_bloginfo($key) { expect($key === 'version', 'Only runtime version is requested'); return '<script>unsafe</script>'; }
 function wp_die($message, $title, $args) { throw new RuntimeException($message, $args['response']); }
 
+function admin_url($path) { return 'http://example.invalid/wp-admin/' . $path; }
+function esc_url($value) { return esc_html($value); }
+function wp_nonce_field($action, $name, $referer) {
+    expect($action === 'wpi_run_diagnostics' && $name === 'wpi_nonce' && $referer === false, 'Diagnostic nonce field');
+    echo '<input type="hidden" name="wpi_nonce" value="mock-nonce">';
+}
+function check_admin_referer($action, $name) {
+    expect($action === 'wpi_run_diagnostics' && $name === 'wpi_nonce', 'POST nonce check');
+    throw new RuntimeException('Invalid nonce', 403);
+}
+function get_option($key, $default) { expect($key === 'uibms_wpi_schema_version', 'Schema version only'); return $default; }
+define('DB_NAME', 'wpi_ci');
+$wpdb = new class {
+    public $prefix = 'wpi_ci_';
+    public function suppress_errors($value) { return false; }
+};
+
 define('ABSPATH', dirname(__DIR__) . '/');
 $plugin = dirname(__DIR__) . '/wp-internals/wp-internals.php';
 $menuClass = 'UIBMS\\WPInternals\\Admin\\Menu';
@@ -51,9 +68,36 @@ if ($context !== 'site') {
     printf("PASS: %s context excluded.\n", $context);
     exit(0);
 }
-expect(array_keys($actions) === array('admin_menu'), 'Only site admin menu hook registered');
+expect(array_keys($actions) === array('admin_menu', 'admin_post_wpi_run_diagnostics'), 'Only site admin hooks registered');
+$_SERVER['REQUEST_METHOD'] = 'POST';
+try {
+    $actions['admin_post_wpi_run_diagnostics'][0]();
+    expect(false, 'Unauthorized diagnostic action must fail');
+} catch (RuntimeException $error) {
+    expect($error->getCode() === 403, 'Unauthorized action returns 403');
+}
+// Menu was loaded by the denied route; reset only the class-loading assertion,
+ // not the permission or asset behavior. Diagnostics must remain unloaded.
+expect(!class_exists('UIBMS\\WPInternals\\Diagnostics\\Service', false), 'Denied action loads no diagnostic service');
+$allowed = true;
+$_SERVER['REQUEST_METHOD'] = 'GET';
+try {
+    $actions['admin_post_wpi_run_diagnostics'][0]();
+    expect(false, 'GET diagnostic action must fail');
+} catch (RuntimeException $error) {
+    expect($error->getCode() === 405, 'GET action returns 405');
+}
+$_SERVER['REQUEST_METHOD'] = 'POST';
+try {
+    $actions['admin_post_wpi_run_diagnostics'][0]();
+    expect(false, 'Invalid nonce must fail');
+} catch (RuntimeException $error) {
+    expect($error->getCode() === 403, 'Invalid nonce returns 403');
+}
+expect(!class_exists('UIBMS\\WPInternals\\Diagnostics\\Service', false), 'Denied method and nonce load no service');
+$allowed = false;
 $actions['admin_menu'][0]();
-expect($menu === null && $styles === array() && !class_exists($menuClass, false), 'Unauthorized users do not load menu or assets');
+expect($menu === null && $styles === array(), 'Unauthorized users register no menu or assets');
 $allowed = true;
 $actions['admin_menu'][0]();
 expect($menu['slug'] === 'wp-internals' && $menu['capability'] === 'manage_options', 'Native admin menu uses capability');
@@ -76,7 +120,7 @@ $enqueue('toplevel_page_wp-internals');
 expect(array_keys($styles) === array('wp-internals-uibms', 'wp-internals-admin'), 'Only two local styles on the plugin screen');
 expect($styles['wp-internals-admin'][1] === array('wp-internals-uibms'), 'WP bridge depends on pinned framework');
 expect($styles['wp-internals-uibms'][2] === '05aafa60b114', 'Framework version pin');
-expect($styles['wp-internals-admin'][2] === '0.0.3', 'Plugin asset version');
+expect($styles['wp-internals-admin'][2] === '0.0.4', 'Plugin asset version');
 ob_start();
 call_user_func($menu['callback']);
 $html = ob_get_clean();
@@ -87,7 +131,9 @@ expect(strpos($html, 'Not verified') !== false && strpos($html, 'No diagnostics 
 expect(substr_count($html, 'Not available in this build') === 9, 'All future areas clearly unavailable');
 expect(strpos($html, '<details>') !== false && strpos($html, '<summary>') !== false, 'Native disclosure');
 expect(strpos($html, '&lt;script&gt;unsafe&lt;/script&gt;') !== false && strpos($html, '<script>') === false, 'Escaped runtime fact');
-expect(strpos($html, '<form') === false, 'No mutation controls in this batch');
+expect(substr_count($html, '<form') === 1 && strpos($html, 'method="post"') !== false
+    && strpos($html, 'value="wpi_run_diagnostics"') !== false && strpos($html, 'name="wpi_nonce"') !== false,
+    'Only authorized diagnostic POST form with nonce');
 expect(strpos(file_get_contents($plugin), 'Version: ' . $menuClass::VERSION) !== false, 'Version metadata agrees');
 $allowed = false;
 try {

@@ -97,7 +97,7 @@ final class Storage
     private function ensureSchema(): void
     {
         $version = get_option(self::OPTION, false);
-        if ($version !== false && (string) $version !== (string) self::VERSION) {
+        if ($version !== false && !in_array($version, array(self::VERSION, (string) self::VERSION), true)) {
             throw new \RuntimeException('Unsupported storage schema version');
         }
         if ($version === false) {
@@ -144,7 +144,7 @@ final class Storage
         if ($version === false) {
             // No diagnostic history in wp_options and no autoloaded schema option.
             add_option(self::OPTION, self::VERSION, '', 'no');
-            if ((string) get_option(self::OPTION, false) !== (string) self::VERSION) {
+            if (!in_array(get_option(self::OPTION, false), array(self::VERSION, (string) self::VERSION), true)) {
                 throw new \RuntimeException('Could not record storage schema version');
             }
         }
@@ -163,7 +163,7 @@ final class Storage
             if ($version === false) {
                 return array('storage' => 'uninitialized', 'findings' => array());
             }
-            if ((string) $version !== (string) self::VERSION) {
+            if (!in_array($version, array(self::VERSION, (string) self::VERSION), true)) {
                 return array('storage' => 'restricted', 'findings' => array());
             }
             $rows = $this->rows($this->db->prepare(
@@ -174,10 +174,10 @@ final class Storage
             $cutoff = $this->cutoff();
             foreach ($rows as $row) {
                 try {
-                    if (isset($row['measured_at']) && is_string($row['measured_at']) && $row['measured_at'] < $cutoff) {
-                        continue;
+                    $finding = Finding::fromRow($row)->data();
+                    if ($finding['measured_at'] >= $cutoff) {
+                        $findings[] = $finding;
                     }
-                    $findings[] = Finding::fromRow($row)->data();
                 } catch (\Throwable $error) {
                     $invalid = true;
                 }
@@ -251,13 +251,19 @@ final class Storage
         } catch (\Throwable $error) {
             return 'restricted';
         } finally {
-            if ($transaction) {
-                $this->db->query('ROLLBACK');
+            try {
+                if ($transaction) {
+                    $this->db->query('ROLLBACK');
+                }
+            } finally {
+                try {
+                    if ($locked) {
+                        $this->db->get_var($this->db->prepare('SELECT RELEASE_LOCK(%s)', $this->lock));
+                    }
+                } finally {
+                    $this->db->suppress_errors($previous);
+                }
             }
-            if ($locked) {
-                $this->db->get_var($this->db->prepare('SELECT RELEASE_LOCK(%s)', $this->lock));
-            }
-            $this->db->suppress_errors($previous);
         }
     }
 }

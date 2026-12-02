@@ -18,7 +18,7 @@ final class Dashboard
 
         $findings = $view['findings'];
         $storage = $view['storage'];
-        $last = $findings ? $findings[0]['measured_at'] . ' UTC' : __('Not yet run', 'wp-internals');
+        $last = $findings ? $findings[0]['measured_at'] . ' UTC' : __('No current record', 'wp-internals');
         // Statuses summarize recorded evidence, not an overall site health score.
         $labels = array(
             'healthy' => __('Healthy', 'wp-internals'),
@@ -51,8 +51,10 @@ final class Dashboard
                         <span class="wpi-status"><?php echo esc_html($storage === 'restricted' ? $labels['restricted'] : $labels['not_verified']); ?></span>
                     </header>
                     <p class="lead"><?php esc_html_e('Understand your WordPress site before making changes.', 'wp-internals'); ?></p>
-                    <?php if (!$findings && $storage !== 'restricted') : ?>
+                    <?php if (!$findings && $storage === 'uninitialized') : ?>
                         <p><?php esc_html_e('No diagnostics have been run. No current findings are recorded.', 'wp-internals'); ?></p>
+                    <?php elseif (!$findings && $storage === 'ready') : ?>
+                        <p><?php esc_html_e('No current findings are recorded. Earlier measurements may have expired.', 'wp-internals'); ?></p>
                     <?php elseif ($storage === 'restricted') : ?>
                         <p><?php esc_html_e('Diagnostic storage is restricted or could not be verified. No missing data is treated as a healthy result.', 'wp-internals'); ?></p>
                     <?php else : ?>
@@ -76,7 +78,7 @@ final class Dashboard
                                 <dd><?php echo esc_html(PHP_VERSION); ?></dd>
                             </div>
                             <div>
-                                <dt><?php esc_html_e('Last diagnostic run', 'wp-internals'); ?></dt>
+                                <dt><?php esc_html_e('Latest recorded finding', 'wp-internals'); ?></dt>
                                 <dd><?php echo esc_html($last); ?></dd>
                             </div>
                         </dl>

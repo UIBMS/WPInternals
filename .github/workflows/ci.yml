@@ -127,7 +127,7 @@ jobs:
           test ! -e "$wp_path/wp-config.php"
           test "$(wp --path="$wp_path" core version)" = "$WP_VERSION"
           echo "WP_TEST_PATH=$wp_path" >> "$GITHUB_ENV"
-          wp --path="$wp_path" config create --dbname=wordpress --dbuser=wordpress --dbpass=disposable-wordpress --dbhost=database:3306 --skip-check
+          wp --path="$wp_path" config create --dbname=wordpress --dbprefix=wpi_ci_ --dbuser=wordpress --dbpass=disposable-wordpress --dbhost=database:3306 --skip-check
           # Freeze this disposable fixture before the first WordPress request.
           wp --path="$wp_path" config set DISABLE_WP_CRON true --raw --type=constant
           wp --path="$wp_path" config set AUTOMATIC_UPDATER_DISABLED true --raw --type=constant

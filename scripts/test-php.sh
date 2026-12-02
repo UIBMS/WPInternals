@@ -6,3 +6,4 @@ php "$root/tests/bootstrap.php"
 for context in site ajax network user; do
     php "$root/tests/admin-bootstrap.php" "$context"
 done
+php "$root/tests/diagnostics.php"
