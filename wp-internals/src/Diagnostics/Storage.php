@@ -168,11 +168,15 @@ final class Storage
             }
             $rows = $this->rows($this->db->prepare(
                 "SELECT check_id,status,code,source,scope,confidence,evidence,measured_at FROM \x60$this->diagnostics\x60
-                 WHERE measured_at >= %s ORDER BY id DESC LIMIT %d", $this->cutoff(), self::READ_LIMIT));
+                 ORDER BY id DESC LIMIT %d", self::READ_LIMIT));
             $findings = array();
             $invalid = false;
+            $cutoff = $this->cutoff();
             foreach ($rows as $row) {
                 try {
+                    if (isset($row['measured_at']) && is_string($row['measured_at']) && $row['measured_at'] < $cutoff) {
+                        continue;
+                    }
                     $findings[] = Finding::fromRow($row)->data();
                 } catch (\Throwable $error) {
                     $invalid = true;
@@ -211,12 +215,12 @@ final class Storage
             $transaction = true;
             // Small, indexed, bounded cleanup. Never touches audit/recovery events.
             $this->query($this->db->prepare(
-                "DELETE FROM \x60$this->diagnostics\x60 WHERE measured_at < %s ORDER BY measured_at,id LIMIT %d",
-                $this->cutoff(), self::MAX_PRUNE));
+                "DELETE FROM \x60$this->diagnostics\x60 WHERE measured_at < %s AND IS_USED_LOCK(%s) = CONNECTION_ID() ORDER BY measured_at,id LIMIT %d",
+                $this->cutoff(), $this->lock, self::MAX_PRUNE));
             $offset = self::MAX_ROWS - count($results);
             $sentinel = $this->db->prepare("SELECT id FROM \x60$this->diagnostics\x60 ORDER BY id DESC LIMIT 1 OFFSET %d", $offset);
             if ($this->scalar($sentinel) !== null) {
-                $this->query($this->db->prepare("DELETE FROM \x60$this->diagnostics\x60 ORDER BY id ASC LIMIT %d", count($results)));
+                $this->query($this->db->prepare("DELETE FROM \x60$this->diagnostics\x60 WHERE IS_USED_LOCK(%s) = CONNECTION_ID() ORDER BY id ASC LIMIT %d", $this->lock, count($results)));
                 if ($this->scalar($sentinel) !== null) {
                     // Unexpected oversized/corrupt storage: refuse growth, not an unbounded repair.
                     throw new \RuntimeException('Storage capacity unavailable');
@@ -226,9 +230,12 @@ final class Storage
                 if (!$finding instanceof Finding) {
                     throw new \RuntimeException('Invalid finding');
                 }
-                $data = array_merge(array('run_id' => $runId), $finding->data());
-                if ($this->db->insert($this->diagnostics, $data, array_fill(0, count($data), '%s')) !== 1
-                    || $this->db->last_error !== '') {
+                $data = array_merge(array($runId), array_values($finding->data()), array($this->lock));
+                // Guard the write in SQL too: wpdb may reconnect and retry a query.
+                $sql = $this->db->prepare(
+                    "INSERT INTO \x60$this->diagnostics\x60 (run_id,check_id,status,code,source,scope,confidence,evidence,measured_at)
+                     SELECT %s,%s,%s,%s,%s,%s,%s,%s,%s WHERE IS_USED_LOCK(%s) = CONNECTION_ID()", $data);
+                if ($this->query($sql) !== 1) {
                     throw new \RuntimeException('Finding write unavailable');
                 }
             }
@@ -238,7 +245,9 @@ final class Storage
             }
             $this->query('COMMIT');
             $transaction = false;
-            return 'saved';
+            $stored = $this->scalar($this->db->prepare(
+                "SELECT COUNT(*) FROM \x60$this->diagnostics\x60 WHERE run_id = %s", $runId));
+            return (int) $stored === count($results) ? 'saved' : 'restricted';
         } catch (\Throwable $error) {
             return 'restricted';
         } finally {
