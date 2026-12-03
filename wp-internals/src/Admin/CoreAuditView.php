@@ -127,6 +127,31 @@ final class CoreAuditView
         </section>
         <?php
     }
+    public static function providers(array $state): void
+    {
+        if(!CoreAudit::networkAccess())return;
+        $names=array('wpvulnerability'=>'WPVulnerability','nvd'=>'NIST NVD');
+        $labels=array('parsed'=>__('Response parsed','wp-internals'),'partial'=>__('Partial response','wp-internals'),'stale'=>__('Parsed; source timestamp stale','wp-internals'),'unreachable'=>__('Connection unavailable','wp-internals'),'http_error'=>__('HTTP error','wp-internals'),'rate_limited'=>__('Rate limited','wp-internals'),'invalid_response'=>__('Unsupported or invalid response','wp-internals'),'unsupported_version'=>__('Version not supported','wp-internals'),'not_tested'=>__('Not tested','wp-internals'));
+        ?>
+        <details class="wpi-core-provider-details"><summary><?php esc_html_e('Advisory providers','wp-internals'); ?></summary>
+            <div class="wpi-core-detailbody">
+                <p><?php esc_html_e('Verify a provider from this server without advancing a scan or replacing saved findings. Only the installed core version is sent. WordPress HTTP hooks may affect the response.','wp-internals'); ?></p>
+                <?php foreach($names as $provider=>$name):
+                    $attempt=$state['providers'][$provider]??null;$status=$attempt['state']??'not_tested';if(!isset($labels[$status]))$status='not_tested';
+                    ?>
+                    <div class="wpi-core-provider" id="wpi-provider-<?php echo esc_html($provider); ?>" data-state="<?php echo esc_html($status); ?>" data-attempt="<?php echo esc_html($attempt['attempt_id']??''); ?>">
+                        <div><strong><?php echo esc_html($name); ?></strong><p><?php echo esc_html($labels[$status]); ?><?php if(isset($attempt['http_status']))echo ' · HTTP '.esc_html((int)$attempt['http_status']); ?></p>
+                        <?php if(isset($attempt['checked_at'])): ?><p class="wpi-muted"><?php echo esc_html($attempt['checked_at'].' UTC · '.($attempt['version']??__('Unknown version','wp-internals'))); ?></p><?php endif; ?></div>
+                        <?php self::startForm(); ?><input type="hidden" name="wpi_choice" value="<?php echo esc_html($provider); ?>"><?php self::button('core_audit_provider_probe',__('Verify','wp-internals'));echo '</form>'; ?>
+                    </div>
+                <?php endforeach; ?>
+                <p><?php esc_html_e('WPVulnerability aggregates Wordfence, Patchstack, WPScan, CVE, EUVD and JVN. NVD is queried independently. Wordfence is not directly connected; attribution identifies actual references, not separate successful API requests.','wp-internals'); ?></p>
+                <div class="wpi-core-links"><a href="https://www.wpvulnerability.com/sources/" target="_blank" rel="noopener noreferrer"><?php esc_html_e('WPVulnerability sources','wp-internals'); ?></a><a href="https://www.wordfence.com/threat-intel/vulnerabilities/" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Wordfence database','wp-internals'); ?></a><a href="https://nvd.nist.gov/" target="_blank" rel="noopener noreferrer"><?php esc_html_e('NVD','wp-internals'); ?></a></div>
+                <p><?php esc_html_e('This product uses data from the NVD API but is not endorsed or certified by the NVD.','wp-internals'); ?></p>
+            </div>
+        </details>
+        <?php
+    }
     public static function links(array $finding): void
     {
         $id=$finding['check_id'];
@@ -183,9 +208,14 @@ final class CoreAuditView
     {
         $rows=is_array($report['advisories']??null)?$report['advisories']:array();
         echo '<p>'.esc_html(sprintf(__('%d advisory records reported for the stored core version.','wp-internals'),count($rows))).' ';
-        echo esc_html(!empty($report['fresh'])?__('Provider timestamp within seven days.','wp-internals'):__('Provider data is stale or incomplete.','wp-internals')).'</p>';
-        if (isset($report['source_updated'])&&is_int($report['source_updated'])) echo '<p class="wpi-muted">'.esc_html(sprintf(__('Provider data timestamp: %s UTC','wp-internals'),gmdate('Y-m-d H:i:s',$report['source_updated']))).'</p>';
-        echo '<p class="wpi-muted">'.esc_html(__('Known version-level advisories from WPVulnerability, not proof of exploitability or compromise. No report is a security guarantee; review references and vendor patches.','wp-internals')).'</p>';
+        echo esc_html(!empty($report['fresh'])&&empty($report['partial'])?__('Recorded response complete within its scope.','wp-internals'):__('Provider data is stale or incomplete.','wp-internals')).'</p>';
+        if(isset($report['provider_attempts'])&&is_array($report['provider_attempts'])){
+            echo '<div class="wpi-core-provider-summary">';
+            foreach($report['provider_attempts'] as $attempt)if(is_array($attempt))echo '<p>'.esc_html(($attempt['provider']==='nvd'?'NVD':'WPVulnerability').' · '.($attempt['state']??'unknown').' · '.($attempt['checked_at']??'').' UTC').'</p>';
+            echo '</div>';
+        }
+        if (isset($report['source_updated'])&&is_int($report['source_updated'])) echo '<p class="wpi-muted">'.esc_html(sprintf((($report['timestamp_kind']??'')==='response_generated'?__('NVD response generated: %s UTC','wp-internals'):__('Provider data timestamp: %s UTC','wp-internals')),gmdate('Y-m-d H:i:s',$report['source_updated']))).'</p>';
+        echo '<p class="wpi-muted">'.esc_html(__('Known version-level advisory candidates, not proof of exploitability or compromise. Product/configuration prerequisites may apply. CVSS and CISA KEV indicators reflect reported data; review vendor patches. No report is a security guarantee.','wp-internals')).'</p>';
         $page=self::paginate($rows,$key,'core.audit_vulnerabilities','all');
         self::tableStart(array(__('Advisory','wp-internals'),__('CVSS','wp-internals'),__('Affected range','wp-internals'),__('References','wp-internals')));
         foreach ($page as $entry) {
@@ -194,7 +224,12 @@ final class CoreAuditView
             $range=$range!==''?$range:__('Version-specific provider match','wp-internals');
             echo '<tr><td><strong>'.esc_html($entry['name']??'').'</strong>';
             if (is_array($entry['cves']??null)&&$entry['cves']) echo '<div>'.esc_html(implode(', ',$entry['cves'])).'</div>';
-            echo '</td><td>'.esc_html($entry['score']??__('Not scored','wp-internals')).'</td><td>'.esc_html($range);
+            if(!empty($entry['providers'])&&is_array($entry['providers']))echo '<div class="wpi-muted">'.esc_html(implode(', ',$entry['providers'])).'</div>';
+            if(!empty($entry['origins'])&&is_array($entry['origins']))echo '<div class="wpi-muted">'.esc_html(sprintf(__('Referenced sources: %s','wp-internals'),implode(', ',$entry['origins']))).'</div>';
+            if(!empty($entry['kev']))echo '<div class="wpi-core-kev">'.esc_html(__('CISA known exploited','wp-internals')).'</div>';
+            echo '</td><td>'.esc_html($entry['score']??__('Not scored','wp-internals'));
+            if(isset($entry['epss'])&&(is_float($entry['epss'])||is_int($entry['epss'])))echo '<div class="wpi-muted">'.esc_html(sprintf(__('EPSS %s%%','wp-internals'),number_format_i18n($entry['epss']*100,1))).'</div>';
+            echo '</td><td>'.esc_html($range);
             if (($entry['unfixed']??null)===true) echo '<div>'.esc_html(__('No known fix reported','wp-internals')).'</div>';
             echo '</td><td>';
             $links=array_merge(array($entry['link']??null),is_array($entry['references']??null)?$entry['references']:array());
@@ -209,12 +244,14 @@ final class CoreAuditView
     public static function details(array $state): void
     {
         $key=$state['detail_key']??'';
-        if (in_array($key,array('integrity','integrity_previous','vulnerabilities','vulnerabilities_previous','cron','updates'),true)) {
+        if (in_array($key,array('integrity','integrity_previous','vulnerabilities','vulnerabilities_previous','vulnerabilities_wpv','vulnerabilities_nvd','cron','updates'),true)) {
             $r=$state['detail']??null;
             echo '<section id="wpi-core-report" class="panel wpi-core-report"><h2>'.esc_html(__('Saved detailed report','wp-internals')).'</h2>';
             if (strpos($key,'integrity')===0||strpos($key,'vulnerabilities')===0) {
                 $base=strpos($key,'integrity')===0?'integrity':'vulnerabilities';$category='core.audit_'.$base;
-                echo '<div class="wpi-core-links"><a href="'.self::url(array('wpi_detail'=>$base,'wpi_category'=>$category),'#wpi-core-report').'">'.esc_html(__('Latest report','wp-internals')).'</a><a href="'.self::url(array('wpi_detail'=>$base.'_previous','wpi_category'=>$category),'#wpi-core-report').'">'.esc_html(__('Previous usable report','wp-internals')).'</a></div>';
+                echo '<div class="wpi-core-links"><a href="'.self::url(array('wpi_detail'=>$base,'wpi_category'=>$category),'#wpi-core-report').'">'.esc_html(__('Latest report','wp-internals')).'</a><a href="'.self::url(array('wpi_detail'=>$base.'_previous','wpi_category'=>$category),'#wpi-core-report').'">'.esc_html(__('Previous usable report','wp-internals')).'</a>';
+                if($base==='vulnerabilities')foreach(array('vulnerabilities_wpv'=>'WPVulnerability last usable','vulnerabilities_nvd'=>'NVD last usable') as $slot=>$label)echo '<a href="'.self::url(array('wpi_detail'=>$slot,'wpi_category'=>$category),'#wpi-core-report').'">'.esc_html(__($label,'wp-internals')).'</a>';
+                echo '</div>';
             }
             if (!is_array($r)) echo '<p>'.esc_html(__('No readable report in this slot. Run the corresponding check explicitly.','wp-internals')).'</p>';
             else {

@@ -211,7 +211,7 @@ final class Dashboard
     }
 
     /** Native radio selection mirrors Site Information. No JS, requests or saved preference. */
-    private static function diagnosticWorkspace(array $records,$heading,$empty,bool $coreAudit=false)
+    private static function diagnosticWorkspace(array $records,$heading,$empty,bool $coreAudit=false,array $auditState=array())
     {
         // The current modules have at most nine checks. Keep every record accessible
         // through the original disclosure renderer if a future module exceeds this UI cap.
@@ -265,7 +265,7 @@ final class Dashboard
                                         <div><dt><?php echo esc_html($label); ?></dt><dd><?php echo esc_html($finding[$key]); ?></dd></div>
                                     <?php endforeach; ?></dl>
                                 </details>
-                                <?php if ($coreAudit) CoreAuditView::links($finding); ?>
+                                <?php if ($coreAudit) { if($finding['check_id']==='core.audit_vulnerabilities')CoreAuditView::providers($auditState);CoreAuditView::links($finding); } ?>
                                 </div>
                             </section>
                         </article>
@@ -378,7 +378,7 @@ final class Dashboard
                     <p class="wpi-muted"><?php esc_html_e('A native result is not a full-site assessment. No settings are changed by WP Internals and no third-party Site Health tests are run automatically.','wp-internals'); ?></p></section>
                     <?php self::diagnosticWorkspace($groups['health'],__('Native Site Health findings','wp-internals'),__('Choose a native check above to start.','wp-internals')); ?>
                 <?php elseif ($active === 'core') : require_once __DIR__.'/CoreAuditView.php'; $prepared=CoreAuditView::prepare($groups['core']); $auditState=$view['core_audit']??array(); ?>
-                    <?php CoreAuditView::controls($auditState); ?><div class="wpi-core-split"><?php CoreAuditView::session($auditState); self::diagnosticSummary($prepared['actual'],count($prepared['ordered'])); ?></div><?php self::diagnosticWorkspace($prepared['ordered'],__('Diagnostics','wp-internals'),__('Run a check to collect evidence.','wp-internals'),true); CoreAuditView::details($auditState); CoreAuditView::legacy($prepared['legacy']); ?>
+                    <?php CoreAuditView::controls($auditState); ?><div class="wpi-core-split"><?php CoreAuditView::session($auditState); self::diagnosticSummary($prepared['actual'],count($prepared['ordered'])); ?></div><?php self::diagnosticWorkspace($prepared['ordered'],__('Diagnostics','wp-internals'),__('Run a check to collect evidence.','wp-internals'),true,$auditState); CoreAuditView::details($auditState); CoreAuditView::legacy($prepared['legacy']); ?>
                     <?php if (current_user_can('view_site_health_checks')) : ?><a class="wpi-text-action" href="<?php echo self::link('health'); ?>"><?php esc_html_e('Run native connectivity checks in WP Internals', 'wp-internals'); ?><?php self::icon('arrow'); ?></a><?php endif; ?>
                 <?php elseif (isset($modules[$active])) : $module = $modules[$active]; ?>
                     <section class="panel wpi-module-hero"><div class="wpi-module-intro"><span class="wpi-module-icon"><?php self::icon($active); ?></span><div><h2><?php echo esc_html($module['title']); ?></h2><p><?php echo esc_html($module['intro']); ?></p></div></div><?php self::form($active === 'runtime' ? 'php' : $active, $module['action']); ?></section>

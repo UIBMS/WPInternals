@@ -11,8 +11,8 @@ require_once __DIR__.'/Storage.php';
 /** One explicit, resumable site-local scan; each POST advances one bounded stage. */
 final class CoreWorkflow
 {
-    const ACTIONS=array('core_audit_quick','core_audit_custom','core_audit_deep','core_audit_continue','core_audit_cancel','core_audit_refresh');
-    const ACTIVE=array('quick_a','quick_b','updates','manifest','hash','inventory','finalize','vulnerabilities');
+    const ACTIONS=array('core_audit_quick','core_audit_custom','core_audit_deep','core_audit_continue','core_audit_cancel','core_audit_refresh','core_audit_provider_probe');
+    const ACTIVE=array('quick_a','quick_b','updates','manifest','hash','inventory','finalize','vulnerabilities','vulnerability_nvd');
     public static function active(?array $session): bool
     { return $session!==null&&in_array($session['phase']??'',self::ACTIVE,true); }
     private static function saveFinding(Finding $finding): string
@@ -108,12 +108,24 @@ final class CoreWorkflow
                 ++$session['completed_stages'];if ($finding->data()['status']==='not_verified') ++$session['unavailable_stages'];
                 return self::commitSession($reports,$session,self::nextAfterIntegrity($session));
             case 'vulnerabilities':
-                $result=$version!==null?CoreIntelligence::vulnerabilities($version,$id):null;
-                if ($result!==null) $reports->rotate('vulnerabilities',$result);
+                list($attempt,$result)=CoreIntelligence::queryProvider('wpvulnerability',$version,$id);
+                $reports->put('probe_wpvulnerability',$attempt);
+                if(CoreIntelligence::usable($result))$reports->put('vulnerabilities_wpv',$result);
+                $reports->put('advisory_work',array('scan_id'=>$id,'version'=>$version,'wpv'=>$result,'attempt'=>$attempt));
+                ++$session['completed_stages'];if(!CoreIntelligence::usable($result))++$session['unavailable_stages'];
+                return self::commitSession($reports,$session,'vulnerability_nvd');
+            case 'vulnerability_nvd':
+                $work=$reports->get('advisory_work');
+                if(!is_array($work)||($work['scan_id']??null)!==$id||($work['version']??null)!==$version)return 'restricted';
+                list($attempt,$nvd)=CoreIntelligence::queryProvider('nvd',$version,$id);
+                $reports->put('probe_nvd',$attempt);
+                if(CoreIntelligence::usable($nvd))$reports->put('vulnerabilities_nvd',$nvd);
+                $result=$version!==null?CoreIntelligence::combine($work['wpv']??null,$nvd,array($work['attempt'],$attempt),$version,$id):null;
+                if($result!==null)$reports->rotate('vulnerabilities',$result);
                 $finding=CoreIntelligence::vulnerabilityFinding($result);
                 $out=self::saveFinding($finding);
-                if ($out!=='saved') return $out;
-                ++$session['completed_stages'];if ($finding->data()['status']==='not_verified') ++$session['unavailable_stages'];
+                if($out!=='saved')return $out;
+                ++$session['completed_stages'];if(!CoreIntelligence::usable($nvd))++$session['unavailable_stages'];
                 return self::commitSession($reports,$session,'complete');
         }
         return 'restricted';
@@ -127,6 +139,13 @@ final class CoreWorkflow
             global $wpdb;
             return (new CoreReportStore($wpdb))->exclusive(static function(CoreReportStore $reports)use($action,$choice,$scanId){
                 $session=$reports->get('session');
+                // Independent explicit provider test: no scan advancement, findings or report replacement.
+                if($action==='core_audit_provider_probe'){
+                    if(!CoreAudit::networkAccess()||!in_array($choice,CoreIntelligence::PROVIDERS,true))return 'restricted';
+                    list($attempt,)=CoreIntelligence::queryProvider($choice,CoreIntegrityScan::version(),bin2hex(random_bytes(16)));
+                    $reports->put('probe_'.$choice,$attempt);
+                    return 'saved';
+                }
                 if (in_array($action,array('core_audit_continue','core_audit_cancel'),true)) {
                     if (!CoreAudit::networkAccess()||!self::active($session)||!preg_match('/\A[a-f0-9]{32}\z/D',$scanId)||($session['scan_id']??null)!==$scanId) return 'restricted';
                     if ($action==='core_audit_cancel') return self::commitSession($reports,$session,'cancelled');
@@ -159,7 +178,9 @@ final class CoreWorkflow
             $reports=new CoreReportStore($wpdb);
             if (CoreAudit::networkAccess()) {
                 $out['session']=$reports->get('session');
-                if (in_array($detail,array('integrity','integrity_previous','vulnerabilities','vulnerabilities_previous','cron','updates'),true)) {
+                $out['providers']=array();
+                foreach(CoreIntelligence::PROVIDERS as $provider)$out['providers'][$provider]=$reports->get('probe_'.$provider);
+                if (in_array($detail,array('integrity','integrity_previous','vulnerabilities','vulnerabilities_previous','vulnerabilities_wpv','vulnerabilities_nvd','cron','updates'),true)) {
                     $out['detail_key']=$detail;$out['detail']=$reports->get($detail);
                 }
             } elseif ($detail==='cron') { $out['detail_key']='cron';$out['detail']=$reports->get('cron'); }

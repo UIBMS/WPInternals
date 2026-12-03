@@ -1125,3 +1125,9 @@
     #wpi-dashboard .wpi-core-command .wpi-core-action select { flex:1 1 9rem; }
     #wpi-dashboard .wpi-core-command .wpi-core-select-label { flex:1 1 100%; }
 }
+
+#wpi-dashboard .wpi-core-provider-details .wpi-core-provider { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:calc(var(--wpi-space)*.5); padding-block:calc(var(--wpi-space)*.5); border-block-start:var(--wpi-border) solid var(--wpi-line); }
+#wpi-dashboard .wpi-core-provider strong { font-size:.875rem; color:var(--wpi-ink); }
+#wpi-dashboard .wpi-core-provider-summary { display:grid; gap:calc(var(--wpi-space)*.35); font-size:.8125rem; }
+#wpi-dashboard .wpi-core-provider-summary p { font-size:inherit; }
+#wpi-dashboard .wpi-core-kev { font-size:.75rem; font-weight:650; color:#794500; }

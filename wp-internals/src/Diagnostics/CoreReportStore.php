@@ -6,7 +6,7 @@ if (!defined('ABSPATH')) { exit; }
 /** A fixed number of private, site-scoped report slots; no autoloaded payloads. */
 final class CoreReportStore
 {
-    const KEYS=array('session','working','integrity','integrity_previous','vulnerabilities','vulnerabilities_previous','cron','updates');
+    const KEYS=array('session','working','integrity','integrity_previous','vulnerabilities','vulnerabilities_previous','cron','updates','advisory_work','probe_wpvulnerability','probe_nvd','vulnerabilities_wpv','vulnerabilities_nvd');
     const MAX_BYTES=2097152;
     private $db;
     private $table;
@@ -102,7 +102,7 @@ final class CoreReportStore
         $old=$this->get($key);
         // Retry after a failed summary write must not rotate the same report twice.
         if ($old!==null && ($old['scan_id']??null)!==($data['scan_id']??null)) {
-            $usable=$key==='integrity' ? (!empty($old['inventory_complete'])&&isset($old['counts'],$old['expected_count'])&&array_sum($old['counts'])===$old['expected_count']&&($old['counts']['unverified']??1)===0) : (!empty($old['fresh'])&&($old['malformed']??1)===0);
+            $usable=$key==='integrity' ? (!empty($old['inventory_complete'])&&isset($old['counts'],$old['expected_count'])&&array_sum($old['counts'])===$old['expected_count']&&($old['counts']['unverified']??1)===0) : (!empty($old['fresh'])&&($old['malformed']??1)===0&&empty($old['partial']));
             if ($usable) $this->put($key.'_previous',$old);
         }
         $this->put($key,$data);
