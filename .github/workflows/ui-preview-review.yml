@@ -16,7 +16,7 @@ concurrency:
 jobs:
   review:
     if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/ux/compact-information-cards'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
