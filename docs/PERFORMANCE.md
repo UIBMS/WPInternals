@@ -26,3 +26,7 @@ The diagnostic engine, storage and version option are never loaded/read on ordin
 ## DIA-03 gate
 
 Local core group retains the eight-check, 500 ms, 20-query, 1 MiB cooperative limits; it performs no explicit outbound HTTP. Existing WordPress core update cache is used, not refreshed. Optional integrity group only: one fixed HTTPS request, 3 s requested timeout, no redirects, 1 MiB response, six fixed regular files each at most 256 KiB. Runner uses a separate 4 s/8 MiB cooperative budget for that one check; no other group can opt into it. Limits are not a hard interruption guarantee for DNS, filesystem/DB waits or third-party hooks. Native Site Health handles active REST/loopback checks outside our run. All previous frontend isolation and storage tests remain.
+
+## DIA-04 gate
+
+On-demand database group: six explicit read queries maximum, ten exact site core-table metadata entries, separate indexed 256-row option/transient/revision samples. Existing cooperative runner budgets remain unchanged. The limit bounds selected rows, not server-side bytes or physical work. Metadata estimates and sample sizes are not complete database or heap measurements. All four disposable integrations verified bounded measurement, privacy, authorization, retention and initialized frontend isolation on [the corrected run](https://github.com/UIBMS/WPInternals/actions/runs/47057278379). No production performance or hard SQL timeout guarantee.
