@@ -8,3 +8,4 @@ for context in site ajax network user; do
 done
 php "$root/tests/diagnostics.php"
 php "$root/tests/core.php"
+php "$root/tests/database.php"
