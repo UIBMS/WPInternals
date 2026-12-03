@@ -1,6 +1,6 @@
 # Current project status
 
-Snapshot: 2026-12-03 — DIA-00 through DIA-04 validated and merged on main; DIA-05 demo development has advanced to UI-016 / 0.0.15. Verify live GitHub state at the beginning of each session. This record on the demo branch supplements the last formal main checkpoint.
+Snapshot: 2026-12-03 — DIA-00 through DIA-04 validated and merged on main; DIA-05 demo development has advanced to UI-017 / 0.0.16. Verify live GitHub state at the beginning of each session. This record on the demo branch supplements the last formal main checkpoint.
 
 | Item | Last verified state |
 |---|---|
@@ -20,7 +20,8 @@ Snapshot: 2026-12-03 — DIA-00 through DIA-04 validated and merged on main; DIA
 
 ## Demo checkpoint (not main)
 
-- Current demo v0.0.15 / UI-016 deployed and verified: [PR #22](https://github.com/UIBMS/WPInternals/pull/22), [63/63 browser fixture cases](https://github.com/UIBMS/WPInternals/actions/runs/47098224732), [deployment passed](https://github.com/UIBMS/WPInternals/actions/runs/47098504963) at 35f0d014bf7a678bb9c84597413bf4272613f5dc. Category headlines are matching static summary cards with one reported fact, no unverified health status. See [handover](handovers/UI-016-2026-12-03.md).
+- Current demo v0.0.16 / UI-017 deployed and verified: [PR #24](https://github.com/UIBMS/WPInternals/pull/24), [63/63 browser fixture cases](https://github.com/UIBMS/WPInternals/actions/runs/47101720188), [deployment passed](https://github.com/UIBMS/WPInternals/actions/runs/47101930909) at 36a27d725a85253e135ffd71e2384ec9b2986305. Component descriptions have no redundant prefix; declared product links use Website. See [handover](handovers/UI-017-2026-12-03.md).
+- Previous demo v0.0.15 / UI-016 deployed and verified: [PR #22](https://github.com/UIBMS/WPInternals/pull/22), [63/63 browser fixture cases](https://github.com/UIBMS/WPInternals/actions/runs/47098224732), [deployment passed](https://github.com/UIBMS/WPInternals/actions/runs/47098504963) at 35f0d014bf7a678bb9c84597413bf4272613f5dc. Category headlines are matching static summary cards with one reported fact, no unverified health status. See [handover](handovers/UI-016-2026-12-03.md).
 - Main is v0.0.7, custom appearance [PR #18](https://github.com/UIBMS/WPInternals/pull/18), [8/8 CI passed](https://github.com/UIBMS/WPInternals/actions/runs/47063052242).
 - Previous demo v0.0.14 / UI-015 was deployed and verified on btcy.eu: [PR #20](https://github.com/UIBMS/WPInternals/pull/20), [review](https://github.com/UIBMS/WPInternals/actions/runs/47095091199) 63/63 rendered cases, [deployment](https://github.com/UIBMS/WPInternals/actions/runs/47095399595) passed at 2a9fd064a5c79d2b03415020f23decd74a484b5b.
 - Demo includes DIA-05A runtime/Upgrade Advisor, native Site Health, nine-category Site Information, UX-014 readable references, and owner-approved Option B universal horizontal disclosure cards. Previous recovery ZIP verified; live snapshot refresh and manual acceptance, full main compatibility CI and release gates remain outstanding.
@@ -43,4 +44,4 @@ Original PR #15 was merged before CI finished; its first run failed seven runtim
 
 ## Next action
 
-Read approved principles and the UI-015 handover. Review the live v0.0.15 visual dashboard and refine it only as requested. Complete DIA-05: consolidate the reviewed demo functionality into a clean main-bound candidate, validate lifecycle references and actual native integrations, adapt the real WordPress integration tests to the dedicated module routes, run full eight-job CI, verify ZIP and merge only after passing. No automatic upgrades; retain PHP 7.4-compatible core, explicit authorization, lightweight frontend and all mandatory CI gates.
+Read approved principles and the UI-017 handover. Review the live v0.0.16 visual dashboard and refine it only as requested. Complete DIA-05: consolidate the reviewed demo functionality into a clean main-bound candidate, validate lifecycle references and actual native integrations, adapt the real WordPress integration tests to the dedicated module routes, run full eight-job CI, verify ZIP and merge only after passing. No automatic upgrades; retain PHP 7.4-compatible core, explicit authorization, lightweight frontend and all mandatory CI gates.
