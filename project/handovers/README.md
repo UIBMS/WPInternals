@@ -4,6 +4,7 @@ Read these records alongside [the current status](../STATUS.md) and live GitHub 
 
 | Date | Batch | Record | Recorded state |
 |---|---|---|
+| 2026-12-03 | INF-005 / DIA-05 | [Dashboard polish and measurement scope](INF-005-2026-12-03.md) | 0.0.22; 282 browser + 19 protocol/UI cases; demo verified; full CI pending |
 | 2026-12-03 | INF-004 / DIA-05 | [Shared cache dashboards — Option B](INF-004-2026-12-03.md) | 0.0.21; 262 browser + 19 protocol/UI cases; demo verified; full CI pending |
 | 2026-12-03 | INF-003 / DIA-05 | [Redis partial statistics and explicit test results](INF-003-2026-12-03.md) | 0.0.20; 202 browser + 19 protocol/UI cases; demo verified; affected host/full CI pending |
 | 2026-12-03 | INF-002 / DIA-05 | [Read-only cache connectivity](INF-002-2026-12-03.md) | 0.0.19; 198 browser + 12 local protocol cases; demo deployment verified; full validation pending |
