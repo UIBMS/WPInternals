@@ -36,7 +36,7 @@ def url(value, base=ORIGIN + "/"):
     return u
 
 def endpoint(value, path, required):
-    u = url(value)
+    u = url(value, ORIGIN + ("/wp-admin/" if path.startswith("/wp-admin/") else "/"))
     p = urllib.parse.urlsplit(u)
     q = urllib.parse.parse_qs(p.query, keep_blank_values=True)
     require(p.path == path and all(q.get(k) == [v] for k, v in required.items()),
@@ -132,7 +132,7 @@ def action_link(links, action):
             u, q = endpoint(link["href"], "/wp-admin/plugins.php", {"action": action, "plugin": PLUGIN})
         except Stop:
             continue
-        if re.fullmatch(r"[a-zA-Z0-9]{10}", q.get("_wpnonce", [""])[0]):
+        if len(q.get("_wpnonce", [])) == 1 and re.fullmatch(r"[a-zA-Z0-9]{10}", q["_wpnonce"][0]):
             found.append(u)
     require(len(found) == 1, "Expected exact plugin action is unavailable.")
     return found[0]

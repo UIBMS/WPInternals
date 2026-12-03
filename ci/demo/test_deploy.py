@@ -26,11 +26,13 @@ class Contract(unittest.TestCase):
         self.assertEqual(plugin["version"],"0.0.7")
         self.assertFalse(plugin["active"])
         self.assertIn("action=activate",action_link(plugin["links"],"activate"))
+        self.assertIn("/wp-admin/plugins.php?",action_link([{"href":plugin["links"][0]["href"].replace("/wp-admin/", "")}],"activate"))
         with self.assertRaises(Stop):
             action_link(plugin["links"],"deactivate")
     def test_overwrite(self):
         html=b'<a class="button update-from-upload-overwrite" href="/wp-admin/update.php?action=upload-plugin&amp;package=123&amp;overwrite=update-plugin&amp;_wpnonce=abcdef1234">Replace</a>'
         self.assertIn("package=123",overwrite_link(Page(html),"update-plugin"))
+        self.assertIn("/wp-admin/update.php?",overwrite_link(Page(html.replace(b"/wp-admin/update.php",b"update.php")),"update-plugin"))
         with self.assertRaises(Stop):
             overwrite_link(Page(html),"downgrade-plugin")
         with self.assertRaises(Stop):
