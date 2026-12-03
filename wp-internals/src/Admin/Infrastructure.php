@@ -121,7 +121,7 @@ final class Infrastructure
         }
         ?><details class="panel wpi-infra-detail" data-infra-detail="<?php self::e($id); ?>"<?php if($open) echo ' open'; ?>><summary><span class="wpi-infra-detail-title"><?php self::icon($icon); ?><span><?php self::e(self::t($title)); ?></span></span><span class="wpi-infra-summary-facts"><?php foreach(array_slice($facts,0,2) as $f) self::fact($f[0],$f[1]); ?></span><span class="wpi-infra-chevron" aria-hidden="true"></span></summary>
         <div class="wpi-infra-detail-body">
-            <?php if($reported) self::technicalTable($reported,'Available measurements'); else: ?><p class="wpi-infra-no-readings"><?php self::e(self::t('No verified measurements in this section.')); ?></p><?php endif; ?>
+            <?php if($reported): self::technicalTable($reported,'Available measurements'); else: ?><p class="wpi-infra-no-readings"><?php self::e(self::t('No verified measurements in this section.')); ?></p><?php endif; ?>
             <?php if($missing): ?><details class="wpi-infra-missing" data-infra-detail="<?php self::e($id.'-unavailable'); ?>"<?php if(self::$missingOpen)echo ' open'; ?>><summary><span><?php self::e(sprintf(self::t('Unavailable readings (%s)'),count($missing))); ?></span><span class="wpi-infra-chevron" aria-hidden="true"></span></summary><?php self::technicalTable($missing,'Unavailable readings'); ?></details><?php endif; ?>
         </div></details><?php
     }
