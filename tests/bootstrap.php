@@ -48,7 +48,7 @@ $vendor = json_decode(file_get_contents($assets . 'uibms-source.json'), true);
 expect(is_array($vendor) && $vendor['bytes'] === filesize($assets . 'uibms.scoped.min.css'), 'Pinned CSS size');
 expect($vendor['sha256'] === hash_file('sha256', $assets . 'uibms.scoped.min.css'), 'Pinned CSS SHA-256');
 expect(is_file($assets . 'UIBMS-LICENSE.txt'), 'Upstream MIT license included');
-foreach (array('src/Admin/Menu.php', 'src/Admin/Dashboard.php', 'src/Diagnostics/Engine.php', 'src/Diagnostics/Storage.php', 'src/Diagnostics/Service.php', 'src/Diagnostics/Core.php', 'src/Admin/CoreText.php', 'src/Diagnostics/Database.php', 'src/Admin/DatabaseText.php') as $relative) {
+foreach (array('src/Admin/Menu.php', 'src/Admin/Dashboard.php', 'src/Diagnostics/Engine.php', 'src/Diagnostics/Storage.php', 'src/Diagnostics/Service.php', 'src/Diagnostics/Core.php', 'src/Admin/CoreText.php', 'src/Diagnostics/Database.php', 'src/Admin/DatabaseText.php', 'src/Diagnostics/Runtime.php', 'src/Diagnostics/SiteHealth.php', 'src/Admin/RuntimeText.php', 'src/Admin/EvidenceText.php', 'src/Admin/HealthText.php', 'src/Admin/SiteInformation.php') as $relative) {
     $file = dirname($plugin) . '/' . $relative;
     $output = array();
     $code = 0;

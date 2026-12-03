@@ -42,7 +42,7 @@ final class CoreText
             'core_cron_configured' => __('Page-triggered WP-Cron is not disabled. Scheduled task execution and lateness were not measured. Review Site Health for active checks.', 'wp-internals'),
             'core_filesystem_observed' => __('The process reported writability of selected directories and WordPress file-modification policy. No files were written; restricted permissions may be intentional.', 'wp-internals'),
             'core_dropins_observed' => __('Selected drop-in files and runtime object-cache state were observed. File presence does not establish that a cache works or improves performance.', 'wp-internals'),
-            'core_connectivity_site_health' => __('REST API and loopback connectivity have not been tested by WP Internals. Open native Site Health to run its existing active checks.', 'wp-internals'),
+            'core_connectivity_site_health' => __('REST API and loopback connectivity have not been tested by WP Internals. Run the dedicated native REST and loopback checks in the WP Internals Site Health screen.', 'wp-internals'),
             'core_integrity_manifest_unavailable' => __('A usable official checksum manifest was not available. No integrity conclusion can be drawn. Check outbound HTTPS, version and locale, then retry.', 'wp-internals'),
             'core_integrity_files_unavailable' => __('Core files could not be accessed safely. Review filesystem permissions and layout; no files were changed.', 'wp-internals'),
             'core_integrity_sample_mismatch' => __('At least one sampled core file differs from its official checksum. Verify the entire installation and investigate legitimate modifications before making any changes.', 'wp-internals'),

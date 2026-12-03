@@ -9,3 +9,5 @@ done
 php "$root/tests/diagnostics.php"
 php "$root/tests/core.php"
 php "$root/tests/database.php"
+php "$root/tests/runtime.php"
+php "$root/tests/site-health.php"

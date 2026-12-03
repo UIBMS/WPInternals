@@ -10,7 +10,7 @@ final class Menu
 {
     const CAPABILITY = 'manage_options';
     const SLUG = 'wp-internals';
-    const VERSION = '0.0.7';
+    const VERSION = '0.0.10';
 
     public static function register($pluginFile)
     {
@@ -81,7 +81,7 @@ final class Menu
         }
         check_admin_referer('wpi_run_diagnostics', 'wpi_nonce');
         $group = $_POST['wpi_group'] ?? 'runtime';
-        if (!is_string($group) || !in_array($group, array('runtime', 'core', 'integrity', 'database'), true)) {
+        if (!is_string($group) || !in_array($group, array('runtime', 'core', 'integrity', 'database', 'php', 'health_local', 'health_rest', 'health_loopback', 'health_dotorg'), true)) {
             wp_die(esc_html__('Unknown diagnostic group.', 'wp-internals'), '', array('response' => 400));
             return;
         }
@@ -91,7 +91,8 @@ final class Menu
         if (!in_array($outcome, array('saved', 'busy', 'restricted'), true)) {
             $outcome = 'restricted';
         }
-        wp_safe_redirect(admin_url('admin.php?page=wp-internals&wpi_run=' . $outcome), 303);
+        $view = strpos($group, 'health_') === 0 ? 'health' : ($group === 'integrity' ? 'core' : ($group === 'php' ? 'runtime' : $group));
+        wp_safe_redirect(admin_url('admin.php?page=wp-internals&wpi_view=' . $view . '&wpi_run=' . $outcome), 303);
         exit;
     }
 }

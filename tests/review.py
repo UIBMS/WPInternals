@@ -1,0 +1,47 @@
+from pathlib import Path
+import subprocess, json
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parents[1]
+output=Path('/mnt/data')
+assets=['uibms.scoped.min.css','uibms-custom.css','admin.css']
+def render(view,mode):
+    html=subprocess.check_output(['php',str(root/'tests/render-dashboard.php'),view,mode],text=True)
+    for asset in assets:
+        path='wp-internals/assets/css/'+asset
+        html=html.replace('<link rel="stylesheet" href="'+path+'">','<style>'+(root/path).read_text()+'</style>')
+    return html
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox','--disable-gpu'])
+    passed=0
+    for view in ['overview','core','database','runtime','health','site_info','findings']:
+        for mode in ['empty','sample','restricted']:
+            html=render(view,mode)
+            for width in [320,768,1440]:
+                page=browser.new_page(viewport={'width':width,'height':1000},color_scheme='dark',reduced_motion='reduce')
+                page.set_content(html)
+                r=page.evaluate('''() => {let root=document.querySelector('#wpi-dashboard'),c=getComputedStyle(root), panel=root.querySelector('.panel');return {width:innerWidth,scroll:document.documentElement.scrollWidth,rootScroll:root.scrollWidth,rootWidth:root.clientWidth,radius:getComputedStyle(panel).borderTopLeftRadius,scheme:c.colorScheme,globalRadius:getComputedStyle(document.documentElement).getPropertyValue('--radius'),shadow:getComputedStyle(panel).boxShadow,rootbg:c.backgroundColor,bodyBg:getComputedStyle(document.querySelector('#outside')).backgroundColor,motion:c.getPropertyValue('--signature-time').trim(),active:root.querySelectorAll('nav [aria-current="page"]').length,links:root.querySelectorAll('nav a').length,buttons:[...root.querySelectorAll('button[type="submit"]')].map(e=>[e.value,e.getBoundingClientRect().height]),validForms:[...root.querySelectorAll('form')].every(f=>f.method==='post'&&((f.getAttribute('action').endsWith('/wp-admin/admin-post.php')&&f.querySelector('[name="wpi_nonce"]')&&f.querySelector('[name="action"]').value==='wpi_run_diagnostics')||(f.getAttribute('action').includes('wpi_view=site_info')&&f.querySelector('[name="wpi_info_nonce"]')&&f.querySelector('[name="wpi_info_action"]')))),results:root.querySelectorAll('.wpi-result').length}}''')
+                assert r['scroll']<=width+1 and r['rootScroll']<=r['rootWidth']+1,(view,mode,r)
+                assert r['radius']=='0px' and 'dark' not in r['scheme'] and r['globalRadius']=='' and r['shadow']!='none' and r['motion']=='0ms',r
+                assert r['active']==1 and r['links']==7 and r['validForms'] and r['bodyBg']=='rgb(29, 35, 39)',r
+                expected={'overview':['core'],'core':['core','integrity'],'database':['database'],'runtime':['php'],'health':['health_local','health_rest','health_loopback','health_dotorg'],'site_info':[''],'findings':[]}[view]
+                assert [a[0] for a in r['buttons']]==expected and all(a[1]>=44 for a in r['buttons']),r
+                counts={'overview':0,'core':2,'database':2,'runtime':7,'health':2,'site_info':0,'findings':13}
+                assert r['results']==(counts[view] if mode=='sample' else 0),r
+                assert page.get_by_text('Not available in this build',exact=True).count()==0
+                if mode=='sample' and view not in ('overview','site_info'):
+                    summary=page.locator('.wpi-result summary').first
+                    summary.focus();page.keyboard.press('Space');assert summary.evaluate('(el)=>el.parentElement.open')
+                    assert page.locator('.wpi-measurements').first.evaluate('(el)=>el.open')
+                    assert page.locator('.wpi-developer').first.evaluate('(el)=>!el.open')
+                    assert page.locator('.wpi-evidence-list').first.is_visible()
+                    if view=='core' and width==1440: page.screenshot(path=str(output/'wpi-dia05a-readable-evidence.png'),full_page=True)
+                    page.keyboard.press('Space')
+                    summary.evaluate('(el)=>el.blur()')
+                if view=='site_info' and mode=='sample':
+                    assert page.get_by_text('7.1.5',exact=True).is_visible() and 'PRIVATE_USERNAME' not in html
+                if mode=='restricted':assert page.get_by_role('status').count()==1
+                if (view,mode,width) in [('overview','empty',1440),('overview','empty',320),('overview','sample',1440),('database','sample',1440),('core','sample',1440),('runtime','empty',1440),('runtime','sample',1440),('findings','sample',1440),('health','sample',1440),('health','empty',320),('site_info','sample',1440),('site_info','empty',320)]:
+                    page.screenshot(path=str(output/f'wpi-dia05a-{view}-{mode}-{width}.png'),full_page=True)
+                passed+=1;page.close()
+    browser.close()
+    print(f'PASS: {passed} local rendered cases; module routes, empty/sample/restricted states, no horizontal overflow, forms, geometry, keyboard disclosures and scope.')

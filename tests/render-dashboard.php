@@ -1,15 +1,45 @@
 <?php
-// Local browser fixture: uses actual plugin markup, approximates WP admin chrome.
-// Never distributed with the plugin.
 define('ABSPATH', dirname(__DIR__) . '/');
-function current_user_can($cap) { return in_array($cap, array('manage_options', 'view_site_health_checks'), true); }
+function current_user_can($cap) { return in_array($cap, array('manage_options','view_site_health_checks'), true); }
 function __($s, $domain) { return $s; }
 function esc_html($s) { return htmlspecialchars((string) $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function esc_html_e($s, $domain) { echo esc_html($s); }
 function get_bloginfo($key) { return '7.1.5'; }
 function admin_url($path) { return 'http://example.invalid/wp-admin/' . $path; }
 function esc_url($s) { return esc_html($s); }
-function wp_nonce_field($action, $name, $referer) { echo '<input type="hidden" name="wpi_nonce" value="fixture">'; }
+function wp_nonce_field($action, $name, $referer) { echo '<input type="hidden" name="'.esc_html($name).'" value="fixture">'; }
+function check_admin_referer($action,$name) {}
+function wp_strip_all_tags($s,$breaks=false) {return strip_tags($s);}
+function get_transient($key){return ($GLOBALS['mode']??'')==='sample'?'{"good":18,"recommended":2,"critical":1}':false;}
+function add_filter(...$args) {}
+function remove_filter(...$args) {}
+class WP_Site_Health {}
+class WP_Debug_Data { public static function debug_data() { return array('wp-core'=>array('fields'=>array('version'=>array('label'=>'Version','value'=>'7.1.5'),'site_language'=>array('label'=>'Site language','value'=>'en_US'),'timezone'=>array('label'=>'Timezone','value'=>'Europe/Nicosia'),'https_status'=>array('label'=>'HTTPS','value'=>'Yes'))),'wp-server'=>array('fields'=>array('php_version'=>array('label'=>'PHP version','value'=>'8.4.28'),'httpd_software'=>array('label'=>'Web server','value'=>'nginx'),'memory_limit'=>array('label'=>'Memory limit','value'=>'256M'),'upload_max_filesize'=>array('label'=>'Upload limit','value'=>'64M'))),'wp-database'=>array('fields'=>array('server_version'=>array('label'=>'Server version','value'=>'10.11.20-MariaDB'),'database_charset'=>array('label'=>'Character set','value'=>'utf8mb4'),'database_user'=>array('label'=>'Database username','value'=>'PRIVATE_USERNAME'))),'wp-active-theme'=>array('fields'=>array('name'=>array('label'=>'Name','value'=>'Example theme'),'version'=>array('label'=>'Version','value'=>'1.2.0'))),'wp-plugins-active'=>array('fields'=>array('example'=>array('label'=>'Example plugin','value'=>'Version 2.0')))); } }
+function number_format_i18n($v,$n) { return number_format($v,$n); }
+function size_format($v,$n) { return number_format($v/1024,$n).' KB'; }
 require dirname(__DIR__) . '/wp-internals/src/Admin/Menu.php';
 require dirname(__DIR__) . '/wp-internals/src/Admin/Dashboard.php';
-?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>WP Internals - local render fixture</title><link rel="stylesheet" href="wp-internals/assets/css/uibms.scoped.min.css"><link rel="stylesheet" href="wp-internals/assets/css/uibms-custom.css"><link rel="stylesheet" href="wp-internals/assets/css/admin.css"><style>body{margin:0;background:#f0f0f1;color:#3c434a;font:13px system-ui,sans-serif}.fixture-chrome{background:#1d2327;color:#fff;padding:12px 16px}.wrap{margin:10px 20px 20px}.wrap h1{font-size:23px;font-weight:400}.wrap h2{color:#1d2327;font-size:1.3em}p{font-size:13px;line-height:1.5}details{margin:1em 0}@media(max-width:480px){.wrap{margin:10px}}</style></head><body><div class="fixture-chrome" id="outside">Local render fixture - native admin chrome approximation</div><?php UIBMS\WPInternals\Admin\Dashboard::render(); ?></body></html>
+$_GET['wpi_view'] = $argv[1] ?? 'overview';
+$mode=$argv[2] ?? 'empty';
+$records=array();
+function add_record($id,$status,$code,$data) {
+ global $records;
+ $records[]=array('check_id'=>$id,'status'=>$status,'code'=>$code,'source'=>'fixture','scope'=>'site','confidence'=>'high','evidence'=>json_encode($data),'measured_at'=>'2026-12-03 08:15:00');
+}
+if($mode==='sample') {
+ if($_GET['wpi_view']==='site_info'){$_SERVER['REQUEST_METHOD']='POST';$_POST['wpi_info_action']='refresh';}
+ add_record('core.connectivity','not_verified','core_connectivity_site_health',array('rest_url_available'=>true,'site_health_available'=>true));
+ add_record('health.rest_availability','healthy','health_native_good',array('native_check'=>true,'active_network_test'=>true,'http_timeout_seconds'=>3,'http_requests'=>1,'native_status'=>1,'request_intercepted'=>false,'request_blocked'=>false));
+ add_record('health.ssl_support','healthy','health_native_good',array('native_check'=>true,'active_network_test'=>false,'native_status'=>1));
+ add_record('core.https','healthy','core_https_configured',array('configured_https'=>true));
+ add_record('database.options','information','database_options_observed',array('sampled_rows'=>256,'autoload_bytes'=>187438,'largest_option_bytes'=>58037));
+ add_record('database.transients','optimization','database_transients_observed',array('sampled_rows'=>256,'expired_markers'=>12));
+ add_record('runtime.php_version','information','runtime_version_observed',array('php_version_id'=>80428));
+ add_record('runtime.lifecycle','information','runtime_php_active',array('php_version_id'=>80428,'reference_date'=>20261203,'security_end'=>20281231));
+ add_record('runtime.extensions','information','runtime_extensions_observed',array('curl'=>true,'dom'=>true,'imagick'=>false,'gd'=>true,'zip'=>true));
+ add_record('runtime.memory','information','runtime_memory_observed',array('php_memory_bytes'=>268435456,'wp_memory_bytes'=>67108864,'wp_max_memory_bytes'=>268435456));
+ add_record('runtime.request_limits','information','runtime_request_limits_observed',array('upload_bytes'=>67108864,'post_bytes'=>134217728,'execution_seconds'=>60,'input_variables'=>1000));
+ add_record('runtime.wordpress','information','runtime_wordpress_versions',array('wp_major'=>7,'wp_minor'=>1,'wp_patch'=>5,'php_version_id'=>80428,'reference_date'=>20261203));
+ add_record('runtime.database_advisor','information','runtime_mariadb_maintained',array('major'=>10,'minor'=>11,'patch'=>20,'mariadb_reported'=>true,'reference_date'=>20261203,'community_end'=>20280216));
+}
+?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>WP Internals - local review</title><link rel="stylesheet" href="wp-internals/assets/css/uibms.scoped.min.css"><link rel="stylesheet" href="wp-internals/assets/css/uibms-custom.css"><link rel="stylesheet" href="wp-internals/assets/css/admin.css"><style>body{margin:0;background:#f0f0f1;color:#3c434a;font:13px system-ui,sans-serif}.fixture-chrome{background:#1d2327;color:#fff;padding:12px 16px}.wrap{margin:10px 20px 20px}.wrap h1{font-size:23px;font-weight:400}.wrap h2{color:#1d2327;font-size:1.3em}p{font-size:13px;line-height:1.5}details{margin:1em 0}@media(max-width:480px){.wrap{margin:10px}}</style></head><body><div class="fixture-chrome" id="outside">Local interface review &middot; simulated WordPress administration chrome<?php echo $mode === 'sample' ? ' &middot; Synthetic example data' : ''; ?></div><?php UIBMS\WPInternals\Admin\Dashboard::render(array('storage'=>$mode==='restricted'?'restricted':($records?'ready':'uninitialized'),'findings'=>$records)); ?></body></html>

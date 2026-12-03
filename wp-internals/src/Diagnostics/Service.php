@@ -25,9 +25,10 @@ final class Service
 
     public static function run(string $group = 'runtime'): string
     {
-        if (!current_user_can('manage_options') || !in_array($group, array('runtime', 'core', 'integrity', 'database'), true)) {
+        if (!current_user_can('manage_options') || !in_array($group, array('runtime', 'core', 'integrity', 'database', 'php', 'health_local', 'health_rest', 'health_loopback', 'health_dotorg'), true)) {
             return 'restricted';
         }
+        if (strpos($group, 'health_') === 0 && !current_user_can('view_site_health_checks')) { return 'restricted'; }
         try {
             global $wpdb;
             $storage = new Storage($wpdb);
@@ -36,6 +37,17 @@ final class Service
                 if ($group === 'runtime') {
                     $registry->add(new RuntimeCheck());
                     $ids = array(RuntimeCheck::ID);
+                } elseif ($group === 'php') {
+                    $registry->add(new RuntimeCheck());
+                    require_once __DIR__ . '/Runtime.php';
+                    $ids = array_merge(array(RuntimeCheck::ID), RuntimeDiagnostics::IDS);
+                    foreach (RuntimeDiagnostics::IDS as $id) {
+                        $registry->add(new RuntimeDiagnostics($id, $wpdb));
+                    }
+                } elseif (strpos($group, 'health_') === 0) {
+                    require_once __DIR__ . '/SiteHealth.php';
+                    $ids = SiteHealthCheck::GROUPS[$group];
+                    foreach ($ids as $id) { $registry->add(new SiteHealthCheck($id)); }
                 } elseif ($group === 'database') {
                     require_once __DIR__ . '/Database.php';
                     $ids = DatabaseCheck::IDS;
@@ -56,7 +68,7 @@ final class Service
                 }
                 return Runner::execute($registry, $ids, static function () use ($wpdb) {
                     return $wpdb->num_queries;
-                }, $group === 'integrity');
+                }, $group === 'integrity', in_array($group, array('health_rest','health_loopback','health_dotorg'), true));
             });
         } catch (\Throwable $error) {
             return 'restricted';
