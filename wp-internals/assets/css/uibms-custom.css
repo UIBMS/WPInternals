@@ -1,0 +1,82 @@
+/* UIBMS CSS | User appearance configuration
+ * uibms-custom.css
+ * Load after the UIBMS CSS framework (scoped distribution).
+ * theme=light, palette=custom, density=compact, shape=sharp, border=subtle, shadow=default, typography=default, effects=minimal, material=default
+ * Custom palette: My palette
+ * Original :root selectors are restricted to the WP Internals dashboard.
+ */
+
+#wpi-dashboard {
+    color-scheme: light;
+    --_uibms-neutral-page: light-dark(oklch(100% 0 0), oklch(16% 0 0));
+    --_uibms-neutral-surface: light-dark(oklch(100% 0 0), oklch(20.462653% 0 0));
+    --_uibms-neutral-subtle: light-dark(oklch(96.715329% 0 0), oklch(25.196475% 0 0));
+    --color-accent: light-dark(oklch(83.7718% 0.171198 88.6684), oklch(83.7718% 0.171198 88.6684));
+    --color-on-accent: light-dark(oklch(20.4627% 0 0), oklch(20.4627% 0 0));
+    --color-accent-ink: light-dark(oklch(0% 0 0), oklch(83.7718% 0.171198 88.6684));
+    --color-link: light-dark(oklch(0% 0 0), oklch(83.7718% 0.171198 88.6684));
+    --color-background: light-dark(oklch(92.3767% 0.00943 99.992), oklch(16% 0 0));
+    --color-surface: light-dark(oklch(100% 0 0), oklch(20.4627% 0 0));
+    --color-surface-subtle: light-dark(oklch(96.7153% 0 0), oklch(25.1965% 0 0));
+    --color-text: light-dark(oklch(20.4627% 0 0), oklch(97.0151% 0 0));
+    --color-text-muted: light-dark(oklch(43.8605% 0 0), oklch(79.8372% 0 0));
+    --color-border-strong: light-dark(oklch(89.1431% 0 0), oklch(56% 0 0));
+    --color-focus: light-dark(oklch(37.1495% 0 0), oklch(92.1906% 0 0));
+    --color-success: light-dark(oklch(40.0938% 0.078844 153.097), oklch(87.2964% 0.058666 152.674));
+    --color-warning: light-dark(oklch(64.9014% 0.14283 67.594), oklch(88.6479% 0.0824392 82.0599));
+    --color-danger: light-dark(oklch(55.6093% 0.22246 28.679), oklch(85.4602% 0.0789608 18.8266));
+    --color-info: light-dark(oklch(53.4006% 0.20439 259.125), oklch(87.1806% 0.0538595 246.731));
+    --color-panel: var(--color-surface);
+    --color-field: var(--color-surface);
+    --color-selection: color-mix(in oklab, var(--color-surface), var(--color-accent) 18%);
+    --space: .75rem;
+    --radius: 0px;
+    --border-width: 1px;
+    --border-intensity: 28%;
+    --border-subtle-intensity: 12%;
+    --color-border: color-mix(in srgb, var(--color-border-strong) var(--border-intensity), transparent);
+    --color-border-subtle: color-mix(in srgb, var(--color-border-strong) var(--border-subtle-intensity), transparent);
+    --_uibms-shadow-scale: 1;
+    --shadow: 0 calc(0.2rem * var(--_uibms-shadow-scale)) calc(0.9rem * var(--_uibms-shadow-scale)) light-dark(oklch(0% 0 0 / calc(0.08 * var(--_uibms-shadow-scale))), oklch(0% 0 0 / min(0.55, calc(0.35 * var(--_uibms-shadow-scale)))));
+    --font-family: system-ui, sans-serif;
+    --font-family-mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    --font-size: 1rem;
+    --line-height: 1.6;
+    --heading-line-height: 1.2;
+    --reading-width: 65ch;
+    --heading-weight: 650;
+    --heading-scale: 1;
+    --signature-time: 100ms;
+    --explicit-time: 100ms;
+    --signature-lift: none;
+    --signature-press: 0 0.03125rem;
+    --signature-scroll: smooth;
+    scroll-behavior: var(--signature-scroll);
+}
+
+@media (prefers-contrast: more) {
+    #wpi-dashboard {
+        --color-border-strong: light-dark(oklch(0% 0 0), oklch(100% 0 0));
+        --border-intensity: 100%;
+        --border-subtle-intensity: 100%;
+    }
+}
+
+@media (forced-colors: active) {
+    #wpi-dashboard {
+        --color-border-strong: CanvasText;
+        --border-intensity: 100%;
+        --border-subtle-intensity: 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #wpi-dashboard {
+        --signature-time: 0ms;
+        --explicit-time: 0ms;
+        --signature-lift: none;
+        --signature-press: none;
+        --signature-scroll: auto;
+        scroll-behavior: auto;
+    }
+}

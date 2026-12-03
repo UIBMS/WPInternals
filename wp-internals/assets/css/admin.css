@@ -3,13 +3,18 @@
  * Geometry follows the UIBMS surface/spacing/target tokens; fallback supports older CSS engines.
  */
 #wpi-dashboard {
-    --wpi-fallback-bg: #ffffff;
+    --wpi-fallback-bg: #e7e6df;
+    --wpi-fallback-panel: #ffffff;
     --wpi-fallback-ink: #171717;
     --wpi-fallback-muted: #404040;
     --wpi-fallback-border: #bdbdbd;
     --wpi-fallback-subtle: #f5f5f5;
     --wpi-fallback-focus: #333333;
     --wpi-bg: var(--wpi-fallback-bg);
+    --wpi-panel: var(--wpi-fallback-panel);
+    --wpi-field: var(--wpi-fallback-panel);
+    --wpi-link: #000000;
+    --wpi-shadow: none;
     --wpi-ink: var(--wpi-fallback-ink);
     --wpi-muted: var(--wpi-fallback-muted);
     --wpi-line: var(--wpi-fallback-border);
@@ -39,6 +44,10 @@
 @supports (color: light-dark(black, white)) {
     #wpi-dashboard {
         --wpi-bg: var(--color-background, var(--wpi-fallback-bg));
+        --wpi-panel: var(--color-panel, var(--wpi-fallback-panel));
+        --wpi-field: var(--color-field, var(--wpi-fallback-panel));
+        --wpi-link: var(--color-link, #000000);
+        --wpi-shadow: var(--shadow, none);
         --wpi-ink: var(--color-text, var(--wpi-fallback-ink));
         --wpi-muted: var(--color-text-muted, var(--wpi-fallback-muted));
         --wpi-line: var(--color-border, var(--wpi-fallback-border));
@@ -72,17 +81,17 @@
 }
 #wpi-dashboard .panel {
     color: var(--wpi-ink);
-    background: var(--wpi-bg);
+    background: var(--wpi-panel);
     border: var(--wpi-border) solid var(--wpi-line);
     border-radius: var(--wpi-surface-radius);
     padding: var(--wpi-surface-padding);
     min-inline-size: 0;
-    box-shadow: none;
+    box-shadow: var(--wpi-shadow);
 }
 #wpi-dashboard h2, #wpi-dashboard h3 {
     color: inherit;
     line-height: var(--heading-line-height, 1.2);
-    font-weight: 650;
+    font-weight: var(--heading-weight, 650);
     padding: 0;
     text-wrap: balance;
 }
@@ -199,7 +208,7 @@
 
 /* Secondary actions are neutral; reserve the accent for the main action. */
 #wpi-dashboard button[type="submit"]:not(.primary) {
-    background: var(--wpi-bg);
+    background: var(--wpi-field);
     color: var(--wpi-ink);
     border-color: var(--wpi-focus);
 }
@@ -210,7 +219,7 @@
     background: #e5e5e5;
 }
 #wpi-dashboard a {
-    color: var(--wpi-ink);
+    color: var(--wpi-link);
     text-decoration: underline;
 }
 #wpi-dashboard a:focus-visible {

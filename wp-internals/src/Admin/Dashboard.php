@@ -46,7 +46,7 @@ final class Dashboard
         ?>
         <div class="wrap">
             <h1><?php esc_html_e('WP Internals by UIBMS', 'wp-internals'); ?></h1>
-            <div id="wpi-dashboard" class="stack" data-uibms data-theme="light" data-palette="default" data-density="compact" data-shape="soft" data-border="subtle" data-shadow="none" data-effects="minimal">
+            <div id="wpi-dashboard" class="stack" data-uibms data-theme="light" data-palette="custom" data-density="compact" data-shape="sharp" data-border="subtle" data-shadow="default" data-typography="default" data-effects="minimal" data-material="default">
                 <section class="panel stack" aria-labelledby="wpi-overview-heading">
                     <header class="cluster">
                         <h2 id="wpi-overview-heading"><?php esc_html_e('Overview', 'wp-internals'); ?></h2>
