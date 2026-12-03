@@ -48,8 +48,8 @@ with sync_playwright() as p:
                 assert pane.is_visible() and page.locator(".wpi-infra-pane:visible").count()==1
                 assert pane.locator("header.panel").is_visible()
                 no_overflow(page)
-                for j in range(pane.locator("details.wpi-infra-detail").count()):
-                    detail=pane.locator("details.wpi-infra-detail").nth(j); summary=detail.locator(":scope > summary")
+                for j in range(pane.locator("details.wpi-infra-detail:visible").count()):
+                    detail=pane.locator("details.wpi-infra-detail:visible").nth(j); summary=detail.locator(":scope > summary")
                     assert summary.bounding_box()["height"]>=44
                     opened=detail.evaluate("el=>el.open")
                     summary.focus();page.keyboard.press("Space")
@@ -116,6 +116,40 @@ with sync_playwright() as p:
         no_overflow(page)
         if width in [320,1440]:page.screenshot(path=str(output/f"wpi-cache-test-results-{width}.png"),full_page=True)
         page.close();passed+=1
+    # Option B: all three service workspaces, observed/unlimited/zero/absent cases.
+    for mode in ["sample","cache-unlimited","cache-zero","empty","limited"]:
+        for width in [320,768,1280,1440]:
+            page=browser.new_page(viewport={"width":width,"height":1000},color_scheme="dark",reduced_motion="reduce")
+            page.set_content(fixture(mode))
+            page.locator('label[for="wpi-infra-select-cache"]').click()
+            choices=page.locator(".wpi-cache-choice");assert choices.count()==3
+            choices.first.focus()
+            for i,service in enumerate(["redis","memcached","opcache"]):
+                if i:page.keyboard.press("ArrowRight")
+                pane=page.locator("#wpi-cache-pane-"+service)
+                assert choices.nth(i).evaluate("el=>el.checked") and pane.is_visible()
+                assert page.locator(".wpi-cache-pane:visible").count()==1
+                rings=pane.locator(".wpi-cache-ring")
+                expected=0 if mode in ["empty","limited"] else (2 if service=="memcached" else 3)
+                if service=="redis" and mode=="cache-unlimited":expected=2
+                if service=="redis" and mode=="cache-zero":expected=1
+                if service=="opcache" and mode=="cache-zero":expected=2
+                assert rings.count()==expected,(mode,service,width,rings.count(),expected)
+                if service=="redis" and mode=="cache-unlimited":assert pane.get_by_text("No configured limit",exact=True).count()>=1
+                if expected==0:assert pane.locator(".wpi-cache-no-ratios").is_visible()
+                for detail in pane.locator("details.wpi-infra-detail").all():
+                    summary=detail.locator(":scope > summary")
+                    assert summary.bounding_box()["height"]>=44
+                    opened=detail.evaluate("el=>el.open")
+                    if not opened:summary.click()
+                    table=detail.locator(":scope > .wpi-infra-detail-body > .wpi-infra-tech-table")
+                    assert all(v not in ["Not available","Not measured","Not verified","Restricted"] for v in table.locator("tbody td:nth-child(2)").all_text_contents())
+                    no_overflow(page)
+                    if not opened:summary.click()
+                if mode=="sample" and width in [320,1440]:
+                    page.screenshot(path=str(output/f"wpi-cache-dashboard-{service}-{width}.png"),full_page=True)
+                choices.nth(i).focus();passed+=1
+            page.close()
     # Actual compact controls and native disclosure using same-origin fixture fragments.
     api="https://example.invalid/wp-admin/admin-post.php"
     page=browser.new_page(viewport={"width":1280,"height":1000})
@@ -138,12 +172,14 @@ with sync_playwright() as p:
     page.wait_for_function("document.getElementById('wpi-infra-snapshot').dataset.time.includes('12:00:01')")
     assert posts==["full"],posts
     page.locator('label[for="wpi-infra-select-cache"]').click()
-    redis=page.locator('[data-infra-detail="redis"]')
-    assert redis.evaluate("el=>el.open") and redis.get_by_text("97.2%",exact=True).is_visible()
+    redis=page.locator('[data-infra-detail="redis-memory"]')
+    assert redis.evaluate("el=>el.open")
+    assert page.locator('#wpi-cache-pane-redis [data-cache-indicator="Cache hit ratio"]').get_by_text("97.2%",exact=True).count()>=1
     assert redis.get_by_text("18.0 MiB",exact=True).count()>=1
-    # Administrator can close the result; later detailed snapshots preserve the choice.
     redis.locator(":scope > summary").click()
     assert not redis.evaluate("el=>el.open")
+    page.locator('label[for="wpi-cache-select-memcached"]').click()
+    assert page.locator("#wpi-cache-pane-memcached").is_visible()
     page.locator('label[for="wpi-infra-select-limits"]').click()
     summary=page.locator('[data-infra-detail="limits-cpu"] > summary')
     missing=page.locator('[data-infra-detail="limits-cpu-unavailable"]')
@@ -171,7 +207,8 @@ with sync_playwright() as p:
     page.locator('button[value="refresh"]').click()
     page.wait_for_function("document.getElementById('wpi-infra-snapshot').dataset.time.includes('12:00:04')")
     assert page.locator("#wpi-infra-storage-survey").get_attribute("data-survey-time").endswith("12:00:03 UTC")
-    assert not page.locator('[data-infra-detail="redis"]').evaluate("el=>el.open")
+    assert not page.locator('[data-infra-detail="redis-memory"]').evaluate("el=>el.open")
+    assert page.locator("#wpi-cache-select-memcached").is_checked()
     page.locator('label[for="wpi-infra-select-history"]').click()
     assert page.locator("#wpi-infra-history svg").is_visible()
     assert "4 / 12 samples" in page.locator("#wpi-infra-history-count").inner_text()

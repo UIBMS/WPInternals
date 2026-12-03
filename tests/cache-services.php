@@ -87,7 +87,18 @@ $data=array('time'=>'2026-12-03 12:00:00 UTC','cache'=>array('services'=>array('
 $payload=UI::payload($data,'full',S::defaults());
 expect(strpos($payload['markup'],'Valkey 8.1.0')!==false&&strpos($payload['markup'],'Memcached 1.6.25')!==false&&strpos($payload['markup'],'No configured limit')!==false,'Available-first rendered service data');
 expect(strpos($payload['markup'],'fixture-secret')===false,'No credentials in full sample');
-expect(strpos($payload['markup'],'data-infra-detail="redis" open')!==false,'Available Redis card opens by default');
+expect(strpos($payload['markup'],'data-infra-detail="redis-memory" open')!==false,'Redis memory detail opens by default');
+expect(strpos($payload['markup'],'id="wpi-cache-pane-memcached"')!==false&&strpos($payload['markup'],'id="wpi-cache-pane-opcache"')!==false,'Shared service panes present');
+$extra=C::parseRedis("# Memory\r\nmem_fragmentation_ratio:1.25\r\n# Stats\r\ninstantaneous_ops_per_sec:0\r\ninstantaneous_input_kbps:2.75\r\ninstantaneous_output_kbps:0.0\r\n# Clients\r\nblocked_clients:0\r\n");
+expect($extra===array('fragmentation'=>1.25,'ops'=>0.0,'input_kbps'=>2.75,'output_kbps'=>0.0,'blocked'=>0.0),'Optional Redis fields and real zero');
+expect(C::parseRedis("mem_fragmentation_ratio:NaN\r\ninstantaneous_input_kbps:1e6\r\n")===array(),'Malformed optional decimals rejected');
+$op=\UIBMS\WPInternals\Diagnostics\Infrastructure::opcacheMeasurements(array('memory_usage'=>array('used_memory'=>64,'free_memory'=>30,'wasted_memory'=>6),'opcache_statistics'=>array('num_cached_scripts'=>7,'num_cached_keys'=>8,'max_cached_keys'=>64,'hits'=>90,'misses'=>10,'oom_restarts'=>0),'restart_pending'=>false,'cache_full'=>false,'jit'=>array('enabled'=>true,'on'=>false),'scripts'=>array('/private/path.php'=>array())));
+expect($op['op_memory']['percent']===70.0&&$op['op_details']['wasted']===6.0&&$op['op_hits']===90.0&&$op['op_details']['restart_pending']===false&&$op['op_details']['jit_on']===false,'Native OPcache ratios, flags and counters');
+expect(strpos(json_encode($op),'/private/path.php')===false,'No script paths retained');
+$missingOp=\UIBMS\WPInternals\Diagnostics\Infrastructure::opcacheMeasurements(array('opcache_statistics'=>array('hits'=>0,'misses'=>0),'memory_usage'=>array('used_memory'=>0)));
+expect(!isset($missingOp['op_memory'])&&$missingOp['op_hits']===null,'Missing memory denominators and zero request total unavailable');
+$opMarkup=UI::payload(array('time'=>'2026-12-03 12:00:00 UTC','cache'=>$op+array('opcache'=>true)),'full',S::defaults())['markup'];
+expect(strpos($opMarkup,'data-cache-indicator="Wasted memory"')!==false&&strpos($opMarkup,'data-cache-indicator="Memory occupied"')!==false,'OPcache visual ratios rendered');
 ob_start();UI::connectionTestDetails('redis',array('status'=>'stats_partial','connection'=>'verified','authentication'=>'verified',
     'stats'=>array('memory'=>1048576,'hits'=>90,'misses'=>10,'evictions'=>0),'sections'=>array('memory'=>'partial','stats'=>'partial','server'=>'denied','clients'=>'not_reported','keyspace'=>'timeout')));
 $details=ob_get_clean();

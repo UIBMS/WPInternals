@@ -111,6 +111,37 @@ final class Infrastructure
         return !in_array(strtolower(trim((string)$v)), array('', '0', 'off', 'no', 'false'), true);
     }
 
+    /** Read only known scalar aggregate fields from opcache_get_status(false).
+     * Do not infer the runtime state or counts from INI settings or absent data.
+     */
+    public static function opcacheMeasurements(array $status): array
+    {
+        $out=array('op_status_reported'=>true);
+        $d=array();
+        foreach(array('used_memory'=>'used','free_memory'=>'free','wasted_memory'=>'wasted') as $key=>$name){
+            $n=self::number($status['memory_usage'][$key]??null);if($n!==null)$d[$name]=$n;
+        }
+        if(isset($d['used'],$d['free'],$d['wasted'])){
+            $total=$d['used']+$d['free']+$d['wasted'];
+            $d['total']=$total;
+            $out['op_memory']=self::metric('PHP OPcache instance','OPcache status',$d['used']+$d['wasted'],$total,self::percent($d['used']+$d['wasted'],$total));
+        }
+        foreach(array('num_cached_scripts'=>'scripts','num_cached_keys'=>'keys','max_cached_keys'=>'key_limit',
+            'hits'=>'hits','misses'=>'misses','oom_restarts'=>'oom_restarts','hash_restarts'=>'hash_restarts','manual_restarts'=>'manual_restarts') as $key=>$name){
+            $n=self::number($status['opcache_statistics'][$key]??null);if($n!==null)$d[$name]=$n;
+        }
+        if(isset($d['scripts']))$out['op_scripts']=$d['scripts'];
+        if(isset($d['hits'],$d['misses']))$out['op_hits']=self::percent($d['hits'],$d['hits']+$d['misses']);
+        foreach(array('cache_full','restart_pending','restart_in_progress') as $key){
+            if(is_bool($status[$key]??null))$d[$key]=$status[$key];
+        }
+        foreach(array('enabled','on') as $key){
+            if(is_bool($status['jit'][$key]??null))$d['jit_'.$key]=$status['jit'][$key];
+        }
+        $out['op_details']=$d;
+        return $out;
+    }
+
     private static function cache(): array
     {
         $out = array('external'=>function_exists('wp_using_ext_object_cache') ? wp_using_ext_object_cache() : null,
@@ -118,23 +149,14 @@ final class Infrastructure
             'redis'=>extension_loaded('redis'), 'memcached'=>extension_loaded('memcached'),
             'memcache'=>extension_loaded('memcache'), 'apcu'=>extension_loaded('apcu'),
             'predis'=>class_exists('Predis\Client', false), 'integration'=>array(), 'opcache'=>null, 'op_memory'=>null,
-            'op_scripts'=>null, 'op_hits'=>null, 'apcu_memory'=>null, 'apcu_entries'=>null);
+            'op_scripts'=>null, 'op_hits'=>null, 'op_status_reported'=>false, 'op_details'=>array(), 'apcu_memory'=>null, 'apcu_entries'=>null);
         $out['opcache'] = self::enabled(function_exists('ini_get') ? ini_get('opcache.enable') : false);
         if (function_exists('opcache_get_status')) {
             try {
                 $status = @opcache_get_status(false); // Never request cached-script paths.
                 if (is_array($status) && isset($status['opcache_enabled'])) {
                     $out['opcache'] = (bool)$status['opcache_enabled'];
-                    $used=self::number($status['memory_usage']['used_memory']??null);
-                    $free=self::number($status['memory_usage']['free_memory']??null);
-                    $wasted=self::number($status['memory_usage']['wasted_memory']??null);
-                    if ($used!==null && $free!==null && $wasted!==null) {
-                        $out['op_memory']=self::metric('PHP OPcache instance','OPcache status', $used+$wasted,$used+$free+$wasted,self::percent($used+$wasted,$used+$free+$wasted));
-                    }
-                    $out['op_scripts']=self::number($status['opcache_statistics']['num_cached_scripts']??null);
-                    $hits=self::number($status['opcache_statistics']['hits']??null);
-                    $misses=self::number($status['opcache_statistics']['misses']??null);
-                    if ($hits!==null && $misses!==null) { $out['op_hits']=self::percent($hits,$hits+$misses); }
+                    $out=array_replace($out,self::opcacheMeasurements($status));
                 }
             } catch (\Throwable $e) {}
         }

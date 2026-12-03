@@ -5,9 +5,9 @@ ROOT=Path(__file__).resolve().parents[1]
 PHP=ROOT/"tests/cache-services.php"
 SECTIONS={
     b"server":b"# Server\r\nredis_version:7.0.15\r\nuptime_in_seconds:1234\r\n",
-    b"memory":b"# Memory\r\nused_memory:1048576\r\nmaxmemory:268435456\r\nused_memory_peak:2097152\r\n",
-    b"stats":b"# Stats\r\nkeyspace_hits:90\r\nkeyspace_misses:10\r\nevicted_keys:0\r\nexpired_keys:3\r\n",
-    b"clients":b"# Clients\r\nconnected_clients:2\r\n",
+    b"memory":b"# Memory\r\nused_memory:1048576\r\nmaxmemory:268435456\r\nused_memory_peak:2097152\r\nmem_fragmentation_ratio:1.25\r\n",
+    b"stats":b"# Stats\r\nkeyspace_hits:90\r\nkeyspace_misses:10\r\nevicted_keys:0\r\nexpired_keys:3\r\ninstantaneous_ops_per_sec:42\r\ninstantaneous_input_kbps:2.75\r\ninstantaneous_output_kbps:0.0\r\n",
+    b"clients":b"# Clients\r\nconnected_clients:2\r\nblocked_clients:0\r\n",
     b"keyspace":b"# Keyspace\r\ndb0:keys=11,expires=4,avg_ttl=0\r\n",
 }
 INFO=b"".join(SECTIONS.values())
@@ -100,6 +100,7 @@ def run_fixture(kind, behavior, profile=None, tls=None, socket_path=None, mode="
     return packet,observed
 r,commands=run_fixture("redis","ok",{"password":["monitor","fixture-pass"]})
 assert r["status"]=="connected" and r["stats"]["items"]==11 and r["stats"]["limit"]==268435456
+assert r["stats"]["fragmentation"]==1.25 and r["stats"]["ops"]==42 and r["stats"]["blocked"]==0 and r["stats"]["output_kbps"]==0
 assert r["connection"]=="verified" and r["authentication"]=="verified"
 assert commands==[b"AUTH"]+COMMANDS and set(r["sections"].values())=={"reported"}
 r,commands=run_fixture("redis","bad-auth",{"password":"fixture-pass"})
@@ -127,7 +128,7 @@ for mode in ["probe-settings","probe-dashboard"]:
     assert "90.0%" in r["markup"] and "Connected; partial statistics" in r["markup"] and "Command not authorized by the service" in r["markup"]
     assert "Memory used" in r["markup"] and "Unavailable readings (" in r["markup"]
     if mode=="probe-settings":assert "wpi-cache-test-details" in r["markup"]
-    else:assert 'data-infra-detail="redis" open' in r["markup"]
+    else:assert 'data-infra-detail="redis-memory" open' in r["markup"]
 r,commands=run_fixture("memcached","ok")
 assert r["status"]=="connected" and r["stats"]["items"]==0 and commands==[b"stats"]
 for behavior in ["oversized","truncated"]:

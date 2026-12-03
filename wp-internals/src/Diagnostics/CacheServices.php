@@ -21,6 +21,8 @@ final class CacheServices
         'clients'=>array('clients'),
         'keyspace'=>array('items','with_expiry')
     );
+    const REDIS_OPTIONAL=array('server'=>array(),'memory'=>array('fragmentation'),
+        'stats'=>array('ops','input_kbps','output_kbps'),'clients'=>array('blocked'),'keyspace'=>array());
     const SERVICES=array('redis','memcached');
 
     public static function defaults(): array
@@ -168,7 +170,9 @@ final class CacheServices
     {
         if(strlen($text)>self::CAP)return array();
         $map=array('used_memory'=>'memory','maxmemory'=>'limit','used_memory_peak'=>'peak','keyspace_hits'=>'hits','keyspace_misses'=>'misses',
-            'evicted_keys'=>'evictions','expired_keys'=>'expired','connected_clients'=>'clients','uptime_in_seconds'=>'uptime');
+            'evicted_keys'=>'evictions','expired_keys'=>'expired','connected_clients'=>'clients','uptime_in_seconds'=>'uptime',
+            'instantaneous_ops_per_sec'=>'ops','blocked_clients'=>'blocked');
+        $decimal=array('mem_fragmentation_ratio'=>'fragmentation','instantaneous_input_kbps'=>'input_kbps','instantaneous_output_kbps'=>'output_kbps');
         $out=array();$keys=0.0;$ttl=0.0;$seen=array();$keyspace=false;$validKeyspace=true;
         foreach(explode("\n",$text) as $line){
             $line=rtrim($line,"\r");
@@ -177,6 +181,9 @@ final class CacheServices
             if(!preg_match('/\A([A-Za-z0-9_]+):([^\r\n]*)\z/D',$line,$m))continue;
             if(isset($seen[$m[1]]))continue;$seen[$m[1]]=true;
             if(isset($map[$m[1]])){$n=self::value($m[2]);if($n!==null)$out[$map[$m[1]]]=$n;}
+            elseif(isset($decimal[$m[1]])&&preg_match('/\A[0-9]{1,16}(?:\.[0-9]{1,9})?\z/D',$m[2])){
+                $n=(float)$m[2];if(is_finite($n))$out[$decimal[$m[1]]]=$n;
+            }
             elseif(in_array($m[1],array('redis_version','valkey_version'),true)&&preg_match('/\A[0-9][A-Za-z0-9.+-]{0,39}\z/D',$m[2])){
                 if($m[1]==='valkey_version'||!isset($out['version'])){$out['version']=$m[2];$out['engine']=$m[1]==='valkey_version'?'Valkey':'Redis-compatible';}
             }elseif($keyspace&&preg_match('/\Adb[0-9]+\z/D',$m[1])&&preg_match('/\Akeys=([0-9]{1,20}),expires=([0-9]{1,20})(?:,|$)/D',$m[2],$p)){
@@ -192,7 +199,8 @@ final class CacheServices
     {
         if(strlen($text)>self::CAP||substr($text,-5)!=="END\r\n")return array();
         $map=array('bytes'=>'memory','limit_maxbytes'=>'limit','get_hits'=>'hits','get_misses'=>'misses','curr_items'=>'items',
-            'evictions'=>'evictions','reclaimed'=>'reclaimed','curr_connections'=>'clients','uptime'=>'uptime');
+            'evictions'=>'evictions','reclaimed'=>'reclaimed','curr_connections'=>'clients','uptime'=>'uptime',
+            'total_items'=>'total_items','cmd_get'=>'get_commands','cmd_set'=>'set_commands','bytes_read'=>'bytes_read','bytes_written'=>'bytes_written');
         $out=array();
         foreach(explode("\r\n",$text) as $line)if(preg_match('/\ASTAT ([a-z_]+) ([^\r\n]+)\z/D',$line,$m)){
             if(isset($map[$m[1]])&&!isset($out[$map[$m[1]]])){$n=self::value($m[2]);if($n!==null)$out[$map[$m[1]]]=$n;}
@@ -274,9 +282,9 @@ final class CacheServices
                 if($remaining<=0)throw new \RuntimeException('oversized');
                 $body=self::redis($stream,array('INFO',$section),$deadline,min(self::CAP,$remaining));
                 $remaining-=strlen($body);
-                $part=array_intersect_key(self::parseRedis($body),array_flip($fields));
+                $part=array_intersect_key(self::parseRedis($body),array_flip(array_merge($fields,self::REDIS_OPTIONAL[$section])));
                 $stats=array_merge($stats,$part);
-                $sections[$section]=!$part?'not_reported':(count($part)===count($fields)?'reported':'partial');
+                $sections[$section]=!$part?'not_reported':(count(array_intersect_key($part,array_flip($fields)))===count($fields)?'reported':'partial');
             }catch(\RuntimeException $e){
                 $reason=$e->getMessage();
                 $sections[$section]=in_array($reason,array('denied','unsupported','rejected','timeout','oversized'),true)?$reason:'reply';

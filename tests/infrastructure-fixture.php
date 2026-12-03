@@ -19,10 +19,18 @@ use UIBMS\WPInternals\Admin\InfrastructureSettings as S;
 $format=$argv[3]??'page';
 $prefs=S::defaults();$prefs['live']=$format==='live';if($format==='missing-open')$prefs['missing_open']=true;
 $s=array();
-if(in_array($mode,array('sample','vps','limited'),true)){
+if(in_array($mode,array('sample','vps','limited','cache-unlimited','cache-zero'),true)){
     $s=array('time'=>'2026-12-03 12:00:'.str_pad((string)($sample%60),2,'0',STR_PAD_LEFT).' UTC','os'=>'Linux','php'=>'8.4.28','web'=>'LiteSpeed','sapi'=>'litespeed','php_limit'=>'512M','php_peak'=>33554432,'cg_visible'=>$mode==='sample',
         'cache'=>array('external'=>true,'dropin'=>true,'redis'=>true,'predis'=>false,'memcached'=>false,'memcache'=>false,'apcu'=>true,'opcache'=>true,'integration'=>array('Redis Object Cache'),'op_scripts'=>1240,'op_hits'=>97.2,'op_memory'=>C::metric('PHP OPcache instance','fixture',42*1048576,128*1048576,32.8125)));
-    if($mode==='sample')$s['cache']['services']=array('redis'=>array('status'=>'stats_partial','connection'=>'verified','authentication'=>'verified','sections'=>array('server'=>'reported','memory'=>'partial','stats'=>'partial','clients'=>'reported','keyspace'=>'reported'),'time'=>$s['time'],'latency'=>0.42,'stats'=>array('engine'=>'Redis-compatible','version'=>'7.0.15','memory'=>18*1048576,'limit'=>256*1048576,'hits'=>972,'misses'=>28,'items'=>420,'evictions'=>0,'clients'=>3,'uptime'=>86400)),'memcached'=>array('status'=>'not_configured'));
+    if(in_array($mode,array('sample','cache-unlimited','cache-zero'),true)){
+        $s['cache']+=C::opcacheMeasurements(array('memory_usage'=>array('used_memory'=>40*1048576,'free_memory'=>86*1048576,'wasted_memory'=>2*1048576),'opcache_statistics'=>array('num_cached_scripts'=>1240,'num_cached_keys'=>1270,'max_cached_keys'=>16229,'hits'=>972,'misses'=>28,'oom_restarts'=>0,'hash_restarts'=>0,'manual_restarts'=>0),'restart_pending'=>false,'restart_in_progress'=>false,'cache_full'=>false,'jit'=>array('enabled'=>true,'on'=>false)));
+        $s['cache']['services']=array('redis'=>array('status'=>'stats_partial','connection'=>'verified','authentication'=>'verified','sections'=>array('server'=>'reported','memory'=>'partial','stats'=>'partial','clients'=>'reported','keyspace'=>'reported'),'time'=>$s['time'],'latency'=>0.42,'stats'=>array('engine'=>'Redis-compatible','version'=>'7.0.15','memory'=>18*1048576,'limit'=>256*1048576,'hits'=>972,'misses'=>28,'items'=>420,'with_expiry'=>140,'evictions'=>0,'clients'=>3,'uptime'=>86400,'peak'=>24.6*1048576,'fragmentation'=>1.23,'ops'=>46,'blocked'=>0,'input_kbps'=>2.4,'output_kbps'=>1.8)),'memcached'=>array('status'=>'connected','time'=>$s['time'],'latency'=>0.53,'stats'=>array('engine'=>'Memcached','version'=>'1.6.25','memory'=>24*1048576,'limit'=>128*1048576,'hits'=>850,'misses'=>150,'items'=>1200,'evictions'=>0,'clients'=>4,'uptime'=>86400,'reclaimed'=>2,'total_items'=>1450)));
+        if($mode==='cache-unlimited')$s['cache']['services']['redis']['stats']['limit']=0;
+        if($mode==='cache-zero'){
+            foreach(array('hits','misses','items','with_expiry') as $key)$s['cache']['services']['redis']['stats'][$key]=0;
+            $s['cache']['op_details']['hits']=0;$s['cache']['op_details']['misses']=0;
+        }
+    }
     if($mode!=='limited'){
         $s['cpu']=C::metric('Visible OS','fixture',null,null,44.0+$sample);
         $s['memory']=C::metric('Visible OS','fixture',410*1048576,2*1073741824,20.0);

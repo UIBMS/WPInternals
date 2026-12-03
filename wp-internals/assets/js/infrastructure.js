@@ -130,17 +130,19 @@
             if(inode&&newInode)newInode.replaceWith(doc.importNode(inode,true));
         }
         const active=document.activeElement, key=old.contains(active)?active.closest('details[data-infra-detail]')?.dataset.infraDetail:null;
+        const service=old.querySelector('.wpi-cache-choice:checked')?.value;
+        const nextService=[...replacement.querySelectorAll('.wpi-cache-choice')].find(e=>e.value===service);
+        if(nextService)nextService.checked=true;
         const states=new Map([...old.querySelectorAll('details[data-infra-detail]')].map(e=>[e.dataset.infraDetail,e.open]));
         replacement.querySelectorAll('details[data-infra-detail]').forEach(e=>{
             const id=e.dataset.infraDetail;
-            // Initially empty service cards must not suppress the first measured result.
-            // After the first detailed snapshot, keep the administrator's disclosure state.
-            if(lastFull===null&&(id==='redis'||id==='memcached')&&e.open)return;
+            // Keep each service's technical disclosure state across detailed snapshots.
             if(states.has(id))e.open=states.get(id);
         });
         old.replaceWith(document.importNode(replacement,true));
         document.getElementById('wpi-infra-snapshot').replaceWith(document.importNode(fresh,true));
-        if(key)document.querySelector('[data-infra-detail="'+CSS.escape(key)+'"] > summary')?.focus({preventScroll:true});
+        if(active?.classList.contains('wpi-cache-choice')&&service)document.getElementById('wpi-cache-select-'+service)?.focus({preventScroll:true});
+        else if(key)document.querySelector('[data-infra-detail="'+CSS.escape(key)+'"] > summary')?.focus({preventScroll:true});
         lastFull=performance.now();
     }
     function mergeFast(data){
@@ -158,7 +160,7 @@
         if(!panes){toggle.checked=false;normalStatus();return;}
         // Preserve focused controls while the user is interacting with a detail card.
         let mode=manual||(lastFull===null||performance.now()-lastFull>=DETAIL_INTERVAL?'full':'fast');
-        if(!manual&&mode==='full'&&panes.contains(document.activeElement)&&!document.activeElement.closest('summary')){
+        if(!manual&&mode==='full'&&panes.contains(document.activeElement)&&!document.activeElement.closest('summary')&&!document.activeElement.classList.contains('wpi-cache-choice')){
             if(lastFull===null){schedule();return;}mode='fast';
         }
         const controller=new AbortController();request=controller;

@@ -183,7 +183,19 @@ final class Infrastructure
             $rows[]=array('Peak allocated memory',$bytes('peak'),'Reported historical memory peak since service start.',$scope);
             $rows[]=array('Expired keys',$count('expired'),'Cumulative expired key count.',$scope);
             $rows[]=array('Keys with expiry',$count('with_expiry'),'Aggregate keys with a reported expiry.',$scope);
-        }else{$rows[]=array('Reclaimed items',$count('reclaimed'),'Expired entries reclaimed by storage operations; not all expirations.',$scope);}
+            $rows[]=array('Memory fragmentation ratio',isset($d['fragmentation'])?self::num($d['fragmentation'],2):$na,'Reported RSS divided by allocated memory; includes process overhead, not solely allocator fragmentation.',$scope);
+            $rows[]=array('Operations per second',$count('ops'),'Instantaneous reported commands per second.',$scope);
+            $rows[]=array('Blocked clients',$count('blocked'),'Clients waiting on blocking operations.',$scope);
+            $rows[]=array('Network input',isset($d['input_kbps'])?self::num($d['input_kbps'],2).' KB/s':$na,'Service-reported instantaneous receive rate.',$scope);
+            $rows[]=array('Network output',isset($d['output_kbps'])?self::num($d['output_kbps'],2).' KB/s':$na,'Service-reported instantaneous send rate.',$scope);
+        }else{
+            $rows[]=array('Reclaimed items',$count('reclaimed'),'Expired entries reclaimed by storage operations; not all expirations.',$scope);
+            $rows[]=array('Total items stored',$count('total_items'),'Cumulative items stored, not current item count.',$scope);
+            $rows[]=array('Get commands',$count('get_commands'),'Cumulative get commands.',$scope);
+            $rows[]=array('Set commands',$count('set_commands'),'Cumulative set commands.',$scope);
+            $rows[]=array('Bytes received',$bytes('bytes_read'),'Cumulative bytes received, not a transfer rate.',$scope);
+            $rows[]=array('Bytes sent',$bytes('bytes_written'),'Cumulative bytes sent, not a transfer rate.',$scope);
+        }
         $checks=array();
         if(isset($result['connection']))$checks[]=array('Transport connection',self::t(CacheServices::reason($result['connection'])),'Socket and, when selected, verified TLS handshake. Protocol success is reported separately.','Diagnostic connection',true);
         if(isset($result['authentication']))$checks[]=array('Authentication',self::t(CacheServices::reason($result['authentication'])),'Only supplied credentials are tested; a successful transport alone does not establish authentication.','Diagnostic connection',true);
@@ -216,13 +228,137 @@ final class Infrastructure
         </div><?php
     }
 
-    private static function serviceCard(array $s,string $id,string $title,array $result): void
+    /** Bounded ratios only. Missing denominators must not produce a zero gauge. */
+    private static function cacheRatio($a,$b,bool $bounded=true): ?float
     {
-        $stats=$result['stats']??array();
-        $status=self::cacheStatus($result);
-        $fact=isset($stats['memory'])?array('Memory used',self::bytes($stats['memory'])):array('Version',isset($stats['version'])?self::t($stats['engine']).' '.$stats['version']:self::missing($s));
-        $open=in_array($result['status']??'',array('connected','stats_partial','stats_unavailable'),true);
-        self::detail($id,$title,'database',array(array('Connection',$status),$fact),self::serviceRows($s,$id,$result),$open);
+        if(!is_numeric($a)||!is_numeric($b)||!is_finite((float)$a)||!is_finite((float)$b)||$a<0||$b<=0||($bounded&&$a>$b))return null;
+        return Collector::percent((float)$a,(float)$b);
+    }
+    private static function cachePercent(?float $p,string $na): string
+    { return $p===null?$na:self::num($p,1).'%'; }
+
+    /** Option B: same ring geometry and accessible text, no arbitrary health score.
+     * Deliberately separate from fast CPU/RAM gauge IDs.
+     */
+    private static function cacheRing(string $label,float $p,string $sub): void
+    {
+        $circ=2*M_PI*44;$arc=min(100,max(0,$p))*$circ/100;
+        ?><div class="wpi-cache-ring" data-cache-indicator="<?php self::e($label); ?>">
+        <svg class="wpi-infra-ring" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle cx="60" cy="60" r="44" class="wpi-infra-ring-track"/><?php if($arc>0): ?><circle cx="60" cy="60" r="44" class="wpi-infra-ring-value" stroke-dasharray="<?php self::e(number_format($arc,4,'.','').' '.number_format($circ,4,'.','')); ?>" transform="rotate(-90 60 60)"/><?php endif; ?><text x="60" y="66" text-anchor="middle" class="wpi-infra-ring-text"><?php self::e(self::num($p,1)); ?><tspan class="wpi-infra-ring-percent">%</tspan></text></svg>
+        <strong><?php self::e(self::t($label)); ?></strong><span class="wpi-infra-sr"><?php self::e(self::num($p,1).'%'); ?></span><small><?php self::e($sub); ?></small></div><?php
+    }
+
+    private static function cacheVisual(string $title,string $status,array $rings,array $facts,string $time,string $scope): void
+    {
+        $rings=array_values(array_filter($rings,static function($r){return $r[1]!==null;}));
+        $facts=array_values(array_filter($facts,static function($r){return self::reported($r[1]);}));
+        ?><section class="panel wpi-cache-visual"><div class="wpi-cache-visual-head"><div class="wpi-infra-head-copy"><?php self::icon('database'); ?><div><h3><?php self::e(self::t($title)); ?></h3><p class="wpi-muted"><?php self::e(self::t($scope)); ?></p></div></div><div class="wpi-cache-status"><strong><?php self::e($status); ?></strong><small><?php self::e($time); ?></small></div></div>
+        <div class="wpi-cache-visual-body<?php if(!$facts)echo ' no-facts'; ?>">
+        <div class="wpi-cache-rings"><?php foreach($rings as $r)self::cacheRing($r[0],$r[1],$r[2]); ?>
+        <?php if(!$rings): ?><p class="wpi-cache-no-ratios"><?php self::e(self::t('No ratio indicators available. Reported values and diagnostic details are shown below.')); ?></p><?php endif; ?></div>
+        <?php if($facts): ?><div class="wpi-cache-facts"><?php foreach($facts as $f)self::fact($f[0],$f[1]); ?></div><?php endif; ?></div>
+        </section><?php
+    }
+
+    /** Split the existing service table into the approved metric groups without losing fields. */
+    private static function cacheGroup(string $id,string $title,string $icon,array $rows,array $labels,array $facts,bool $open=false): void
+    {
+        $group=array_values(array_filter($rows,static function($r)use($labels){return in_array($r[0],$labels,true);}));
+        if($group)self::detail($id,$title,$icon,$facts,$group,$open);
+    }
+
+    private static function serviceDashboard(array $s,string $id,string $title,array $result): void
+    {
+        $d=$result['stats']??array();$na=self::missing($s);$scope='Cache instance';
+        $rows=self::serviceRows($s,$id,$result);
+        $memory=self::cacheRatio($d['memory']??null,$d['limit']??null,false);
+        $hit=isset($d['hits'],$d['misses'])?self::cacheRatio($d['hits'],$d['hits']+$d['misses']):null;
+        $expiry=$id==='redis'?self::cacheRatio($d['with_expiry']??null,$d['items']??null):null;
+        $used=isset($d['memory'])?self::bytes($d['memory']):$na;
+        $limit=isset($d['limit'])?($d['limit']>0?self::bytes($d['limit']):self::t('No configured limit')):$na;
+        $rows[]=array('Memory utilization',self::cachePercent($memory,$na),'Reported memory divided by a positive configured limit; not host RAM capacity.',$scope);
+        if($id==='redis')$rows[]=array('Expiry coverage',self::cachePercent($expiry,$na),'Current keys with expiry divided by the reported key count; not an expiration rate.',$scope);
+        $values=array_column($rows,1,0);
+        $facts=array(array('Version',$values['Server version']),array('Round-trip time',$values['Round-trip time']),array('Connected clients',$values['Connected clients']));
+        if($memory===null&&isset($d['memory']))array_unshift($facts,array('Memory used',$used));
+        if($id==='memcached')$facts[]=array('Current items',$values['Items']);
+        $rings=array(array('Memory utilization',$memory,$used.' / '.$limit),array('Cache hit ratio',$hit,self::t('Cumulative hit ratio')));
+        if($id==='redis')$rings[]=array('Expiry coverage',$expiry,self::t('Current keys with expiry'));
+        self::cacheVisual($title,self::cacheStatus($result),$rings,$facts,self::text($s,$result['time']??null),'Independent diagnostic connection · Cache instance');
+        $memoryKeys=array('Memory used','Memory limit','Nominal headroom','Peak allocated memory','Memory fragmentation ratio','Memory utilization');
+        $efficiencyKeys=array('Cache hits','Cache misses','Hit ratio','Evictions','Expired keys','Reclaimed items');
+        $activityKeys=array('Connected clients','Round-trip time','Uptime','Blocked clients','Operations per second','Network input','Network output','Get commands','Set commands','Bytes received','Bytes sent');
+        $itemKeys=array('Keys','Items','Keys with expiry','Expiry coverage','Total items stored');
+        self::cacheGroup($id.'-memory','Memory','cpu',$rows,$memoryKeys,array(array('Used memory',$used),array('Configured limit',$limit)),true);
+        self::cacheGroup($id.'-efficiency','Cache efficiency','gauge',$rows,$efficiencyKeys,array(array('Hit ratio',self::cachePercent($hit,$na)),array('Cache hits',$values['Cache hits'])));
+        self::cacheGroup($id.'-activity','Clients & activity','activity',$rows,$activityKeys,array(array('Connected clients',$values['Connected clients']),array('Round-trip time',$values['Round-trip time'])));
+        self::cacheGroup($id.'-items',$id==='redis'?'Keyspace':'Item activity','database',$rows,$itemKeys,array(array($id==='redis'?'Total keys':'Current items',$values[$id==='redis'?'Keys':'Items']),array($id==='redis'?'Keys with expiry':'Total stored',$values[$id==='redis'?'Keys with expiry':'Total items stored'])));
+        $diagnostics=array_values(array_filter($rows,static function($r)use($memoryKeys,$efficiencyKeys,$activityKeys,$itemKeys){return !in_array($r[0],array_merge($memoryKeys,$efficiencyKeys,$activityKeys,$itemKeys),true);}));
+        self::detail($id.'-diagnostics','Connection & diagnostics','activity',array(array('Connection',self::cacheStatus($result)),array('Statistics sections',$values['Statistics sections']??$na)),$diagnostics,empty($d)&&!empty($result));
+    }
+
+    private static function opcacheDashboard(array $s,array $cache): void
+    {
+        $d=$cache['op_details']??array();$na=self::missing($s);$scope='PHP OPcache instance';
+        $reported=!empty($cache['op_status_reported']);
+        $status=$reported?self::bool($s,$cache['opcache']??null,'Runtime enabled','Runtime disabled'):self::t($s?'Runtime status not reported':'Not measured');
+        $n=static function(string $k)use($d,$na):string{return isset($d[$k])?self::num($d[$k]):$na;};
+        $bytes=static function(string $k)use($d,$na):string{return isset($d[$k])?self::bytes($d[$k]):$na;};
+        $flag=static function(string $k)use($d,$s):string{return self::bool($s,$d[$k]??null,'Yes','No');};
+        $occupied=isset($d['used'],$d['wasted'])?self::cacheRatio($d['used']+$d['wasted'],$d['total']??null):null;
+        $wasted=self::cacheRatio($d['wasted']??null,$d['total']??null);
+        $hit=isset($d['hits'],$d['misses'])?self::cacheRatio($d['hits'],$d['hits']+$d['misses']):null;
+        $scripts=isset($cache['op_scripts'])?self::num($cache['op_scripts']):$na;
+        $memory=isset($d['used'],$d['wasted'])?self::bytes($d['used']+$d['wasted']):$na;
+        self::cacheVisual('PHP OPcache',$status,array(
+            array('Memory occupied',$occupied,$memory.' / '.$bytes('total')),
+            array('Wasted memory',$wasted,self::t('Wasted bytes / total capacity')),
+            array('Cache hit ratio',$hit,self::t('Cumulative hit ratio'))
+        ),array(array('Cached scripts',$scripts),array('Cached keys',$n('keys')),array('Restart pending',$flag('restart_pending'))),
+            self::text($s,$reported?($s['time']??null):null),'Native PHP runtime · In-memory OPcache instance');
+        self::detail('opcache-memory','Memory','cpu',array(array('Occupied memory',$memory),array('Total capacity',$bytes('total'))),array(
+            array('Used memory',$bytes('used'),'Reported used memory, excluding wasted bytes.',$scope),
+            array('Wasted memory',$bytes('wasted'),'Reported unusable allocated memory.',$scope),
+            array('Free memory',$bytes('free'),'Reported free shared memory.',$scope),
+            array('Total capacity',$bytes('total'),'Used plus free plus wasted bytes.',$scope),
+            array('Memory occupied',self::cachePercent($occupied,$na),'Used and wasted bytes divided by total capacity.',$scope),
+            array('Wasted share',self::cachePercent($wasted,$na),'Wasted bytes divided by total capacity.',$scope)),true);
+        self::detail('opcache-efficiency','Cache efficiency','gauge',array(array('Hit ratio',self::cachePercent($hit,$na)),array('Cache hits',$n('hits'))),array(
+            array('Cache hits',$n('hits'),'Cumulative reported hits.',$scope),
+            array('Cache misses',$n('misses'),'Cumulative reported misses.',$scope),
+            array('Hit ratio',self::cachePercent($hit,$na),'Hits divided by hits plus misses; no requests means unavailable.',$scope)));
+        self::detail('opcache-scripts','Script cache','database',array(array('Cached scripts',$scripts),array('Cached keys',$n('keys'))),array(
+            array('Cached scripts',$scripts,'Aggregate cached script count; no paths collected.',$scope),
+            array('Cached keys',$n('keys'),'Reported cached key count.',$scope),
+            array('Maximum cached keys',$n('key_limit'),'Reported hash-table capacity; not a script count limit.',$scope),
+            array('Cache full',$flag('cache_full'),'Reported cache-full flag.',$scope)));
+        self::detail('opcache-restarts','Restart status','activity',array(array('Pending',$flag('restart_pending')),array('In progress',$flag('restart_in_progress'))),array(
+            array('Restart pending',$flag('restart_pending'),'Reported pending restart.',$scope),
+            array('Restart in progress',$flag('restart_in_progress'),'Reported restart in progress.',$scope),
+            array('Out-of-memory restarts',$n('oom_restarts'),'Cumulative reported restart count.',$scope),
+            array('Hash restarts',$n('hash_restarts'),'Cumulative reported hash restarts.',$scope),
+            array('Manual restarts',$n('manual_restarts'),'Cumulative reported manual restarts.',$scope)));
+        self::detail('opcache-diagnostics','Runtime & diagnostics','info',array(array('Runtime',$status)),array(
+            array('Runtime status',$status,'Native status availability; configuration alone does not establish a working cache.','PHP runtime',true),
+            array('Configured / reported enable state',self::bool($s,$cache['opcache']??null),'Native configuration or runtime flag.','PHP runtime'),
+            array('JIT enabled',$flag('jit_enabled'),'Only reported when native status supplies a JIT flag.','PHP runtime'),
+            array('JIT active',$flag('jit_on'),'Runtime JIT state when reported.','PHP runtime'),
+            array('Sample time',self::text($s,$reported?($s['time']??null):null),'Detailed snapshot timestamp.','Diagnostic sample')));
+    }
+
+    private static function cacheWorkspace(array $s,array $cache,array $redis,array $memcached): void
+    {
+        $services=array('redis'=>array('Redis / Valkey',self::cacheStatus($redis)),
+            'memcached'=>array('Memcached',self::cacheStatus($memcached)),
+            'opcache'=>array('OPcache',!empty($cache['op_status_reported'])?self::bool($s,$cache['opcache']??null,'Runtime enabled','Runtime disabled'):self::t($s?'Runtime status not reported':'Not measured')));
+        ?><fieldset class="wpi-cache-workspace"><legend class="wpi-infra-sr"><?php self::e(self::t('Choose a cache service')); ?></legend>
+        <?php foreach($services as $key=>$service): ?><input class="wpi-cache-choice" type="radio" name="wpi_cache_service" id="wpi-cache-select-<?php self::e($key); ?>" value="<?php self::e($key); ?>" aria-controls="wpi-cache-pane-<?php self::e($key); ?>"<?php if($key==='redis')echo ' checked'; ?>><?php endforeach; ?>
+        <div class="panel wpi-cache-switch"><?php foreach($services as $key=>$service): ?><label for="wpi-cache-select-<?php self::e($key); ?>"><strong><?php self::e(self::t($service[0])); ?></strong><small><?php self::e($service[1]); ?></small></label><?php endforeach; ?></div>
+        <div class="wpi-cache-panes">
+        <section class="wpi-cache-pane" id="wpi-cache-pane-redis" aria-label="Redis / Valkey"><?php self::serviceDashboard($s,'redis','Redis / Valkey',$redis); ?></section>
+        <section class="wpi-cache-pane" id="wpi-cache-pane-memcached" aria-label="Memcached"><?php self::serviceDashboard($s,'memcached','Memcached',$memcached); ?></section>
+        <section class="wpi-cache-pane" id="wpi-cache-pane-opcache" aria-label="OPcache"><?php self::opcacheDashboard($s,$cache); ?></section>
+        </div></fieldset><?php
     }
 
     private static function pane(string $id,array $s): void
@@ -327,20 +463,14 @@ final class Infrastructure
             break;
         case 'cache':
             self::head($id,'Read-only service monitoring',self::t('Configured services'));
+            self::cacheWorkspace($s,$cache,$redisService,$memcachedService);
             self::detail('object-cache','WordPress object cache','database',array(array('External cache',$ext),array('Connection',$backend)),array(
                 array('External object cache',$ext,'WordPress reports an external cache integration, not connectivity.','WordPress'),
                 array('Object-cache drop-in',self::bool($s,$cache['dropin']??null,'Present','Not present'),'Presence does not prove a running service.','WordPress'),
                 array('PhpRedis extension',self::bool($s,$cache['redis']??null,'Loaded','Not loaded'),'Client availability does not establish server availability.','PHP runtime'),
                 array('Predis class',self::bool($s,$cache['predis']??null,'Loaded','Not loaded'),'A loaded client class is evidence of client availability only.','PHP runtime'),
                 array('Recognized active integrations',$integration,'Known active plugin identities are clues, not a verified cache backend.','WordPress'),
-                array('Service connection',$backend,'The service cards verify independent authorized connections; they do not prove which backend WordPress uses.','Configured service')),true);
-            self::serviceCard($s,'redis','Redis / Valkey service',$redisService);
-            self::serviceCard($s,'memcached','Memcached service',$memcachedService);
-            self::detail('opcache','PHP OPcache','gauge',array(array('Runtime',$op),array('Memory',self::metric($s,$cache['op_memory']??null))),array(
-                array('Enabled',$op,'Configuration or reported runtime state.','PHP runtime'),
-                array('Memory',self::metric($s,$cache['op_memory']??null),'Occupied and wasted bytes versus reported total capacity.','PHP OPcache instance'),
-                array('Cached scripts',isset($cache['op_scripts'])?self::num($cache['op_scripts']):$na,'No cached script paths collected.','PHP OPcache instance'),
-                array('Hit ratio',isset($cache['op_hits'])?self::num($cache['op_hits'],1).'%':$na,'Cumulative reported hits divided by hits plus misses.','PHP OPcache instance')));
+                array('Service connection',$backend,'The service cards verify independent authorized connections; they do not prove which backend WordPress uses.','Configured service')));
             self::detail('other-cache','Other cache technologies','database',array(array('Memcached',self::bool($s,$cache['memcached']??null,'Client loaded','Client not loaded')),array('APCu',self::bool($s,$cache['apcu']??null,'Loaded','Not loaded'))),array(
                 array('Memcached extension',self::bool($s,$cache['memcached']??null,'Loaded','Not loaded'),'Client extension only; see independent service card.','PHP runtime'),
                 array('Memcache extension',self::bool($s,$cache['memcache']??null,'Loaded','Not loaded'),'No server connection verified.','PHP runtime'),
