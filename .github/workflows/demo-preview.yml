@@ -28,10 +28,15 @@ jobs:
         run: |
           set -euo pipefail
           python3 ci/demo/prepare-recovery-022.py
+          python3 ci/demo/prepare-recovery-023.py
           version="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["version"])')"
           expected="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["plugin_tree"])')"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          source_commit="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["source_commit"])')"
+          expected_sha="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["sha256"])')"
+          [[ "$source_commit" =~ ^[0-9a-f]{40}$ && "$expected_sha" =~ ^[0-9a-f]{64}$ ]]
           test "$(git rev-parse HEAD:wp-internals)" = "$expected"
+          test "$(git rev-parse "$source_commit:wp-internals")" = "$expected"
           test "$(bash scripts/version.sh)" = "$version"
           find wp-internals tests -name '*.php' -print0 | xargs -0 -n1 php -l
           php tests/bootstrap.php
@@ -39,10 +44,12 @@ jobs:
           php tests/site-health.php
           php tests/infrastructure.php
           php tests/cache-services.php
+          php tests/core-audit.php
           python3 -m unittest discover -s ci/demo -p 'test_*.py'
           mkdir -p dist
           archive="dist/wp-internals-$version.zip"
-          git archive --format=zip --output="$archive" HEAD wp-internals
+          git archive --format=zip --output="$archive" "$source_commit" wp-internals
+          test "$(sha256sum "$archive" | cut -d' ' -f1)" = "$expected_sha"
           unzip -tq "$archive"
           python3 ci/demo/verify-preview.py "$archive"
           echo "path=$archive" >> "$GITHUB_OUTPUT"

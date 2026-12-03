@@ -33,6 +33,28 @@ jobs:
           python3 ci/demo/verify-preview.py "dist/wp-internals-$version.zip"
           sha256sum "dist/wp-internals-$version.zip"
           git rev-parse HEAD:wp-internals
+      - name: Verify pinned promotion and all recovery archives
+        run: |
+          set -euo pipefail
+          python3 ci/demo/prepare-recovery-022.py
+          python3 ci/demo/prepare-recovery-023.py
+          python3 - <<'PY'
+          import json, subprocess, hashlib, sys
+          from pathlib import Path
+          sys.path.insert(0,"ci/demo")
+          from deploy import checked_zip
+          release=json.loads(Path("ci/demo/preview-release.json").read_text())
+          target=release["target"]
+          assert subprocess.check_output(["git","rev-parse","HEAD:wp-internals"],text=True).strip()==target["plugin_tree"]
+          assert subprocess.check_output(["git","rev-parse",target["source_commit"]+":wp-internals"],text=True).strip()==target["plugin_tree"]
+          archive=Path("dist")/("wp-internals-"+target["version"]+"-pinned.zip")
+          subprocess.run(["git","archive","--format=zip","--output="+str(archive),target["source_commit"],"wp-internals"],check=True)
+          checked_zip(archive,target["version"],target["sha256"])
+          for version,digest in release["recovery"].items():
+              checked_zip(Path("ci/demo/recovery")/("wp-internals-"+version+".zip"),version,digest)
+          archive.unlink()
+          print("PASS: exact previously reviewed v0.0.24 archive and all recovery archives.")
+          PY
       - name: All isolated diagnostic contracts
         run: |
           set -euo pipefail
