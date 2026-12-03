@@ -23,8 +23,12 @@ final class Service
         }
     }
 
-    public static function run(string $group = 'runtime'): string
+    public static function run(string $group = 'runtime',string $choice='',string $scanId=''): string
     {
+        if (strpos($group,'core_audit_')===0) {
+            require_once __DIR__.'/CoreWorkflow.php';
+            return CoreWorkflow::run($group,$choice,$scanId);
+        }
         if (!current_user_can('manage_options') || !in_array($group, array('runtime', 'core', 'integrity', 'database', 'php', 'health_local', 'health_rest', 'health_loopback', 'health_dotorg'), true)) {
             return 'restricted';
         }

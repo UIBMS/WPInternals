@@ -101,7 +101,10 @@ final class CoreReportStore
         if (!in_array($key,array('integrity','vulnerabilities'),true)) throw new \InvalidArgumentException('Unknown rotating report');
         $old=$this->get($key);
         // Retry after a failed summary write must not rotate the same report twice.
-        if ($old!==null && ($old['scan_id']??null)!==($data['scan_id']??null)) $this->put($key.'_previous',$old);
+        if ($old!==null && ($old['scan_id']??null)!==($data['scan_id']??null)) {
+            $usable=$key==='integrity' ? (!empty($old['inventory_complete'])&&isset($old['counts'],$old['expected_count'])&&array_sum($old['counts'])===$old['expected_count']&&($old['counts']['unverified']??1)===0) : (!empty($old['fresh'])&&($old['malformed']??1)===0);
+            if ($usable) $this->put($key.'_previous',$old);
+        }
         $this->put($key,$data);
     }
 }

@@ -73,7 +73,13 @@ final class Menu
             return;
         }
         require_once dirname(__DIR__) . '/Diagnostics/Service.php';
-        Dashboard::render(\UIBMS\WPInternals\Diagnostics\Service::read());
+        $view=\UIBMS\WPInternals\Diagnostics\Service::read();
+        if (($_GET['wpi_view']??'')==='core') {
+            require_once dirname(__DIR__).'/Diagnostics/CoreWorkflow.php';
+            $detail=$_GET['wpi_detail']??''; $history=$_GET['wpi_history']??'';
+            $view['core_audit']=\UIBMS\WPInternals\Diagnostics\CoreWorkflow::read(is_string($detail)?$detail:'',is_string($history)?$history:'');
+        }
+        Dashboard::render($view);
     }
 
     public static function handleRun()
@@ -88,17 +94,19 @@ final class Menu
         }
         check_admin_referer('wpi_run_diagnostics', 'wpi_nonce');
         $group = $_POST['wpi_group'] ?? 'runtime';
-        if (!is_string($group) || !in_array($group, array('runtime', 'core', 'integrity', 'database', 'php', 'health_local', 'health_rest', 'health_loopback', 'health_dotorg'), true)) {
+        if (!is_string($group) || !in_array($group, array('runtime', 'core', 'integrity', 'database', 'php', 'health_local', 'health_rest', 'health_loopback', 'health_dotorg','core_audit_quick','core_audit_custom','core_audit_deep','core_audit_continue','core_audit_cancel','core_audit_refresh'), true)) {
             wp_die(esc_html__('Unknown diagnostic group.', 'wp-internals'), '', array('response' => 400));
             return;
         }
         require_once dirname(__DIR__) . '/Diagnostics/Service.php';
-        $outcome = \UIBMS\WPInternals\Diagnostics\Service::run($group);
+        $choice=$_POST['wpi_choice']??'';$scanId=$_POST['wpi_scan_id']??'';
+        if (!is_string($choice)||!is_string($scanId)) { wp_die(esc_html__('Invalid diagnostic selection.','wp-internals'),'',array('response'=>400));return; }
+        $outcome = \UIBMS\WPInternals\Diagnostics\Service::run($group,$choice,$scanId);
         // Internal allowlisted codes only, not request-controlled redirect destinations.
         if (!in_array($outcome, array('saved', 'busy', 'restricted'), true)) {
             $outcome = 'restricted';
         }
-        $view = strpos($group, 'health_') === 0 ? 'health' : ($group === 'integrity' ? 'core' : ($group === 'php' ? 'runtime' : $group));
+        $view = strpos($group, 'health_') === 0 ? 'health' : ($group === 'integrity' || strpos($group,'core_audit_')===0 ? 'core' : ($group === 'php' ? 'runtime' : $group));
         wp_safe_redirect(admin_url('admin.php?page=wp-internals&wpi_view=' . $view . '&wpi_run=' . $outcome), 303);
         exit;
     }

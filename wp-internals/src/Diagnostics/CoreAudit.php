@@ -17,6 +17,8 @@ final class CoreAudit implements Check
     const QUICK_A=array('core.audit_version','core.audit_installation','core.audit_configuration','core.audit_permissions','core.audit_security','core.audit_maintenance');
     const QUICK_B=array('core.audit_cron','core.audit_urls','core.audit_functionality','core.audit_roles','core.audit_multisite');
     private $id;
+    private $cronDetails=null;
+    public function cronDetails(): ?array { return $this->cronDetails; }
     public function __construct(string $id)
     {
         if (!in_array($id,self::CATEGORIES,true) || in_array($id,array('core.audit_integrity','core.audit_vulnerabilities'),true)) { throw new \InvalidArgumentException('Unknown local audit'); }
@@ -171,7 +173,7 @@ final class CoreAudit implements Check
                 $attention=($e['registration_enabled']&&$e['default_role_privileged'])||!empty($e['auth_placeholder_constants'])||!empty($e['auth_duplicate_constants']);
                 return $this->result($e,$attention?'core_audit_security_attention':'core_audit_security_observed',$attention?'warning':'information');
             case 'core.audit_cron':
-                list($e)=self::cronInventory();
+                list($e,$this->cronDetails)=self::cronInventory();
                 $e['page_triggered_cron_disabled']=self::flag('DISABLE_WP_CRON');$e['alternate_cron']=self::flag('ALTERNATE_WP_CRON');
                 return $this->result($e,$e['overdue_events']>0?'core_audit_cron_attention':(!$e['cron_sample_complete']?'core_audit_cron_partial':'core_audit_cron_observed'),$e['overdue_events']>0?'warning':(!$e['cron_sample_complete']?'not_verified':'information'));
             case 'core.audit_maintenance':
