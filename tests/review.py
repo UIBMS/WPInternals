@@ -1,5 +1,5 @@
 from pathlib import Path
-import subprocess, json, os, shutil
+import subprocess, json, os
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1]
 output=Path(os.environ.get('WPI_REVIEW_OUTPUT','/mnt/data'))
@@ -12,7 +12,7 @@ def render(view,mode):
         html=html.replace('<link rel="stylesheet" href="'+path+'">','<style>'+(root/path).read_text()+'</style>')
     return html
 with sync_playwright() as p:
-    executable=os.environ.get('WPI_CHROMIUM') or shutil.which('chromium')
+    executable=os.environ.get('WPI_CHROMIUM')
     browser=p.chromium.launch(executable_path=executable,headless=True,args=['--no-sandbox','--disable-gpu'])
     passed=0
     for view in ['overview','core','database','runtime','health','site_info','findings']:

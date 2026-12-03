@@ -1,43 +1,63 @@
 name: Site Information UI preview review
 on:
-  pull_request:
-    branches: ['demo/btcy-eu']
-    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: ['ux/compact-information-cards']
     paths:
       - 'wp-internals/**'
       - 'tests/**'
       - 'scripts/**'
+      - 'ci/demo/**'
       - '.github/workflows/ui-preview-review.yml'
 permissions:
   contents: read
 concurrency:
-  group: ui-preview-${{ github.event.pull_request.number }}
+  group: ui-preview-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   review:
-    if: github.event.pull_request.head.repo.full_name == 'UIBMS/WPInternals'
+    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/ux/compact-information-cards'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - name: PHP lint and all local diagnostic contracts
-        run: bash scripts/test-php.sh
+      - name: PHP lint and approved demo diagnostic contracts
+        run: |
+          set -euo pipefail
+          php --version
+          find wp-internals tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/bootstrap.php
+          php tests/runtime.php
+          php tests/site-health.php
+          python3 -m unittest discover -s ci/demo -p 'test_*.py'
+      - name: Package exact reviewed plugin tree
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          version="$(bash scripts/version.sh)"
+          git archive --format=zip --output="dist/wp-internals-$version.zip" HEAD wp-internals
+          unzip -tq "dist/wp-internals-$version.zip"
+          python3 ci/demo/verify-preview.py "dist/wp-internals-$version.zip"
+          sha256sum "dist/wp-internals-$version.zip"
+          git rev-parse HEAD:wp-internals
       - name: Set up Chromium fixture dependencies
         run: |
+          set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/wpi-browser"
           "$RUNNER_TEMP/wpi-browser/bin/pip" install playwright==1.57.0
           "$RUNNER_TEMP/wpi-browser/bin/python" -m playwright install --with-deps chromium
       - name: Browser fixture review
         env:
           WPI_REVIEW_OUTPUT: ${{ runner.temp }}/wpi-review
-        run: "$RUNNER_TEMP/wpi-browser/bin/python" tests/review.py
+        run: |
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: site-information-ui-review
-          path: ${{ runner.temp }}/wpi-review/*.png
+          path: |
+            ${{ runner.temp }}/wpi-review/*.png
+            dist/wp-internals-*.zip
           if-no-files-found: ignore
           retention-days: 7

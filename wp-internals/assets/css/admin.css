@@ -377,6 +377,7 @@
     padding: var(--wpi-surface-padding);
     border-block-start: var(--wpi-border) solid var(--wpi-line);
 }
+#wpi-dashboard .wpi-info-card-content .wpi-info-rows { background: transparent; }
 #wpi-dashboard .wpi-info-card-content > p:first-child { margin-block-start: 0; }
 @container (max-width: 34rem) {
     #wpi-dashboard .wpi-info-card > summary {
