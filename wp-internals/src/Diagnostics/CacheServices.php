@@ -12,6 +12,15 @@ final class CacheServices
     const OPTION='wpi_cache_monitoring';
     const CAP=65536;
     const SECONDS=0.65;
+    const REDIS_SECONDS=1.2;
+    const REDIS_TOTAL_CAP=131072;
+    const REDIS_SECTIONS=array(
+        'server'=>array('version','engine','uptime'),
+        'memory'=>array('memory','limit','peak'),
+        'stats'=>array('hits','misses','evictions','expired'),
+        'clients'=>array('clients'),
+        'keyspace'=>array('items','with_expiry')
+    );
     const SERVICES=array('redis','memcached');
 
     public static function defaults(): array
@@ -211,7 +220,10 @@ final class CacheServices
     {
         self::remaining($stream,$deadline);
         $line=@fgets($stream,$max+1);
-        if(!is_string($line)||substr($line,-2)!=="\r\n"||strlen($line)>$max)throw new \RuntimeException('reply');
+        if(!is_string($line)||substr($line,-2)!=="\r\n"||strlen($line)>$max) {
+            $meta=stream_get_meta_data($stream);
+            throw new \RuntimeException(!empty($meta['timed_out'])?'timeout':'reply');
+        }
         return $line;
     }
     private static function bytes($stream,int $size,float $deadline): string
@@ -220,12 +232,15 @@ final class CacheServices
         while(strlen($buf)<$size){
             self::remaining($stream,$deadline);
             $part=@fread($stream,min(4096,$size-strlen($buf)));
-            if(!is_string($part)||$part==='')throw new \RuntimeException('reply');
+            if(!is_string($part)||$part===''){
+                $meta=stream_get_meta_data($stream);
+                throw new \RuntimeException(!empty($meta['timed_out'])?'timeout':'reply');
+            }
             $buf.=$part;
         }
         return $buf;
     }
-    private static function redis($stream,array $parts,float $deadline): string
+    private static function redis($stream,array $parts,float $deadline,int $cap=self::CAP): string
     {
         // Only fixed internal callers can reach this private encoder.
         $wire='*'.count($parts)."\r\n";
@@ -233,11 +248,71 @@ final class CacheServices
         self::write($stream,$wire,$deadline);
         $line=self::line($stream,$deadline,128);
         if($line[0]==='+')return substr($line,1,-2);
-        if($line[0]==='-')throw new \RuntimeException('denied');
-        if(!preg_match('/\A\$([0-9]{1,5})\r\n\z/D',$line,$m)||(int)$m[1]>self::CAP)throw new \RuntimeException('reply');
+        if($line[0]==='-'){
+            // Classify only fixed protocol error categories. Never retain the server's message.
+            if(preg_match('/\A-(?:NOPERM|NOAUTH|WRONGPASS)(?: |\\r)/D',$line))throw new \RuntimeException('denied');
+            if(preg_match('/\A-ERR (?:wrong number of arguments|unknown command|unknown subcommand|syntax error)/i',$line))throw new \RuntimeException('unsupported');
+            throw new \RuntimeException('rejected');
+        }
+        if(!preg_match('/\A\$([0-9]{1,20})\r\n\z/D',$line,$m))throw new \RuntimeException('reply');
+        if((float)$m[1]>$cap)throw new \RuntimeException('oversized');
         $buf=self::bytes($stream,(int)$m[1]+2,$deadline);
         if(substr($buf,-2)!=="\r\n")throw new \RuntimeException('reply');
         return substr($buf,0,-2);
+    }
+
+    /** INFO is read-only. Separate bounded sections prevent one denied/large response
+     * from erasing earlier measurements. Abort on framing/transport failures.
+     * A legacy bare-INFO fallback is only for explicit unsupported section syntax.
+     */
+    private static function redisStats($stream,float $deadline): array
+    {
+        $stats=array();$sections=array_fill_keys(array_keys(self::REDIS_SECTIONS),'not_attempted');
+        $remaining=self::REDIS_TOTAL_CAP;$unsupported=0;$aligned=true;$fallback=false;
+        foreach(self::REDIS_SECTIONS as $section=>$fields){
+            try{
+                if($remaining<=0)throw new \RuntimeException('oversized');
+                $body=self::redis($stream,array('INFO',$section),$deadline,min(self::CAP,$remaining));
+                $remaining-=strlen($body);
+                $part=array_intersect_key(self::parseRedis($body),array_flip($fields));
+                $stats=array_merge($stats,$part);
+                $sections[$section]=!$part?'not_reported':(count($part)===count($fields)?'reported':'partial');
+            }catch(\RuntimeException $e){
+                $reason=$e->getMessage();
+                $sections[$section]=in_array($reason,array('denied','unsupported','rejected','timeout','oversized'),true)?$reason:'reply';
+                if($reason==='unsupported')++$unsupported;
+                if(!in_array($reason,array('denied','unsupported','rejected'),true)){$aligned=false;break;}
+            }
+        }
+        if(!$stats&&$aligned&&$unsupported===count(self::REDIS_SECTIONS)&&$remaining>0){
+            $fallback=true;
+            try{
+                $body=self::redis($stream,array('INFO'),$deadline,min(self::CAP,$remaining));
+                $stats=self::parseRedis($body);
+                foreach(self::REDIS_SECTIONS as $section=>$fields){
+                    $part=array_intersect_key($stats,array_flip($fields));
+                    $sections[$section]=!$part?'not_reported':(count($part)===count($fields)?'reported':'partial');
+                }
+            }catch(\RuntimeException $e){
+                $reason=$e->getMessage();
+                $sections=array_fill_keys(array_keys(self::REDIS_SECTIONS),in_array($reason,array('denied','unsupported','rejected','timeout','oversized'),true)?$reason:'reply');
+            }
+        }
+        return array('stats'=>$stats,'sections'=>$sections,'fallback'=>$fallback);
+    }
+
+    /** Fixed safe explanations, not raw server errors. */
+    public static function reason(string $code): string
+    {
+        $labels=array('reported'=>'Reported','partial'=>'Some expected fields were not reported',
+            'not_reported'=>'No recognized fields returned','not_attempted'=>'Not attempted after a transport or budget failure',
+            'denied'=>'Command not authorized by the service','unsupported'=>'Command or section not supported',
+            'rejected'=>'Command rejected by the service','timeout'=>'Collection deadline or read timeout reached',
+            'oversized'=>'Response exceeded the permitted size','reply'=>'Incomplete or invalid response',
+            'connect_failed'=>'Transport connection failed','unavailable'=>'Required PHP transport unavailable',
+            'verified'=>'Verified','not_requested'=>'No credentials supplied; authentication requirement not inferred',
+            'failed'=>'Authentication or authorization not verified','not_verified'=>'Not verified');
+        return $labels[$code]??'Not verified';
     }
 
     /** Explicitly authorized test/full snapshot only. No retries or persistent socket.
@@ -249,8 +324,8 @@ final class CacheServices
         if($mode==='disabled')return array('status'=>'disabled');
         $ep=self::resolve($id,$mode);
         if(!$ep)return array('status'=>'not_configured');
-        $result=array('status'=>'unreachable','time'=>gmdate('Y-m-d H:i:s').' UTC');
-        $stream=null;$deadline=microtime(true)+self::SECONDS;
+        $result=array('status'=>'unreachable','connection'=>'not_verified','authentication'=>$ep['password']===null?'not_requested':'not_verified','time'=>gmdate('Y-m-d H:i:s').' UTC');
+        $stream=null;$deadline=microtime(true)+($id==='redis'?self::REDIS_SECONDS:self::SECONDS);
         // Suppress transport warnings containing addresses/credentials; never emit error strings.
         set_error_handler(static function(){return true;});
         try{
@@ -259,20 +334,24 @@ final class CacheServices
                 $opts['ssl']=array('verify_peer'=>true,'verify_peer_name'=>true,'allow_self_signed'=>false,'peer_name'=>$ep['peer'],'SNI_enabled'=>true);
                 if($ep['cafile']!==null)$opts['ssl']['cafile']=$ep['cafile'];
             }
-            if(!function_exists('stream_socket_client'))return array('status'=>'restricted');
+            if(!function_exists('stream_socket_client'))return array('status'=>'restricted','reason'=>'unavailable');
             $context=stream_context_create($opts);
             $stream=@stream_socket_client($ep['address'],$errno,$error,max(.001,$deadline-microtime(true)),STREAM_CLIENT_CONNECT,$context);
-            if(!is_resource($stream))return $result;
+            if(!is_resource($stream)){$result['reason']='connect_failed';return $result;}
+            $result['connection']='verified';
             if($id==='redis'){
                 if($ep['password']!==null){
                     $parts=$ep['username']===null?array('AUTH',$ep['password']):array('AUTH',$ep['username'],$ep['password']);
+                    $result['authentication']='failed';
                     if(self::redis($stream,$parts,$deadline)!=='OK')throw new \RuntimeException('denied');
+                    $result['authentication']='verified';
                 }
                 $start=microtime(true);
                 if(self::redis($stream,array('PING'),$deadline)!=='PONG')throw new \RuntimeException('reply');
                 $result['latency']=(microtime(true)-$start)*1000;
                 $result['status']='connected';
-                $stats=self::parseRedis(self::redis($stream,array('INFO'),$deadline));
+                $read=self::redisStats($stream,$deadline);
+                $stats=$read['stats'];$result['sections']=$read['sections'];$result['fallback']=$read['fallback'];
             }else{
                 $start=microtime(true);self::write($stream,"stats\r\n",$deadline);$buf='';
                 while(true){
@@ -286,11 +365,13 @@ final class CacheServices
                 $stats=self::parseMemcached($buf);
             }
             if(!$stats){$result['status']='stats_unavailable';return $result;}
-            $result['status']='connected';
+            $result['status']=$id==='redis'&&in_array(false,array_map(static function($state){return $state==='reported';},$result['sections']),true)?'stats_partial':'connected';
             $result['stats']=$stats;
         }catch(\Throwable $e){
             // A successful PING followed by denied INFO is a verified connection, not verified metrics.
             $result['status']=$result['status']==='connected'?'stats_unavailable':'not_verified';
+            $code=$e instanceof \RuntimeException?$e->getMessage():'reply';
+            $result['reason']=in_array($code,array('denied','unsupported','rejected','timeout','oversized'),true)?$code:'reply';
         }finally{
             if(is_resource($stream))@fclose($stream);
             restore_error_handler();
@@ -301,7 +382,7 @@ final class CacheServices
     /** Fixed status labels; transport exceptions and secrets never leave the adapter. */
     public static function label(array $r): string
     {
-        $labels=array('connected'=>'Connected','stats_unavailable'=>'Connected; statistics unavailable',
+        $labels=array('connected'=>'Connected','stats_partial'=>'Connected; partial statistics','stats_unavailable'=>'Connected; statistics unavailable',
             'unreachable'=>'Connection failed','not_verified'=>'Connection unverified',
             'not_configured'=>'No supported endpoint','not_tested'=>'Not tested','disabled'=>'Monitoring disabled','restricted'=>'Restricted');
         return $labels[$r['status']??'']??'Not measured';

@@ -131,7 +131,13 @@
         }
         const active=document.activeElement, key=old.contains(active)?active.closest('details[data-infra-detail]')?.dataset.infraDetail:null;
         const states=new Map([...old.querySelectorAll('details[data-infra-detail]')].map(e=>[e.dataset.infraDetail,e.open]));
-        replacement.querySelectorAll('details[data-infra-detail]').forEach(e=>{if(states.has(e.dataset.infraDetail))e.open=states.get(e.dataset.infraDetail);});
+        replacement.querySelectorAll('details[data-infra-detail]').forEach(e=>{
+            const id=e.dataset.infraDetail;
+            // Initially empty service cards must not suppress the first measured result.
+            // After the first detailed snapshot, keep the administrator's disclosure state.
+            if(lastFull===null&&(id==='redis'||id==='memcached')&&e.open)return;
+            if(states.has(id))e.open=states.get(id);
+        });
         old.replaceWith(document.importNode(replacement,true));
         document.getElementById('wpi-infra-snapshot').replaceWith(document.importNode(fresh,true));
         if(key)document.querySelector('[data-infra-detail="'+CSS.escape(key)+'"] > summary')?.focus({preventScroll:true});

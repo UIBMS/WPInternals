@@ -137,7 +137,7 @@ final class InfrastructureSettings
                 }else{
                     $cachePrefs=$new;$service=$action==='test_redis'?'redis':'memcached';
                     $test[$service]=CacheServices::probe($service,$new[$service]['mode']);
-                    $notice='Connection test completed. No preferences or cache data were changed.';
+                    $notice='Connection test completed. See measured statistics and diagnostic details below. No preferences or cache data were changed.';
                 }
             }
         }
@@ -218,7 +218,11 @@ final class InfrastructureSettings
             <div class="wpi-infra-setting-row"><div><strong><?php self::e(self::t('Authentication and transport')); ?></strong><p><?php self::e(self::t('Use credentials and transport from the approved configuration. Passwords are never displayed or saved here. TLS certificates must be verified.')); ?></p></div><div class="wpi-infra-setting-control"><span><?php self::e(self::t($sources['manual']?'Server-approved profile available':'Server-approved profile not configured')); ?></span><small><?php self::e(self::t('Manual endpoints are defined by the site operator, not browser-submitted addresses.')); ?></small></div></div>
             <div class="wpi-infra-setting-row"><div><strong><?php self::e(self::t('Enable service monitoring')); ?></strong><p><?php self::e(self::t('After saving, collect a short read-only sample during detailed Infrastructure refreshes. Never during one-second compute-only sampling.')); ?></p></div><div class="wpi-infra-setting-control"><label class="wpi-infra-check"><input type="checkbox" name="<?php self::e('wpi_cache_'.$id.'_monitor'); ?>" value="1"<?php if($monitor)echo ' checked'; ?>><?php self::e(self::t('Monitor this service')); ?></label><small><?php self::e(self::t('Disabled mode always takes precedence.')); ?></small></div></div>
             <?php if($result): ?><div class="wpi-cache-result" role="status"><strong><?php self::e(self::t(CacheServices::label($result))); ?></strong><small><?php self::e($result['time']??''); ?><?php if(isset($result['latency'])): ?> · <?php self::e(number_format_i18n($result['latency'],2).' ms'); ?><?php endif; ?><?php if(isset($result['stats']['version'])): ?> · <?php self::e(self::t($result['stats']['engine']).' '.$result['stats']['version']); ?><?php endif; ?></small></div><?php endif; ?>
-            <div class="wpi-cache-actions"><button class="wpi-infra-plain-button" type="submit" name="wpi_settings_action" value="<?php self::e('test_'.$id); ?>"><?php self::e(self::t('Test connection')); ?></button><small><?php self::e(self::t('Tests the selected mode once. Does not save preferences.')); ?></small></div>
+            <?php if($result):
+                require_once __DIR__.'/Infrastructure.php';
+                Infrastructure::connectionTestDetails($id,$result);
+            endif; ?>
+            <div class="wpi-cache-actions"><button class="wpi-infra-plain-button" type="submit" name="wpi_settings_action" value="<?php self::e('test_'.$id); ?>"><?php self::e(self::t('Test connection')); ?></button><small><?php self::e(self::t('Tests the selected mode once and shows the available measurements. To collect them in Infrastructure, enable monitoring and Save integrations.')); ?></small></div>
         </section><?php
     }
 

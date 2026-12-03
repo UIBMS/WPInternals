@@ -736,3 +736,9 @@
 #wpi-dashboard .wpi-cache-result small,
 #wpi-dashboard .wpi-cache-actions small { color:var(--wpi-muted); font-size:.77rem; }
 #wpi-dashboard .wpi-cache-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--wpi-space); padding-block-start:var(--wpi-space); }
+
+
+/* INF-003 — connection test measurements use the existing technical tables. */
+#wpi-dashboard .wpi-cache-test-details { min-inline-size:0; margin-block-start:var(--wpi-space); }
+#wpi-dashboard .wpi-cache-test-details .wpi-infra-note { margin-block-end:var(--wpi-space); }
+#wpi-dashboard .wpi-cache-test-details .wpi-infra-missing { margin:0; padding:0; border:0; border-block-start:var(--wpi-border) solid var(--wpi-line); border-radius:0; box-shadow:none; background:transparent; }

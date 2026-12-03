@@ -152,7 +152,8 @@ final class Infrastructure
     private static function cacheStatus(array $result): string
     { return self::t(CacheServices::label($result)); }
 
-    private static function serviceCard(array $s,string $id,string $title,array $result): void
+    /** Shared renderer for a live snapshot and an explicit connection test. */
+    private static function serviceRows(array $s,string $id,array $result): array
     {
         $d=$result['stats']??array();$na=self::missing($s);$scope='Cache instance';
         $count=static function(string $k)use($d,$na):string{return isset($d[$k])?self::num($d[$k]):$na;};
@@ -183,7 +184,45 @@ final class Infrastructure
             $rows[]=array('Expired keys',$count('expired'),'Cumulative expired key count.',$scope);
             $rows[]=array('Keys with expiry',$count('with_expiry'),'Aggregate keys with a reported expiry.',$scope);
         }else{$rows[]=array('Reclaimed items',$count('reclaimed'),'Expired entries reclaimed by storage operations; not all expirations.',$scope);}
-        self::detail($id,$title,'database',array(array('Connection',$status),array('Version',$version)),$rows);
+        $checks=array();
+        if(isset($result['connection']))$checks[]=array('Transport connection',self::t(CacheServices::reason($result['connection'])),'Socket and, when selected, verified TLS handshake. Protocol success is reported separately.','Diagnostic connection',true);
+        if(isset($result['authentication']))$checks[]=array('Authentication',self::t(CacheServices::reason($result['authentication'])),'Only supplied credentials are tested; a successful transport alone does not establish authentication.','Diagnostic connection',true);
+        if(isset($result['reason']))$checks[]=array('Diagnostic result',self::t(CacheServices::reason($result['reason'])),'Safe failure category; raw server errors and credentials are not displayed.','Diagnostic connection',true);
+        if(isset($result['sections'])){
+            $names=array('server'=>'Server','memory'=>'Memory','stats'=>'Cache statistics','clients'=>'Clients','keyspace'=>'Keyspace');
+            $success=0;
+            foreach($names as $section=>$label){
+                $state=$result['sections'][$section]??'not_attempted';
+                if(in_array($state,array('reported','partial'),true))++$success;
+                $checks[]=array('INFO '.$section,self::t(CacheServices::reason($state)),self::t($label).' · '.self::t('Read-only section response; only approved aggregate fields retained.'),'Cache instance',true);
+            }
+            array_unshift($checks,array('Statistics sections',sprintf(self::t('%s of 5 returned metrics'),$success),'Sections may be restricted or return only some fields. Available values are retained.','Cache instance',true));
+            if(!empty($result['fallback']))$checks[]=array('Collection method',self::t('Legacy INFO fallback'),'The service rejected section syntax; one bounded compatibility request was used.','Diagnostic connection',true);
+        }
+        // Keep measured statistics ahead of diagnostic explanations.
+        return array_merge($rows,$checks);
+    }
+
+    /** Settings results use the same available-first table as Infrastructure. */
+    public static function connectionTestDetails(string $id,array $result): void
+    {
+        $rows=self::serviceRows(array('time'=>$result['time']??''),$id,$result);
+        $available=array();$missing=array();
+        foreach($rows as $r){if($r[4]??self::reported($r[1]))$available[]=$r;else $missing[]=$r;}
+        ?><div class="wpi-cache-test-details">
+        <p class="wpi-infra-note"><?php self::e(self::t('Connection test snapshot only. No settings or readings were saved. Instance totals are not website-specific.')); ?></p>
+        <?php if($available)self::technicalTable($available,'Connection test measurements and diagnostics'); ?>
+        <?php if($missing): ?><details class="wpi-infra-missing"><summary><span><?php self::e(sprintf(self::t('Unavailable readings (%s)'),count($missing))); ?></span><span class="wpi-infra-chevron" aria-hidden="true"></span></summary><?php self::technicalTable($missing,'Unavailable readings'); ?></details><?php endif; ?>
+        </div><?php
+    }
+
+    private static function serviceCard(array $s,string $id,string $title,array $result): void
+    {
+        $stats=$result['stats']??array();
+        $status=self::cacheStatus($result);
+        $fact=isset($stats['memory'])?array('Memory used',self::bytes($stats['memory'])):array('Version',isset($stats['version'])?self::t($stats['engine']).' '.$stats['version']:self::missing($s));
+        $open=in_array($result['status']??'',array('connected','stats_partial','stats_unavailable'),true);
+        self::detail($id,$title,'database',array(array('Connection',$status),$fact),self::serviceRows($s,$id,$result),$open);
     }
 
     private static function pane(string $id,array $s): void
@@ -309,6 +348,7 @@ final class Infrastructure
                 array('APCu entries',isset($cache['apcu_entries'])?self::num($cache['apcu_entries']):$na,'Reported count, not site-specific.','APCu instance'),
                 array('Page cache',$backend,'Integration and externally observed cache behavior require separate evidence.','Website')));
             ?><p class="wpi-infra-foot"><a href="<?php echo esc_url(admin_url('admin.php?page=wp-internals&wpi_view=settings&wpi_settings_category=integrations')); ?>"><?php self::e(self::t('Configure connections in Settings → Integrations')); ?></a></p><?php
+            self::foot('Service statistics refresh with detailed snapshots, not compute-only live samples. A successful Settings test does not enable monitoring; use Save integrations and Refresh information.','info');
             self::foot('Instance statistics may include other workloads. No caching engine, cache flushing, service configuration or installation.','shield');
             break;
         case 'network':

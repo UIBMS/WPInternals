@@ -103,6 +103,19 @@ with sync_playwright() as p:
         page.locator('label[for="wpi-settings-select-monitoring"]').click()
         if width in [320,1440]:page.screenshot(path=str(output/f"wpi-infrastructure-settings-{width}.png"),full_page=True)
         page.close()
+    # Immediate connection-test results: same technical table, available first.
+    for width in [320,768,1280,1440]:
+        page=browser.new_page(viewport={"width":width,"height":1000},color_scheme="dark",reduced_motion="reduce")
+        page.set_content(fixture("settings-test"))
+        result=page.locator("#wpi-cache-redis .wpi-cache-test-details")
+        assert result.is_visible()
+        assert result.get_by_text("90.0%",exact=True).is_visible()
+        assert result.get_by_text("Command not authorized by the service",exact=True).is_visible()
+        assert result.get_by_text("Collection deadline or read timeout reached",exact=True).is_visible()
+        assert not result.locator(".wpi-infra-missing").evaluate("el=>el.open")
+        no_overflow(page)
+        if width in [320,1440]:page.screenshot(path=str(output/f"wpi-cache-test-results-{width}.png"),full_page=True)
+        page.close();passed+=1
     # Actual compact controls and native disclosure using same-origin fixture fragments.
     api="https://example.invalid/wp-admin/admin-post.php"
     page=browser.new_page(viewport={"width":1280,"height":1000})
@@ -124,6 +137,13 @@ with sync_playwright() as p:
     assert page.locator("#wpi-infra-interval-label").inner_text()=="30 s"
     page.wait_for_function("document.getElementById('wpi-infra-snapshot').dataset.time.includes('12:00:01')")
     assert posts==["full"],posts
+    page.locator('label[for="wpi-infra-select-cache"]').click()
+    redis=page.locator('[data-infra-detail="redis"]')
+    assert redis.evaluate("el=>el.open") and redis.get_by_text("97.2%",exact=True).is_visible()
+    assert redis.get_by_text("18.0 MiB",exact=True).count()>=1
+    # Administrator can close the result; later detailed snapshots preserve the choice.
+    redis.locator(":scope > summary").click()
+    assert not redis.evaluate("el=>el.open")
     page.locator('label[for="wpi-infra-select-limits"]').click()
     summary=page.locator('[data-infra-detail="limits-cpu"] > summary')
     missing=page.locator('[data-infra-detail="limits-cpu-unavailable"]')
@@ -151,6 +171,7 @@ with sync_playwright() as p:
     page.locator('button[value="refresh"]').click()
     page.wait_for_function("document.getElementById('wpi-infra-snapshot').dataset.time.includes('12:00:04')")
     assert page.locator("#wpi-infra-storage-survey").get_attribute("data-survey-time").endswith("12:00:03 UTC")
+    assert not page.locator('[data-infra-detail="redis"]').evaluate("el=>el.open")
     page.locator('label[for="wpi-infra-select-history"]').click()
     assert page.locator("#wpi-infra-history svg").is_visible()
     assert "4 / 12 samples" in page.locator("#wpi-infra-history-count").inner_text()

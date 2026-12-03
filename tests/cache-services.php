@@ -23,9 +23,22 @@ require ABSPATH.'wp-internals/src/Admin/Infrastructure.php';
 use UIBMS\WPInternals\Diagnostics\CacheServices as C;
 use UIBMS\WPInternals\Admin\InfrastructureSettings as S;
 use UIBMS\WPInternals\Admin\Infrastructure as UI;
-if(($argv[1]??'')==='probe'){
+if(in_array($argv[1]??'',array('probe','probe-settings','probe-dashboard'),true)){
     $config=json_decode($argv[2],true,16,JSON_THROW_ON_ERROR);
     define('WPI_CACHE_ENDPOINTS',array($argv[3]=>$config));
+    if($argv[1]==='probe-settings'){
+        $nonceValid=true;$_SERVER['REQUEST_METHOD']='POST';
+        $_POST=array('wpi_settings_action'=>'test_'.$argv[3],
+            'wpi_cache_redis_mode'=>$argv[3]==='redis'?'manual':'disabled',
+            'wpi_cache_memcached_mode'=>$argv[3]==='memcached'?'manual':'disabled');
+        ob_start();S::render();$html=ob_get_clean();
+        echo json_encode(array('markup'=>$html,'writes'=>$writes),JSON_THROW_ON_ERROR);exit;
+    }
+    if($argv[1]==='probe-dashboard'){
+        $option=C::defaults();$option[$argv[3]]=array('mode'=>'manual','monitor'=>true);
+        $data=array('time'=>gmdate('Y-m-d H:i:s').' UTC','cache'=>array('services'=>C::collect()));
+        echo json_encode(array('markup'=>UI::payload($data,'full',S::defaults())['markup'],'writes'=>$writes),JSON_THROW_ON_ERROR);exit;
+    }
     $r=C::probe($argv[3],'manual');
     echo json_encode($r,JSON_THROW_ON_ERROR);exit;
 }
@@ -74,4 +87,10 @@ $data=array('time'=>'2026-12-03 12:00:00 UTC','cache'=>array('services'=>array('
 $payload=UI::payload($data,'full',S::defaults());
 expect(strpos($payload['markup'],'Valkey 8.1.0')!==false&&strpos($payload['markup'],'Memcached 1.6.25')!==false&&strpos($payload['markup'],'No configured limit')!==false,'Available-first rendered service data');
 expect(strpos($payload['markup'],'fixture-secret')===false,'No credentials in full sample');
+expect(strpos($payload['markup'],'data-infra-detail="redis" open')!==false,'Available Redis card opens by default');
+ob_start();UI::connectionTestDetails('redis',array('status'=>'stats_partial','connection'=>'verified','authentication'=>'verified',
+    'stats'=>array('memory'=>1048576,'hits'=>90,'misses'=>10,'evictions'=>0),'sections'=>array('memory'=>'partial','stats'=>'partial','server'=>'denied','clients'=>'not_reported','keyspace'=>'timeout')));
+$details=ob_get_clean();
+expect(strpos($details,'90.0%')!==false&&strpos($details,'1.0 MiB')!==false&&strpos($details,'Command not authorized by the service')!==false&&strpos($details,'Collection deadline or read timeout reached')!==false,'Immediate test measurements and safe partial failure explanations');
+expect(strpos($details,'Unavailable readings (')!==false,'Unavailable fields remain separately disclosed');
 echo "PASS: cache discovery, allowlisted endpoint/config validation, permission/nonce, explicit opt-in, nonsecret persistence, disabled/no-write tests, aggregate parsers and available-first render.\n";
