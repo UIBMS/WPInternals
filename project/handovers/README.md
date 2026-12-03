@@ -4,6 +4,7 @@ Read these records alongside [the current status](../STATUS.md) and live GitHub 
 
 | Date | Batch | Record | Recorded state |
 |---|---|---|---|
+| 2026-12-03 | UI-016 / DIA-05 | [Category headline cards](UI-016-2026-12-03.md) | 0.0.15; 63/63 browser fixtures and demo deployment verified; full DIA-05 validation pending |
 | 2026-12-03 | UI-015 / DIA-05 | [Compact cards demo completion](UI-015-2026-12-03-02.md) | 0.0.14; 63/63 browser fixture cases, recovery and demo deployment verified; full DIA-05 validation pending |
 | 2026-12-03 | DIA-04 | [Database diagnostics completion](DIA-04-2026-12-03.md) | 0.0.6; 8/8 CI passed after correction; merged; next DIA-05 |
 | 2026-12-02 | DIA-03 | [Core diagnostics completion](DIA-03-2026-12-02.md) | 0.0.5; 8/8 CI passed; merged; next DIA-04 |
