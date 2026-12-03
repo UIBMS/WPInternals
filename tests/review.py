@@ -34,14 +34,28 @@ with sync_playwright() as p:
                     assert page.locator('.wpi-measurements').first.evaluate('(el)=>el.open')
                     assert page.locator('.wpi-developer').first.evaluate('(el)=>!el.open')
                     assert page.locator('.wpi-evidence-list').first.is_visible()
-                    if view=='core' and width==1440: page.screenshot(path=str(output/'wpi-dia05a-readable-evidence.png'),full_page=True)
+                    if view=='core' and width==1440: page.screenshot(path=str(output/'wpi-info-clean-readable-evidence.png'),full_page=True)
                     page.keyboard.press('Space')
                     summary.evaluate('(el)=>el.blur()')
                 if view=='site_info' and mode=='sample':
-                    assert page.get_by_text('7.1.5',exact=True).is_visible() and 'PRIVATE_USERNAME' not in html
+                    assert page.locator('.wpi-info-overview').get_by_text('7.1.5',exact=True).is_visible() and 'PRIVATE_USERNAME' not in html
+                    assert page.locator('.wpi-info-overview > div').count()==4
+                    groups=page.locator('.wpi-info-group')
+                    assert groups.count()==5 and groups.evaluate_all('(els)=>els.every(el=>!el.open)')
+                    for group in groups.all():
+                        summary=group.locator('summary');summary.focus();page.keyboard.press('Space')
+                        assert group.evaluate('(el)=>el.open') and group.locator('.wpi-info-rows').first.is_visible()
+                        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+                        page.keyboard.press('Space');assert not group.evaluate('(el)=>el.open');summary.evaluate('(el)=>el.blur()')
+                    if width==1440: page.screenshot(path=str(output/'wpi-site-info-clean-desktop.png'),full_page=True)
+                    if width==320: page.screenshot(path=str(output/'wpi-site-info-clean-mobile.png'),full_page=True)
+                    if width==1440:
+                        groups.nth(1).locator('summary').click()
+                        page.screenshot(path=str(output/'wpi-site-info-clean-expanded.png'),full_page=True)
+                        groups.nth(1).locator('summary').click()
                 if mode=='restricted':assert page.get_by_role('status').count()==1
                 if (view,mode,width) in [('overview','empty',1440),('overview','empty',320),('overview','sample',1440),('database','sample',1440),('core','sample',1440),('runtime','empty',1440),('runtime','sample',1440),('findings','sample',1440),('health','sample',1440),('health','empty',320),('site_info','sample',1440),('site_info','empty',320)]:
-                    page.screenshot(path=str(output/f'wpi-dia05a-{view}-{mode}-{width}.png'),full_page=True)
+                    page.screenshot(path=str(output/f'wpi-info-clean-{view}-{mode}-{width}.png'),full_page=True)
                 passed+=1;page.close()
     browser.close()
     print(f'PASS: {passed} local rendered cases; module routes, empty/sample/restricted states, no horizontal overflow, forms, geometry, keyboard disclosures and scope.')

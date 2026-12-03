@@ -68,6 +68,15 @@ foreach(array('intercepted','second') as $behavior){expect((new SiteHealthCheck(
 $behavior='cross';$before=$executed;expect((new SiteHealthCheck('health.rest_availability'))->run()->data()['status']==='restricted'&&$executed===$before,'Cross-origin refused before call');
 $behavior='good';$allowed=false;$before=$executed;expect((new SiteHealthCheck('health.rest_availability'))->run()->data()['status']==='restricted'&&SiteInformation::collect()===array()&&$executed===$before,'Unauthorized access denied before collection');
 $allowed=true;$info=SiteInformation::collect();expect(count($info)===3&&count($info[2]['rows'])===50&&$info[2]['limited'],'Selected capped native Info');expect(strpos(json_encode($info),'SECRET')===false,'Private and unapproved info excluded');expect($hooks===array(),'Info filters restored');
+$overview=SiteInformation::overview($info);
+expect($overview===array(array('WordPress version','7.1.5'),array('Database version','10.11.20')),'Only available approved summary fields');
+$groups=SiteInformation::groups($info);
+expect(count($groups)===3&&$groups[0]['title']==='WordPress'&&$groups[1]['title']==='Hosting and database'&&$groups[2]['title']==='Themes and plugins','Semantic group ordering');
+expect($groups[2]['count']===50&&$groups[2]['sections'][0]['limited'],'Displayed count not total inventory');
+expect(array_sum(array_column($groups,'count'))===array_sum(array_map(static function($section){return count($section['rows']);},$info)),'All selected information retained in groups');
+expect(SiteInformation::overview(array())===array()&&SiteInformation::groups(array())===array(),'No fabricated empty summary');
+expect(strpos(json_encode(array($overview,$groups)),'SECRET')===false,'Presentation does not recover excluded fields');
+
 $e=EvidenceText::rows(array('check_id'=>'core.connectivity','evidence'=>'{"rest_url_available":true,"site_health_available":true}'));
 expect($e[0][1]==='Available'&&$e[1][1]==='Available'&&$e[2][1]==='Not tested by this check','Connectivity semantics');
 $e=EvidenceText::rows(array('check_id'=>'runtime.memory','evidence'=>'{"php_memory_bytes":268435456,"wp_memory_bytes":-1,"unknown_token":12}'));
