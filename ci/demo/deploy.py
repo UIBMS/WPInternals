@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+"""Native WordPress ZIP deployment, restricted to the explicitly authorized demo."""
+import argparse
+import hashlib
+import http.cookiejar
+import os
+from pathlib import Path
+import re
+import secrets
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from html.parser import HTMLParser
+import zipfile
+
+ORIGIN = "https://btcy.eu"
+PLUGIN = "wp-internals/wp-internals.php"
+LIMIT = 8 * 1024 * 1024
+TARGET = "0.0.7"
+PREVIOUS = "0.0.6"
+class Stop(Exception):
+    pass
+
+def require(condition, message):
+    if not condition:
+        raise Stop(message)
+
+def url(value, base=ORIGIN + "/"):
+    require(isinstance(value, str) and not re.search(r"[\x00-\x20\\]", value),
+            "Unsafe URL refused.")
+    u = urllib.parse.urljoin(base, value)
+    p = urllib.parse.urlsplit(u)
+    require(p.scheme == "https" and p.netloc == "btcy.eu" and not p.fragment,
+            "Redirect or link outside the authorized HTTPS origin refused.")
+    return u
+
+def endpoint(value, path, required):
+    u = url(value)
+    p = urllib.parse.urlsplit(u)
+    q = urllib.parse.parse_qs(p.query, keep_blank_values=True)
+    require(p.path == path and all(q.get(k) == [v] for k, v in required.items()),
+            "Unexpected WordPress action URL refused.")
+    return u, q
+
+class Redirect(urllib.request.HTTPRedirectHandler):
+    max_redirections = 5
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        dest = url(newurl, req.full_url)
+        require(not (req.get_method() == "POST" and code in (307, 308)),
+                "Credential or upload POST replay refused.")
+        return super().redirect_request(req, fp, code, msg, headers, dest)
+
+class Page(HTMLParser):
+    def __init__(self, data):
+        super().__init__(convert_charrefs=True)
+        self.forms, self.links, self.rows, self.ids = [], [], [], {}
+        self.form = self.row = None
+        self.meta = False
+        self.feed(data.decode("utf-8", errors="replace"))
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if a.get("id"):
+            self.ids[a["id"]] = a
+        if tag == "form":
+            self.form = {"attrs": a, "fields": {}}
+            self.forms.append(self.form)
+        if tag == "input" and self.form is not None and a.get("name"):
+            self.form["fields"][a["name"]] = a
+        if tag == "tr":
+            self.row = {"attrs": a, "links": [], "meta": [], "text": []}
+            self.rows.append(self.row)
+            self.meta = False
+        if tag == "div" and self.row is not None and "plugin-version-author-uri" in a.get("class", "").split():
+            self.meta = True
+        if tag == "a" and a.get("href"):
+            self.links.append(a)
+            if self.row is not None:
+                self.row["links"].append(a)
+    def handle_endtag(self, tag):
+        if tag == "form":
+            self.form = None
+        if tag == "div":
+            self.meta = False
+        if tag == "tr":
+            self.row = None
+            self.meta = False
+    def handle_data(self, data):
+        if self.row is not None:
+            self.row["text"].append(data)
+            if self.meta:
+                self.row["meta"].append(data)
+
+def upload_form(page):
+    choices = [f for f in page.forms if f["fields"].get("pluginzip", {}).get("type") == "file"]
+    require(len(choices) == 1, "Native plugin upload form unavailable.")
+    f = choices[0]
+    a = f["attrs"]
+    require(a.get("method", "").lower() == "post" and a.get("enctype", "").lower() == "multipart/form-data",
+            "Unexpected upload form.")
+    action, q = endpoint(a.get("action", ""), "/wp-admin/update.php", {"action": "upload-plugin"})
+    require(set(q) == {"action"}, "Unexpected upload action arguments.")
+    fields = f["fields"]
+    nonce = fields.get("_wpnonce", {}).get("value", "")
+    require(re.fullmatch(r"[a-zA-Z0-9]{10}", nonce) is not None, "Plugin upload nonce unavailable.")
+    result = {"_wpnonce": nonce, "install-plugin-submit": "Install Now"}
+    ref = fields.get("_wp_http_referer", {}).get("value")
+    if ref:
+        result["_wp_http_referer"] = ref
+    return action, result
+
+def state(page):
+    require("the-list" in page.ids, "Authenticated native plugin list unavailable.")
+    rows = [r for r in page.rows if r["attrs"].get("data-plugin") == PLUGIN
+            and "plugin-update-tr" not in r["attrs"].get("class", "").split()]
+    require(len(rows) <= 1, "Ambiguous WP Internals plugin row.")
+    if not rows:
+        require(not any(r["attrs"].get("data-plugin", "").startswith("wp-internals/") for r in page.rows),
+                "Unexpected plugin file in target directory.")
+        return None
+    r = rows[0]
+    classes = r["attrs"].get("class", "").split()
+    require(("active" in classes) != ("inactive" in classes), "Unknown plugin activation state.")
+    versions = re.findall(r"(?<![\d.])\d+\.\d+\.\d+(?![\d.])", "".join(r["meta"]).split("|")[0])
+    require(len(versions) == 1, "Plugin version could not be verified.")
+    return {"version": versions[0], "active": "active" in classes, "links": r["links"]}
+
+def action_link(links, action):
+    found = []
+    for link in links:
+        try:
+            u, q = endpoint(link["href"], "/wp-admin/plugins.php", {"action": action, "plugin": PLUGIN})
+        except Stop:
+            continue
+        if re.fullmatch(r"[a-zA-Z0-9]{10}", q.get("_wpnonce", [""])[0]):
+            found.append(u)
+    require(len(found) == 1, "Expected exact plugin action is unavailable.")
+    return found[0]
+
+def overwrite_link(page, direction):
+    found = [a for a in page.links if "update-from-upload-overwrite" in a.get("class", "").split()]
+    if not found:
+        return None
+    require(len(found) == 1, "Ambiguous replacement confirmation.")
+    u, q = endpoint(found[0]["href"], "/wp-admin/update.php",
+                    {"action": "upload-plugin", "overwrite": direction})
+    require(set(q) == {"action", "overwrite", "package", "_wpnonce"}
+            and len(q["package"]) == 1 and q["package"][0].isdigit()
+            and int(q["package"][0]) > 0 and len(q["_wpnonce"]) == 1
+            and re.fullmatch(r"[a-zA-Z0-9]{10}", q["_wpnonce"][0]),
+            "Invalid replacement confirmation.")
+    return u
+
+def checked_zip(path, version, digest):
+    raw = path.read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == digest, "ZIP SHA-256 mismatch.")
+    with zipfile.ZipFile(path) as z:
+        names = [i.filename for i in z.infolist() if not i.is_dir()]
+        require(len(names) == len(set(names)) and PLUGIN in names
+                and all(n.startswith("wp-internals/") and not any(p in ("", ".", "..") for p in n.split("/")) and "\\" not in n for n in names),
+                "Unexpected plugin archive contents.")
+        require(re.search(rb"(?m)^\s*\*\s*Version:\s*" + re.escape(version.encode()) + rb"\s*$", z.read(PLUGIN)),
+                "Unexpected plugin version in ZIP.")
+        require(z.testzip() is None, "ZIP integrity failed.")
+        assets = {Path(n).name: hashlib.sha256(z.read(n)).hexdigest() for n in names if n.startswith("wp-internals/assets/css/") and n.endswith(".css")}
+    return raw, assets
+
+def multipart(fields, filename, data):
+    b = "wpi-" + secrets.token_hex(24)
+    parts = []
+    for name, value in fields.items():
+        parts.append(("--" + b + '\r\nContent-Disposition: form-data; name="' + name + '"\r\n\r\n' + value + "\r\n").encode())
+    parts.append(("--" + b + '\r\nContent-Disposition: form-data; name="pluginzip"; filename="' + filename + '"\r\nContent-Type: application/zip\r\n\r\n').encode() + data + b"\r\n")
+    parts.append(("--" + b + "--\r\n").encode())
+    return b"".join(parts), "multipart/form-data; boundary=" + b
+
+class Client:
+    def __init__(self):
+        self.jar = http.cookiejar.CookieJar()
+        self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}), Redirect(), urllib.request.HTTPCookieProcessor(self.jar))
+    def request(self, target, data=None, kind=None):
+        target = url(target)
+        headers = {"User-Agent": "WPInternals-demo-deployer/1", "Cache-Control": "no-cache", "Accept-Encoding": "identity"}
+        if kind:
+            headers["Content-Type"] = kind
+        req = urllib.request.Request(target, data=data, headers=headers)
+        try:
+            with self.http.open(req, timeout=60) as response:
+                url(response.geturl())
+                require(response.status == 200, "Unexpected HTTP response status.")
+                body = response.read(LIMIT + 1)
+                require(len(body) <= LIMIT, "Response exceeded safety limit.")
+                return body
+        except urllib.error.HTTPError as error:
+            raise Stop("WordPress HTTP request failed (status %d)." % error.code) from None
+        except (urllib.error.URLError, TimeoutError, OSError):
+            raise Stop("WordPress TLS/network request failed or timed out.") from None
+    def login(self):
+        username = os.environ.get("WP_LOGIN_USER", "")
+        password = os.environ.get("WP_LOGIN_PASSWORD", "")
+        require(username and password, "GitHub environment credentials are unavailable.")
+        page = Page(self.request("/wp-login.php"))
+        forms = [f for f in page.forms if f["attrs"].get("id") == "loginform"]
+        require(len(forms) == 1 and {"log", "pwd"} <= set(forms[0]["fields"]),
+                "Standard WordPress login unavailable; custom login or additional challenge may be required.")
+        target, q = endpoint(forms[0]["attrs"].get("action", ""), "/wp-login.php", {})
+        require(not q and forms[0]["attrs"].get("method", "").lower() == "post", "Unexpected login form.")
+        data = urllib.parse.urlencode({"log": username, "pwd": password, "wp-submit": "Log In",
+                                       "redirect_to": ORIGIN + "/wp-admin/", "testcookie": "1"}).encode()
+        self.request(target, data, "application/x-www-form-urlencoded")
+        require(any(c.name.startswith("wordpress_logged_in_") for c in self.jar),
+                "Authentication not confirmed; check credentials, login restrictions or 2FA.")
+        print("PASS: authenticated WordPress session.", flush=True)
+    def plugin_state(self):
+        return state(Page(self.request("/wp-admin/plugins.php?plugin_status=all&s=WP+Internals")))
+    def preflight(self):
+        current = self.plugin_state()
+        upload_form(Page(self.request("/wp-admin/plugin-install.php?tab=upload")))
+        print("PASS: native plugin list and ZIP installer accessible.", flush=True)
+        return current
+    def install(self, version, raw, current):
+        form, fields = upload_form(Page(self.request("/wp-admin/plugin-install.php?tab=upload")))
+        body, kind = multipart(fields, "wp-internals-" + version + ".zip", raw)
+        page = Page(self.request(form, body, kind))
+        direction = "update-plugin" if version == TARGET else "downgrade-plugin"
+        link = overwrite_link(page, direction)
+        if link:
+            require(current is not None and current["version"] != version, "Unexpected existing directory; replacement refused.")
+            again = self.plugin_state()
+            require(again and again["version"] == current["version"] and again["active"] == current["active"],
+                    "Plugin changed during deployment; replacement refused.")
+            self.request(link)
+        after = self.plugin_state()
+        require(after and after["version"] == version, "Plugin ZIP installation not confirmed.")
+        print("PASS: installed plugin version " + version + ".", flush=True)
+        return after
+    def activate(self, current):
+        if not current["active"]:
+            self.request(action_link(current["links"], "activate"))
+        after = self.plugin_state()
+        require(after and after["active"] and after["version"] == current["version"], "Plugin activation not confirmed.")
+        print("PASS: plugin is active.", flush=True)
+        return after
+    def verify(self, assets, version):
+        public = Client().request("/")
+        require(not re.search(rb"<(?:link|script)\b[^>]+(?:wp-internals/|wp-internals[^>]*\.(?:css|js))", public, re.I),
+                "Unexpected WP Internals frontend asset.")
+        page = Page(self.request("/wp-admin/admin.php?page=wp-internals"))
+        dashboard = page.ids.get("wpi-dashboard", {})
+        require(dashboard.get("data-theme") == "light", "Plugin dashboard not confirmed.")
+        names = {"uibms.scoped.min.css": "wp-internals-uibms-css", "admin.css": "wp-internals-admin-css"}
+        if version == TARGET:
+            require(all(dashboard.get(k) == v for k, v in {"data-palette": "custom", "data-shape": "sharp", "data-shadow": "default", "data-density": "compact"}.items()), "Custom appearance not confirmed.")
+            names["uibms-custom.css"] = "wp-internals-custom-css"
+        for filename, ident in names.items():
+            href = page.ids.get(ident, {}).get("href", "")
+            link = url(href)
+            path = urllib.parse.urlsplit(link).path
+            require(path == "/wp-content/plugins/wp-internals/assets/css/" + filename, "Unexpected deployed stylesheet URL.")
+            require(hashlib.sha256(self.request(link)).hexdigest() == assets[filename], "Deployed stylesheet bytes do not match verified ZIP.")
+        print("PASS: public homepage, active dashboard and exact deployed CSS.", flush=True)
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--target", type=Path, required=True)
+    parser.add_argument("--target-sha", required=True)
+    parser.add_argument("--previous", type=Path, required=True)
+    parser.add_argument("--previous-sha", required=True)
+    parser.add_argument("--preflight", action="store_true")
+    args = parser.parse_args()
+    new, assets = checked_zip(args.target, TARGET, args.target_sha)
+    old, old_assets = checked_zip(args.previous, PREVIOUS, args.previous_sha)
+    # Verify a healthy public route before any login or mutation.
+    Client().request("/")
+    c = Client()
+    c.login()
+    current = c.preflight()
+    if current:
+        require(current["version"] in (PREVIOUS, TARGET), "Unexpected installed version; no replacement performed.")
+        print("Observed installed version " + current["version"] + ".", flush=True)
+    else:
+        print("WP Internals not found in the native plugin list.", flush=True)
+    if args.preflight:
+        print("PASS: read-only deployment preflight; no plugin files changed.", flush=True)
+        return
+    if current and current["active"] and current["version"] == PREVIOUS:
+        c.verify(old_assets, PREVIOUS)
+        print("Verified previous release CSS and retained the previous CI ZIP for possible recovery; not a full server backup.", flush=True)
+    attempted = False
+    try:
+        if current is None or current["version"] != TARGET:
+            attempted = True
+            after = c.install(TARGET, new, current)
+        else:
+            after = current
+        # Confirm assets before changing the activation state of an already-installed build.
+        if not after["active"]:
+            attempted = True
+        after = c.activate(after)
+        c.verify(assets, TARGET)
+    except Stop:
+        if attempted:
+            print("Deployment verification failed after a possible site change; checking recovery.", flush=True)
+            try:
+                now = c.plugin_state()
+                if current and current["version"] == PREVIOUS and now and now["version"] == TARGET:
+                    restored = c.install(PREVIOUS, old, now)
+                    if current["active"]:
+                        c.activate(restored)
+                        c.verify(old_assets, PREVIOUS)
+                    elif restored["active"]:
+                        c.request(action_link(restored["links"], "deactivate"))
+                        require(not c.plugin_state()["active"], "Prior inactive state not confirmed.")
+                    print("Previous validated release restored and prior activation state checked.", flush=True)
+                elif now and now["active"] and (current is None or not current["active"]):
+                    c.request(action_link(now["links"], "deactivate"))
+                    require(not c.plugin_state()["active"], "Recovery deactivation not confirmed.")
+                    print("Newly activated WP Internals deactivated; no plugin files deleted.", flush=True)
+                else:
+                    print("No safe automatic recovery action identified. Inspect demo manually.", flush=True)
+            except Exception:
+                print("Automatic recovery not confirmed. Inspect demo manually.", flush=True)
+        raise
+    print("DEPLOYMENT VERIFIED: btcy.eu WP Internals " + TARGET, flush=True)
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Stop as error:
+        # Only fixed messages or numeric HTTP status; never print cookies, HTML,
+        # credential-bearing request objects, nonces, tracebacks or server paths.
+        print("STOP: " + str(error), file=sys.stderr)
+        sys.exit(1)
+    except Exception:
+        print("STOP: unexpected deployment error; no sensitive details logged. Check site state.", file=sys.stderr)
+        sys.exit(1)
