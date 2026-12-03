@@ -33,7 +33,7 @@ with sync_playwright() as p:
                 assert r['results']==(13 if view=='core' else counts[view] if mode=='sample' else 0),r
                 if view=='core':
                     assert page.locator('#wpi-core-choice option').count()==13
-                    assert page.locator('.wpi-diagnostic-area').all_inner_texts()==['Installation','Security','Operations','Access']
+                    assert page.locator('.wpi-diagnostic-area').all_text_contents()==['Installation','Security','Operations','Access']
                     assert page.locator('.wpi-diagnostic-index.panel').count()==1
                     query=page.locator('#wpi-diagnostic-filter')
                     query.fill('installation structure')
@@ -48,6 +48,7 @@ with sync_playwright() as p:
                         pane=page.locator('#wpi-diagnostic-pane-2')
                         assert pane.locator('.wpi-evidence-card h4').all_inner_texts()==['Directories','Core and configuration files','Optional files']
                         assert pane.locator('.wpi-evidence-row').count()==14
+                        assert page.locator('.wpi-diagnostic-stats dd').first.inner_text()=='5 / 13'
                         assert pane.locator('[data-evidence-key="directory_admin"] dt').inner_text()=='wp-admin'
                         assert pane.locator('[data-evidence-key="directory_admin"] dd.wpi-diagnostic-value').inner_text()=='Present'
                         assert pane.locator('[data-evidence-key="maintenance_present"] dd.wpi-diagnostic-value').get_attribute('data-tone')=='neutral'

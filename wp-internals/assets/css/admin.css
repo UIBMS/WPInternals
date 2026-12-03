@@ -1047,3 +1047,10 @@
 #wpi-dashboard #wpi-diagnostic-select-13:checked ~ .wpi-diagnostic-layout label[for="wpi-diagnostic-select-13"],
 #wpi-dashboard #wpi-diagnostic-select-14:checked ~ .wpi-diagnostic-layout label[for="wpi-diagnostic-select-14"],
 #wpi-dashboard #wpi-diagnostic-select-15:checked ~ .wpi-diagnostic-layout label[for="wpi-diagnostic-select-15"] { background:var(--wpi-subtle); }
+
+/* Compact status icons retain accessible names and hover labels. */
+#wpi-dashboard .wpi-diagnostic-nav-status { inline-size:1.25rem; }
+#wpi-dashboard .wpi-diagnostic-nav-status .wpi-status { padding:0; border:0; background:transparent; }
+#wpi-dashboard .wpi-diagnostic-nav-status .wpi-nav-status-text { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+#wpi-dashboard .wpi-evidence-row dt { font-weight:400; }
+#wpi-dashboard .wpi-evidence-row .wpi-evidence-note { font-weight:400; }
