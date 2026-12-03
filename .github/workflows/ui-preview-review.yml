@@ -1,7 +1,7 @@
-name: INF-002 cache connectivity preview review
+name: INF-003 Redis metrics preview review
 on:
   push:
-    branches: ['infra/cache-connectivity']
+    branches: ['infra/redis-metrics']
     paths:
       - 'wp-internals/**'
       - 'tests/**'
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   review:
-    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/infra/cache-connectivity'
+    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/infra/redis-metrics'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -60,14 +60,14 @@ jobs:
           assert subprocess.check_output(["git","rev-parse",target["source_commit"]+":wp-internals"],text=True).strip() == plugin_tree
           for version, digest in release["recovery"].items():
               checked_zip(Path("ci/demo/recovery") / ("wp-internals-"+version+".zip"), version, digest)
-          previous = "3bbb5abd009fff9240d974be53c60b3d264c488d"
+          previous = "1344b1362b02b3d5a4ad0b95e8cf49c13e3979dd"
           paths = set(subprocess.check_output(["git","ls-tree","-r","--name-only",previous,"wp-internals"],text=True).splitlines())
-          with zipfile.ZipFile("ci/demo/recovery/wp-internals-0.0.18.zip") as archive:
+          with zipfile.ZipFile("ci/demo/recovery/wp-internals-0.0.19.zip") as archive:
               names = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
               assert len(names) == len(set(names)) and set(names) == paths
               for name in names:
                   assert archive.read(name) == subprocess.check_output(["git","show",previous+":"+name])
-          print("PASS: exact v0.0.19 target tree and all recovery ZIPs; v0.0.18 recovery bytes equal previous source.")
+          print("PASS: exact v0.0.20 target tree and all recovery ZIPs; v0.0.19 recovery bytes equal previous source.")
           PY
       - name: Set up Chromium fixture dependencies
         run: |
