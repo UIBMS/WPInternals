@@ -81,7 +81,12 @@ with sync_playwright() as p:
                     install.locator('summary').click()
                     assert install.get_by_text('WordPress installation path',exact=True).is_visible()
                     install.locator('summary').click()
-                    assert page.locator('#wpi-info-pane-wordpress .wpi-info-reference').count()>=5
+                    links=page.locator('#wpi-info-pane-wordpress .wpi-info-rows a')
+                    assert links.count()>=5
+                    addresses=page.locator('[data-info-section="wp-site-links"]')
+                    addresses.locator('summary').click()
+                    assert addresses.locator('a[href="https://example.invalid/"]').is_visible()
+                    addresses.locator('summary').click()
                     page.locator('label[for="wpi-info-select-php"]').click()
                     php=page.locator('#wpi-info-pane-php')
                     assert php.get_by_text('Loaded PHP extensions',exact=True).is_visible()
@@ -89,6 +94,7 @@ with sync_playwright() as p:
                     runtime=php.locator('[data-info-section="wp-php-runtime"]')
                     runtime.locator('summary').click()
                     assert runtime.locator('.wpi-info-rows').get_by_text('PHP handler',exact=True).is_visible()
+                    assert runtime.locator('a.wpi-info-reference[href="https://www.php.net/manual/en/reserved.constants.php"]').first.is_visible()
                     runtime.locator('summary').click()
                     assert php.locator('.wpi-info-rows > div').count()>=35
                     assert php.locator('.wpi-info-reference').count()>30
