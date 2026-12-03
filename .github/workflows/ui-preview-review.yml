@@ -1,7 +1,7 @@
-name: INF-004 shared cache dashboard review
+name: INF-005 scoped infrastructure review
 on:
   push:
-    branches: ['infra/shared-cache-dashboard']
+    branches: ['infra/scoped-overview']
     paths:
       - 'wp-internals/**'
       - 'tests/**'
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   review:
-    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/infra/shared-cache-dashboard'
+    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/infra/scoped-overview'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -60,14 +60,14 @@ jobs:
           assert subprocess.check_output(["git","rev-parse",target["source_commit"]+":wp-internals"],text=True).strip() == plugin_tree
           for version, digest in release["recovery"].items():
               checked_zip(Path("ci/demo/recovery") / ("wp-internals-"+version+".zip"), version, digest)
-          previous = "801a7ba3cb670d9d1e96b5e0a1135b643e4b359a"
+          previous = "22e91b12aacbd1cf87f3936487936b3f339970ff"
           paths = set(subprocess.check_output(["git","ls-tree","-r","--name-only",previous,"wp-internals"],text=True).splitlines())
-          with zipfile.ZipFile("ci/demo/recovery/wp-internals-0.0.20.zip") as archive:
+          with zipfile.ZipFile("ci/demo/recovery/wp-internals-0.0.21.zip") as archive:
               names = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
               assert len(names) == len(set(names)) and set(names) == paths
               for name in names:
                   assert archive.read(name) == subprocess.check_output(["git","show",previous+":"+name])
-          print("PASS: exact v0.0.21 target tree and all recovery ZIPs; v0.0.20 recovery bytes equal previous source.")
+          print("PASS: exact v0.0.22 target tree and all recovery ZIPs; v0.0.21 recovery bytes equal previous source.")
           PY
       - name: Set up Chromium fixture dependencies
         run: |
