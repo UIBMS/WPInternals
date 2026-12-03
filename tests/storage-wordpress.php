@@ -47,7 +47,7 @@ wpi_expect($count() === Storage::MAX_ROWS, 'Seeded exact cap');
 $oldest = $wpdb->get_var("SELECT MIN(id) FROM \x60$d\x60");
 wpi_expect(Service::run() === 'saved' && $count() === Storage::MAX_ROWS, 'Cap enforced on next run');
 wpi_expect((int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM \x60$d\x60 WHERE id = %s", $oldest)) === 0, 'Oldest finding removed at capacity');
-wpi_expect(count(Service::read()['findings']) === Storage::READ_LIMIT, 'Dashboard read cap');
+wpi_expect(count(Service::read()['findings']) === 1, 'Latest per check; repeated runs do not crowd out distinct checks');
 wpi_expect($wpdb->insert($d, $seed) === 1 && $count() === Storage::MAX_ROWS + 1, 'Simulate externally oversized storage');
 wpi_expect(Service::run() === 'restricted' && $count() === Storage::MAX_ROWS + 1, 'Oversized storage rejects append and rolls back cleanup');
 wpi_expect($wpdb->query("DELETE FROM \x60$d\x60 ORDER BY id DESC LIMIT 1") === 1, 'Restore capped fixture');
@@ -70,4 +70,13 @@ wpi_expect(Service::run() === 'restricted' && Service::read()['storage'] === 're
 wp_set_current_user(get_user_by('login', 'ci_admin')->ID);
 wpi_expect(Service::run() === 'saved' && $count() === Storage::MAX_ROWS, 'Lock released after restricted paths and valid run');
 wpi_expect((int) $wpdb->get_var("SELECT COUNT(*) FROM \x60$e\x60") === 1, 'Event untouched after all tests');
+$distinct = array_merge(array('run_id'=>str_repeat('c',32)),(new Finding('core.persistence_fixture','information','fixture_observed','wordpress','site','high',array('observed'=>true),'2000-01-02 00:00:00'))->data());
+wpi_expect($wpdb->query("DELETE FROM \x60$d\x60 ORDER BY id ASC LIMIT 1")===1,'Make room in disposable fixture');
+wpi_expect($wpdb->insert($d,$distinct)===1,'Seed old latest of distinct check');
+for ($i=0;$i<12;++$i) { wpi_expect(Service::run()==='saved','Repeated independent run'); }
+$rows=array_column(Service::read()['findings'],null,'check_id');
+wpi_expect(isset($rows['core.persistence_fixture']) && $rows['core.persistence_fixture']['measured_at']==='2000-01-02 00:00:00','Distinct old latest remains visible after expiry and capacity pruning');
+wpi_expect(count((new Storage($wpdb))->history('core.persistence_fixture'))===1,'Protected evidence remains queryable');
+wpi_expect($wpdb->query("DELETE FROM \x60$d\x60 WHERE check_id='core.persistence_fixture'")===1,'Remove disposable test-only finding');
+wpi_expect(Service::run()==='saved','Restore exact capped fixture');
 WP_CLI::success('DIA-02 storage: custom prefix, schema, non-autoload, real evidence, retention, cap, rollback, concurrency, permissions and event preservation.');
