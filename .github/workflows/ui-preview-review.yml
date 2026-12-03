@@ -1,7 +1,7 @@
-name: Site Information UI preview review
+name: Infrastructure and UI preview review
 on:
   push:
-    branches: ['ux/component-label-cleanup']
+    branches: ['infra/read-only-observability']
     paths:
       - 'wp-internals/**'
       - 'tests/**'
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   review:
-    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/ux/component-label-cleanup'
+    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/infra/read-only-observability'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -31,6 +31,7 @@ jobs:
           php tests/bootstrap.php
           php tests/runtime.php
           php tests/site-health.php
+          php tests/infrastructure.php
           python3 -m unittest discover -s ci/demo -p 'test_*.py'
       - name: Package exact reviewed plugin tree
         run: |
@@ -57,14 +58,14 @@ jobs:
           assert subprocess.check_output(["git","rev-parse",target["source_commit"]+":wp-internals"],text=True).strip() == plugin_tree
           for version, digest in release["recovery"].items():
               checked_zip(Path("ci/demo/recovery") / ("wp-internals-"+version+".zip"), version, digest)
-          previous = "35f0d014bf7a678bb9c84597413bf4272613f5dc"
+          previous = "36a27d725a85253e135ffd71e2384ec9b2986305"
           paths = set(subprocess.check_output(["git","ls-tree","-r","--name-only",previous,"wp-internals"],text=True).splitlines())
-          with zipfile.ZipFile("ci/demo/recovery/wp-internals-0.0.15.zip") as archive:
+          with zipfile.ZipFile("ci/demo/recovery/wp-internals-0.0.16.zip") as archive:
               names = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
               assert len(names) == len(set(names)) and set(names) == paths
               for name in names:
                   assert archive.read(name) == subprocess.check_output(["git","show",previous+":"+name])
-          print("PASS: exact v0.0.16 target tree and all recovery ZIPs; v0.0.15 recovery bytes equal previous source.")
+          print("PASS: exact v0.0.17 target tree and all recovery ZIPs; v0.0.16 recovery bytes equal previous source.")
           PY
       - name: Set up Chromium fixture dependencies
         run: |
@@ -77,6 +78,7 @@ jobs:
           WPI_REVIEW_OUTPUT: ${{ runner.temp }}/wpi-review
         run: |
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-infrastructure.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
