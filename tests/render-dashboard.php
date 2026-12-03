@@ -1,11 +1,27 @@
 <?php
 define('ABSPATH', dirname(__DIR__) . '/');
+define('WP_CONTENT_DIR','/var/www/example/wp-content');
+define('WP_PLUGIN_DIR','/var/www/example/wp-content/plugins');
+define('WPMU_PLUGIN_DIR','/var/www/example/wp-content/mu-plugins');
+define('DISABLE_WP_CRON',false);
+define('WP_DEBUG_LOG',false);
+function is_multisite(){return false;}
+function home_url($p=''){return 'https://example.invalid/';}
+function site_url($p=''){return 'https://example.invalid/wordpress/';}
+function rest_url($p=''){return 'https://example.invalid/wp-json/';}
+function wp_login_url($p=''){return 'https://example.invalid/wp-login.php';}
+function content_url($p=''){return 'https://example.invalid/wp-content';}
+function wp_get_upload_dir(){return array('baseurl'=>'https://example.invalid/wp-content/uploads','basedir'=>'/var/www/example/wp-content/uploads','error'=>false);}
+function get_theme_root(){return '/var/www/example/wp-content/themes';}
+function get_stylesheet_directory(){return '/var/www/example/wp-content/themes/example';}
+function wp_using_ext_object_cache(){return true;}
+$wpdb=(object)array('charset'=>'utf8mb4','collate'=>'utf8mb4_unicode_ci','dbuser'=>'PRIVATE_USERNAME');
 function current_user_can($cap) { return in_array($cap, array('manage_options','view_site_health_checks'), true); }
 function __($s, $domain) { return $s; }
 function esc_html($s) { return htmlspecialchars((string) $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function esc_html_e($s, $domain) { echo esc_html($s); }
 function get_bloginfo($key) { return '7.1.5'; }
-function admin_url($path) { return 'http://example.invalid/wp-admin/' . $path; }
+function admin_url($path='') { return 'http://example.invalid/wp-admin/' . $path; }
 function esc_url($s) { return esc_html($s); }
 function wp_nonce_field($action, $name, $referer) { echo '<input type="hidden" name="'.esc_html($name).'" value="fixture">'; }
 function check_admin_referer($action,$name) {}

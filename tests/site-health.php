@@ -1,7 +1,21 @@
 <?php
 // Isolated contracts. No live WordPress, network or database access.
 define('ABSPATH', dirname(__DIR__).'/');
-$allowed=true; $hooks=array(); $executed=0; $behavior='good';
+$allowed=true; $hooks=array(); $executed=0; $behavior='good'; $multisite=false; $super=false;
+define('WP_CONTENT_DIR','/var/www/example/wp-content');
+define('WP_PLUGIN_DIR','/var/www/example/wp-content/plugins');
+define('WP_DEBUG_LOG','/var/log/SECRET-debug.log');
+define('DB_PASSWORD','SECRET_PASSWORD');
+function is_multisite(){return $GLOBALS['multisite'];}
+function is_super_admin(){return $GLOBALS['super'];}
+function home_url($path=''){return 'https://example.test/';}
+function wp_login_url($path=''){return 'https://example.test/wp-login.php';}
+function content_url($path=''){return 'https://example.test/wp-content';}
+function wp_get_upload_dir(){return array('baseurl'=>'https://example.test/wp-content/uploads','basedir'=>'/var/www/example/wp-content/uploads','error'=>false);}
+function get_theme_root(){return '/var/www/example/wp-content/themes';}
+function get_stylesheet_directory(){return '/var/www/example/wp-content/themes/example';}
+function wp_using_ext_object_cache(){return false;}
+$wpdb=(object)array('charset'=>'utf8mb4','collate'=>'utf8mb4_unicode_ci','dbuser'=>'SECRET_USER','dbhost'=>'SECRET_HOST','dbname'=>'SECRET_DB');
 function current_user_can($cap) { return $GLOBALS['allowed'] && in_array($cap,array('manage_options','view_site_health_checks'),true); }
 function get_transient($key){return $GLOBALS['cached']??false;}
 function __($s,$domain) { return $s; }
@@ -11,7 +25,7 @@ function size_format($v,$n=0) { return number_format($v/1048576,$n).' MB'; }
 function wp_parse_url($u) { return parse_url($u); }
 function admin_url() { return 'https://example.test/wp-admin/'; }
 function site_url($path) { return 'https://example.test/'.$path; }
-function rest_url($path) { return ($GLOBALS['behavior']==='cross'?'https://other.invalid/':'https://example.test/').'wp-json/'.$path; }
+function rest_url($path) { if($GLOBALS['behavior']==='unsafe_url'){return 'https://example.test/wp-json/?token=SECRET_TOKEN';} if($GLOBALS['behavior']==='plain_rest'){return 'https://example.test/?rest_route=/';} return ($GLOBALS['behavior']==='cross'?'https://other.invalid/':'https://example.test/').'wp-json/'.$path; }
 function add_query_arg($args,$url) { return $url.'?'.http_build_query($args); }
 function add_filter($hook,$callback,$priority,$accepted) { $GLOBALS['hooks'][$hook]=array($callback,$accepted); }
 function remove_filter($hook,$callback,$priority) { if($GLOBALS['hooks'][$hook][0]===$callback){unset($GLOBALS['hooks'][$hook]);} }
@@ -67,15 +81,29 @@ $behavior='recommended';expect((new SiteHealthCheck('health.loopback_requests'))
 foreach(array('intercepted','second') as $behavior){expect((new SiteHealthCheck('health.rest_availability'))->run()->data()['status']==='not_verified','No fabricated live result');}
 $behavior='cross';$before=$executed;expect((new SiteHealthCheck('health.rest_availability'))->run()->data()['status']==='restricted'&&$executed===$before,'Cross-origin refused before call');
 $behavior='good';$allowed=false;$before=$executed;expect((new SiteHealthCheck('health.rest_availability'))->run()->data()['status']==='restricted'&&SiteInformation::collect()===array()&&$executed===$before,'Unauthorized access denied before collection');
-$allowed=true;$info=SiteInformation::collect();expect(count($info)===3&&count($info[2]['rows'])===50&&$info[2]['limited'],'Selected capped native Info');expect(strpos(json_encode($info),'SECRET')===false,'Private and unapproved info excluded');expect($hooks===array(),'Info filters restored');
-$overview=SiteInformation::overview($info);
-expect($overview===array(array('WordPress version','7.1.5'),array('Database version','10.11.20')),'Only available approved summary fields');
+$allowed=true;$info=SiteInformation::collect();
+$index=array_column($info,null,'key');
+expect(count($index['wp-plugins-active']['rows'])===50&&$index['wp-plugins-active']['limited'],'Selected capped native Info');
+expect(strpos(json_encode($info),'SECRET')===false,'Private and unapproved info excluded, including debug log path and DB identifiers');
+expect($hooks===array(),'Info filters restored');
+expect(isset($index['wp-site-links'],$index['wp-installation'],$index['wp-directories'],$index['wp-php-runtime'],$index['wp-php-limits'],$index['wp-php-extensions'],$index['wp-db-encoding']),'Expanded local information');
+expect(array_column($index['wp-site-links']['rows'],1,2)['home_url']==='https://example.test/','Current-site address from native API');
+expect(array_column($index['wp-installation']['rows'],1,2)['wordpress_path']===ABSPATH,'Installation path is actual ABSPATH');
+expect(array_column($index['wp-php-runtime']['rows'],1,2)['php_version']===PHP_VERSION,'Actual local runtime version');
+expect(array_column($index['wp-db-encoding']['rows'],1,2)['charset']==='utf8mb4','Current site connection encoding');
 $groups=SiteInformation::groups($info);
-expect(count($groups)===3&&$groups[0]['title']==='WordPress'&&$groups[1]['title']==='Hosting and database'&&$groups[2]['title']==='Themes and plugins','Semantic group ordering');
+expect(array_column($groups,'id')===array('wordpress','themes','plugins','php','database','server','media','configuration','filesystem'),'Nine independent category ordering');
 expect($groups[2]['count']===50&&$groups[2]['sections'][0]['limited'],'Displayed count not total inventory');
 expect(array_sum(array_column($groups,'count'))===array_sum(array_map(static function($section){return count($section['rows']);},$info)),'All selected information retained in groups');
-expect(SiteInformation::overview(array())===array()&&SiteInformation::groups(array())===array(),'No fabricated empty summary');
-expect(strpos(json_encode(array($overview,$groups)),'SECRET')===false,'Presentation does not recover excluded fields');
+expect(SiteInformation::groups(array())===array(),'No fabricated empty summary');
+expect(strpos(json_encode($groups),'SECRET')===false,'Presentation does not recover excluded fields');
+$multisite=true;$super=false;$info=SiteInformation::collect();$index=array_column($info,null,'key');
+expect(!isset($index['wp-installation'])&&!isset($index['wp-directories'])&&!isset($index['wp-php-files']),'Ordinary multisite administrators cannot see shared host paths');
+$super=true;$index=array_column(SiteInformation::collect(),null,'key');expect(isset($index['wp-installation'],$index['wp-directories']),'Super admin can see approved locations');
+$multisite=false;$super=false;$behavior='unsafe_url';$index=array_column(SiteInformation::collect(),null,'key');
+expect(!isset(array_column($index['wp-site-links']['rows'],1,2)['rest_url'])&&strpos(json_encode($index),'SECRET_TOKEN')===false,'Reject URL query tokens');
+$behavior='plain_rest';$index=array_column(SiteInformation::collect(),null,'key');expect(array_column($index['wp-site-links']['rows'],1,2)['rest_url']==='https://example.test/?rest_route=/','Public REST routing query accepted');
+$behavior='good';
 
 $e=EvidenceText::rows(array('check_id'=>'core.connectivity','evidence'=>'{"rest_url_available":true,"site_health_available":true}'));
 expect($e[0][1]==='Available'&&$e[1][1]==='Available'&&$e[2][1]==='Not tested by this check','Connectivity semantics');
