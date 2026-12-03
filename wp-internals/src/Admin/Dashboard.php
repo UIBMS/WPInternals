@@ -132,12 +132,12 @@ final class Dashboard
             if ($record['measured_at'] > $last) { $last = $record['measured_at']; }
         }
         ?>
-        <section class="panel wpi-diagnostic-stats" aria-label="<?php esc_html_e('Recorded diagnostic summary','wp-internals'); ?>">
+        <section id="wpi-diagnostic-summary" class="panel wpi-diagnostic-stats" aria-label="<?php esc_html_e('Recorded diagnostic summary','wp-internals'); ?>">
             <dl>
-                <div><dt><?php esc_html_e('Recorded checks','wp-internals'); ?></dt><dd><?php echo esc_html(count($records)); ?></dd><span><?php esc_html_e('Latest available records','wp-internals'); ?></span></div>
-                <div><dt><?php esc_html_e('Attention','wp-internals'); ?></dt><dd><?php echo esc_html($attention); ?></dd><span><?php esc_html_e('Warnings, critical issues and opportunities','wp-internals'); ?></span></div>
-                <div><dt><?php esc_html_e('Not verified / restricted','wp-internals'); ?></dt><dd><?php echo esc_html($unverified); ?></dd><span><?php esc_html_e('Not a failure count','wp-internals'); ?></span></div>
-                <div><dt><?php esc_html_e('Latest recorded','wp-internals'); ?></dt><dd class="wpi-diagnostic-date"><?php echo esc_html($last !== '' ? $last . ' UTC' : __('No recorded findings','wp-internals')); ?></dd><span><?php esc_html_e('Not a complete site assessment','wp-internals'); ?></span></div>
+                <div><dt><?php esc_html_e('Recorded checks','wp-internals'); ?></dt><dd><?php echo esc_html(count($records)); ?></dd><dd class="wpi-diagnostic-stat-note"><?php esc_html_e('Latest available records','wp-internals'); ?></dd></div>
+                <div><dt><?php esc_html_e('Attention','wp-internals'); ?></dt><dd><?php echo esc_html($attention); ?></dd><dd class="wpi-diagnostic-stat-note"><?php esc_html_e('Warnings, critical issues and opportunities','wp-internals'); ?></dd></div>
+                <div><dt><?php esc_html_e('Not verified / restricted','wp-internals'); ?></dt><dd><?php echo esc_html($unverified); ?></dd><dd class="wpi-diagnostic-stat-note"><?php esc_html_e('Not a failure count','wp-internals'); ?></dd></div>
+                <div><dt><?php esc_html_e('Latest recorded','wp-internals'); ?></dt><dd class="wpi-diagnostic-date"><?php echo esc_html($last !== '' ? $last . ' UTC' : __('No recorded findings','wp-internals')); ?></dd><dd class="wpi-diagnostic-stat-note"><?php esc_html_e('Not a complete site assessment','wp-internals'); ?></dd></div>
             </dl>
         </section>
         <?php
@@ -201,7 +201,7 @@ final class Dashboard
         if (!$records || count($records) > 16) { self::findings($records,$heading,$empty); return; }
         $records = array_values($records);
         ?>
-        <section class="wpi-diagnostic-workspace" aria-labelledby="wpi-results-heading">
+        <section id="wpi-diagnostic-workspace" class="wpi-diagnostic-workspace" aria-labelledby="wpi-results-heading">
             <?php foreach ($records as $i=>$finding): ?>
                 <input class="wpi-diagnostic-choice" type="radio" name="wpi_diagnostic_selection" id="wpi-diagnostic-select-<?php echo esc_html($i); ?>" aria-labelledby="wpi-diagnostic-label-<?php echo esc_html($i); ?>" aria-controls="wpi-diagnostic-pane-<?php echo esc_html($i); ?>"<?php if ($i===0) echo ' checked'; ?>>
             <?php endforeach; ?>

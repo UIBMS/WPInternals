@@ -81,7 +81,7 @@ final class EvidenceText
             elseif (substr($key,-8)==='_seconds') { $display=$key==='execution_seconds' && $value===0?__('No PHP time limit','wp-internals'):number_format_i18n($value,0).' s'; }
             elseif ($key==='native_status') { $names=array(1=>__('Good','wp-internals'),2=>__('Recommended improvement','wp-internals'),3=>__('Critical issue','wp-internals')); $display=$names[$value]??__('Unknown','wp-internals'); }
             else { $display=number_format_i18n($value,is_float($value)?3:0); }
-            $available = !($key === 'native_status' && !in_array($value, array(1,2,3), true));
+            $available = !($key === 'native_status' && !in_array($value, array(1,2,3), true)) && !(in_array($key,array('rest_url_available','site_health_available'),true) && $value === false);
             $rows[]=array($label,$display,$help,$available,$key);
         }
         if ($id==='core.connectivity') { $rows[]=array(__('Actual connectivity','wp-internals'),__('Not tested by this check','wp-internals'),__('Run the dedicated native REST and loopback checks in the Site Health screen.','wp-internals'),false,'actual_connectivity'); }

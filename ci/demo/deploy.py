@@ -332,6 +332,13 @@ class Client:
             info = Page(self.request("/wp-admin/admin.php?page=wp-internals&wpi_view=site_info"))
             require("wpi-health-heading" in health.ids and "wpi-info-heading" in info.ids,
                     "New Site Health and Site Information screens not confirmed.")
+        if version == "0.0.23":
+            for view in ("core","database","runtime","health"):
+                diagnostics = Page(self.request("/wp-admin/admin.php?page=wp-internals&wpi_view="+view))
+                require("wpi-diagnostic-summary" in diagnostics.ids and "wpi-results-heading" in diagnostics.ids,
+                        "Diagnostic workspace summary/results unavailable.")
+                require("wp-internals-infrastructure-js" not in diagnostics.ids, "Infrastructure script unexpectedly loaded on diagnostic page.")
+            print("PASS: all four diagnostic pages and summary/results routes; no diagnostic run requested.",flush=True)
         require("wp-internals-infrastructure-js" not in page.ids, "Unexpected infrastructure script on Overview.")
         if "infrastructure.js" in assets:
             target = "/wp-admin/admin.php?page=wp-internals&wpi_view=infrastructure"
@@ -353,7 +360,7 @@ class Client:
             fields={"wpi_infra_nonce":nonce,"wpi_infra_action":"refresh","wpi_infra_section":"overview"}
             snapshot=Page(self.request(action,urllib.parse.urlencode(fields).encode(),"application/x-www-form-urlencoded",referer=target,stage="Infrastructure read-only snapshot"))
             require(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC",snapshot.ids.get("wpi-infra-snapshot",{}).get("data-time","")) is not None, "Authorized infrastructure snapshot not confirmed.")
-            if version in ("0.0.18","0.0.19","0.0.20","0.0.21","0.0.22"):
+            if version in ("0.0.18","0.0.19","0.0.20","0.0.21","0.0.22","0.0.23"):
                 form = forms[0]["attrs"]
                 require("wpi-infra-interval" in infra.ids and "wpi-infra-live" in infra.ids and "wpi-infra-apply" in infra.ids, "Compact interval control unavailable.")
                 require(re.fullmatch(r"[0-9]{1,6}", form.get("data-interval","")) is not None, "Invalid saved refresh interval.")
@@ -373,13 +380,13 @@ class Client:
                         require("wpi-infra-tech-table" in packet["data"].get("markup","") and "wpi-infra-missing" in packet["data"].get("markup",""),"Available-first table not confirmed.")
                 settings=Page(self.request("/wp-admin/admin.php?page=wp-internals&wpi_view=settings"))
                 require("wpi-settings-heading" in settings.ids and "wpi-settings-duration-seconds" in settings.ids and "wpi-infra-settings" not in settings.ids and "wp-internals-infrastructure-js" not in settings.ids,"Settings workspace or isolation not confirmed.")
-                if version in ("0.0.19","0.0.20","0.0.21","0.0.22"):
+                if version in ("0.0.19","0.0.20","0.0.21","0.0.22","0.0.23"):
                     require(all(k in settings.ids for k in ("wpi-cache-redis","wpi-cache-memcached","wpi-cache-save")), "Cache integration settings unavailable.")
                     print("PASS: Redis/Valkey and Memcached integration controls; no live service configuration changed.",flush=True)
-                if version in ("0.0.21","0.0.22"):
+                if version in ("0.0.21","0.0.22","0.0.23"):
                     require(all("wpi-cache-pane-"+key in infra.ids for key in ("redis","memcached","opcache")), "Shared cache workspaces unavailable.")
                     print("PASS: shared Redis/Valkey, Memcached and OPcache workspaces.",flush=True)
-                if version == "0.0.22":
+                if version in ("0.0.22","0.0.23"):
                     require("wpi-infra-overview-context" in infra.ids and "wpi-infra-resource-scope" in infra.ids,"Scoped overview or context panels unavailable.")
                     print("PASS: scoped native overview and distinct account-quota placeholders.",flush=True)
                 print("PASS: compact controls, personal Settings GET, available-first tables and authorized full/fast samples.",flush=True)

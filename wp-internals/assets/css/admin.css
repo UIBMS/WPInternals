@@ -802,6 +802,7 @@
 #wpi-dashboard .wpi-diagnostic-stats dl > div { min-inline-size:0; display:grid; gap:calc(var(--wpi-space)/3); align-content:start; }
 #wpi-dashboard .wpi-diagnostic-stats dt, #wpi-dashboard .wpi-diagnostic-stats dl span { font-size:.8125rem; color:var(--wpi-muted); }
 #wpi-dashboard .wpi-diagnostic-stats dd { font-size:1.75rem; font-weight:650; line-height:1.2; font-variant-numeric:tabular-nums; }
+#wpi-dashboard .wpi-diagnostic-stats .wpi-diagnostic-stat-note { font-size:.8125rem; font-weight:400; color:var(--wpi-muted); line-height:1.6; }
 #wpi-dashboard .wpi-diagnostic-stats .wpi-diagnostic-date { font-size:.9375rem; line-height:1.5; }
 #wpi-dashboard .wpi-diagnostic-workspace { position:relative; min-inline-size:0; }
 #wpi-dashboard .wpi-diagnostic-choice { position:absolute; inline-size:1px; block-size:1px; margin:0; padding:0; border:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
