@@ -1,7 +1,7 @@
-name: UI-018 Infrastructure and settings preview review
+name: INF-002 cache connectivity preview review
 on:
   push:
-    branches: ['ux/available-first-monitoring']
+    branches: ['infra/cache-connectivity']
     paths:
       - 'wp-internals/**'
       - 'tests/**'
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   review:
-    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/ux/available-first-monitoring'
+    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/infra/cache-connectivity'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -32,6 +32,8 @@ jobs:
           php tests/runtime.php
           php tests/site-health.php
           php tests/infrastructure.php
+          php tests/cache-services.php
+          python3 tests/cache-protocol.py
           python3 -m unittest discover -s ci/demo -p 'test_*.py'
       - name: Package exact reviewed plugin tree
         run: |
@@ -58,14 +60,14 @@ jobs:
           assert subprocess.check_output(["git","rev-parse",target["source_commit"]+":wp-internals"],text=True).strip() == plugin_tree
           for version, digest in release["recovery"].items():
               checked_zip(Path("ci/demo/recovery") / ("wp-internals-"+version+".zip"), version, digest)
-          previous = "2c13dd4f74e35ce91d8ae64088c1bc0f682903a0"
+          previous = "3bbb5abd009fff9240d974be53c60b3d264c488d"
           paths = set(subprocess.check_output(["git","ls-tree","-r","--name-only",previous,"wp-internals"],text=True).splitlines())
-          with zipfile.ZipFile("ci/demo/recovery/wp-internals-0.0.17.zip") as archive:
+          with zipfile.ZipFile("ci/demo/recovery/wp-internals-0.0.18.zip") as archive:
               names = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
               assert len(names) == len(set(names)) and set(names) == paths
               for name in names:
                   assert archive.read(name) == subprocess.check_output(["git","show",previous+":"+name])
-          print("PASS: exact v0.0.18 target tree and all recovery ZIPs; v0.0.17 recovery bytes equal previous source.")
+          print("PASS: exact v0.0.19 target tree and all recovery ZIPs; v0.0.18 recovery bytes equal previous source.")
           PY
       - name: Set up Chromium fixture dependencies
         run: |

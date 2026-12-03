@@ -36,6 +36,7 @@ jobs:
           php tests/runtime.php
           php tests/site-health.php
           php tests/infrastructure.php
+          php tests/cache-services.php
           python3 -m unittest discover -s ci/demo -p 'test_*.py'
           mkdir -p dist
           archive="dist/wp-internals-$version.zip"
