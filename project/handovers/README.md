@@ -4,6 +4,7 @@ Read these records alongside [the current status](../STATUS.md) and live GitHub 
 
 | Date | Batch | Record | Recorded state |
 |---|---|---|---|
+| 2026-12-03 | DIA-04 | [Database diagnostics completion](DIA-04-2026-12-03.md) | 0.0.6; 8/8 CI passed after correction; merged; next DIA-05 |
 | 2026-12-02 | DIA-03 | [Core diagnostics completion](DIA-03-2026-12-02.md) | 0.0.5; 8/8 CI passed; merged; next DIA-04 |
 | 2026-12-02 | DIA-02 | [Diagnostic engine completion](DIA-02-2026-12-02.md) | 0.0.4; 8/8 CI passed; merged; next DIA-03 |
 | 2026-12-02 | DIA-01 | [Light dashboard correction](DIA-01-2026-12-02-03.md) | 0.0.3; 8/8 CI passed; merged |
