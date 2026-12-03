@@ -30,7 +30,49 @@ with sync_playwright() as p:
                 counts={'overview':0,'core':2,'database':2,'runtime':7,'health':2,'site_info':0,'findings':13}
                 assert r['results']==(counts[view] if mode=='sample' else 0),r
                 assert page.get_by_text('Not available in this build',exact=True).count()==0
-                if mode=='sample' and view not in ('overview','site_info'):
+                if view in ('core','database','runtime','health'):
+                    assert page.locator('.wpi-diagnostic-stats').count()==1
+                    if mode=='sample':
+                        radios=page.locator('.wpi-diagnostic-choice')
+                        panes=page.locator('.wpi-diagnostic-pane')
+                        assert radios.count()==counts[view]==panes.count()
+                        assert page.locator('.wpi-diagnostic-pane:visible').count()==1
+                        radios.first.focus()
+                        for i in range(radios.count()):
+                            if i: page.keyboard.press('ArrowDown')
+                            assert radios.nth(i).evaluate('(el)=>el.checked'), (view,width,i)
+                            pane=panes.nth(i)
+                            assert pane.is_visible() and page.locator('.wpi-diagnostic-pane:visible').count()==1
+                            assert pane.locator('.wpi-diagnostic-selected').count()==1
+                            assert pane.locator('.wpi-diagnostic-context').count()==1
+                            assert pane.locator('.wpi-diagnostic-technical').count()==1
+                            label=page.locator('label[for="'+radios.nth(i).get_attribute('id')+'"]')
+                            assert label.bounding_box()['height']>=44
+                            assert pane.locator('.wpi-developer').count()==1 and not pane.locator('.wpi-developer').evaluate('(el)=>el.open')
+                            trigger=pane.locator('.wpi-developer summary')
+                            trigger.focus();page.keyboard.press('Space')
+                            assert pane.locator('.wpi-developer').evaluate('(el)=>el.open')
+                            assert pane.locator('.wpi-developer dd').count()==6
+                            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+                            page.keyboard.press('Space')
+                            radios.nth(i).focus()
+                        page.locator('label[for="wpi-diagnostic-select-0"]').click()
+                        assert panes.first.is_visible()
+                        if view=='core':
+                            unavailable=page.locator('.wpi-diagnostic-pane .wpi-diagnostic-unavailable')
+                            if unavailable.count():
+                                parent=unavailable.first.locator('xpath=ancestor::article')
+                                page.locator('label[for="'+parent.get_attribute('id').replace('pane','select')+'"]').click()
+                                assert not unavailable.first.evaluate('(el)=>el.open')
+                                unavailable.first.locator('summary').click()
+                                assert unavailable.first.get_by_text('Not tested by this check',exact=True).is_visible()
+                                unavailable.first.locator('summary').click()
+                        if width in (320,1440):
+                            page.screenshot(path=str(output/f'wpi-diagnostic-workspace-{view}-{width}.png'),full_page=True)
+                    else:
+                        assert page.locator('.wpi-empty').count()==1
+                        assert page.locator('.wpi-diagnostic-choice').count()==0
+                if mode=='sample' and view=='findings':
                     summary=page.locator('.wpi-result summary').first
                     summary.focus();page.keyboard.press('Space');assert summary.evaluate('(el)=>el.parentElement.open')
                     assert page.locator('.wpi-measurements').first.evaluate('(el)=>el.open')

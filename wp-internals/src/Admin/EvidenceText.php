@@ -49,18 +49,18 @@ final class EvidenceText
         'request_intercepted'=>'An intercepted HTTP response is not a verified live network result.',
         'native_status'=>'WordPress classification translated into WP Internals terminology.',
     );
-    public static function rows(array $finding): array
+    public static function rows(array $finding, bool $metadata = false): array
     {
         $e=json_decode($finding['evidence']??'',true,3);
         if (!is_array($e) || count($e)>16) { return array(); }
         $rows=array();
         $id=$finding['check_id']??'';
         if (isset($e['major'],$e['minor'],$e['patch']) && is_int($e['major']) && is_int($e['minor']) && is_int($e['patch'])) {
-            $rows[]=array(__(strpos($id,'core.')===0?'WordPress version':'Database version','wp-internals'),sprintf('%d.%d.%d',$e['major'],$e['minor'],$e['patch']),'');
+            $rows[]=array(__(strpos($id,'core.')===0?'WordPress version':'Database version','wp-internals'),sprintf('%d.%d.%d',$e['major'],$e['minor'],$e['patch']),'',true,'version');
             unset($e['major'],$e['minor'],$e['patch']);
         }
         if (isset($e['wp_major'],$e['wp_minor'],$e['wp_patch']) && is_int($e['wp_major']) && is_int($e['wp_minor']) && is_int($e['wp_patch'])) {
-            $rows[]=array(__('WordPress version','wp-internals'),sprintf('%d.%d.%d',$e['wp_major'],$e['wp_minor'],$e['wp_patch']),'');
+            $rows[]=array(__('WordPress version','wp-internals'),sprintf('%d.%d.%d',$e['wp_major'],$e['wp_minor'],$e['wp_patch']),'',true,'wp_version');
             unset($e['wp_major'],$e['wp_minor'],$e['wp_patch']);
         }
         foreach ($e as $key=>$value) {
@@ -81,9 +81,10 @@ final class EvidenceText
             elseif (substr($key,-8)==='_seconds') { $display=$key==='execution_seconds' && $value===0?__('No PHP time limit','wp-internals'):number_format_i18n($value,0).' s'; }
             elseif ($key==='native_status') { $names=array(1=>__('Good','wp-internals'),2=>__('Recommended improvement','wp-internals'),3=>__('Critical issue','wp-internals')); $display=$names[$value]??__('Unknown','wp-internals'); }
             else { $display=number_format_i18n($value,is_float($value)?3:0); }
-            $rows[]=array($label,$display,$help);
+            $available = !($key === 'native_status' && !in_array($value, array(1,2,3), true));
+            $rows[]=array($label,$display,$help,$available,$key);
         }
-        if ($id==='core.connectivity') { $rows[]=array(__('Actual connectivity','wp-internals'),__('Not tested by this check','wp-internals'),__('Run the dedicated native REST and loopback checks in the Site Health screen.','wp-internals')); }
-        return $rows;
+        if ($id==='core.connectivity') { $rows[]=array(__('Actual connectivity','wp-internals'),__('Not tested by this check','wp-internals'),__('Run the dedicated native REST and loopback checks in the Site Health screen.','wp-internals'),false,'actual_connectivity'); }
+        return $metadata ? $rows : array_map(static function ($row) { return array_slice($row,0,3); }, $rows);
     }
 }
