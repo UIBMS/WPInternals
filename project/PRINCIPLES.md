@@ -77,6 +77,8 @@ Performance targets: median added execution time under 1 ms and added PHP memory
 - Navigation proposed for initial scope: Overview, WordPress, Database, Themes & Plugins, Frontend, Optimizer, Repairs, Reports, Settings. Infrastructure page may remain unavailable until its module exists. Exact layout and visual choices to be validated in DIA-01.
 - Finding template: what happened, why it matters, evidence, recommendation, confidence, technical details, last verified.
 
+Owner-approved UI-019 clarification (2026-12-03): WordPress, Database, PHP and Site Health use the shared two-pane diagnostic workspace with native keyboard selection, recorded-only summaries, meaningful observed facts and available-first technical evidence. Developer details remain available in collapsed disclosures. No synthetic measurements, status inference, additional requests or automatic tests. The aggregate Findings view is unchanged; preserve all action authorization, evidence, scope, and GEO-002 geometry.
+
 ### DIA-METHOD — diagnostics
 
 - Evidence and context before recommendation; fixed rules initially and website-specific baselines when adequate comparable data exists. Historical correlation is not proof of cause.
