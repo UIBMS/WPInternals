@@ -25,7 +25,7 @@ final class Service
 
     public static function run(string $group = 'runtime'): string
     {
-        if (!current_user_can('manage_options') || !in_array($group, array('runtime', 'core', 'integrity'), true)) {
+        if (!current_user_can('manage_options') || !in_array($group, array('runtime', 'core', 'integrity', 'database'), true)) {
             return 'restricted';
         }
         try {
@@ -36,6 +36,12 @@ final class Service
                 if ($group === 'runtime') {
                     $registry->add(new RuntimeCheck());
                     $ids = array(RuntimeCheck::ID);
+                } elseif ($group === 'database') {
+                    require_once __DIR__ . '/Database.php';
+                    $ids = DatabaseCheck::IDS;
+                    foreach ($ids as $id) {
+                        $registry->add(new DatabaseCheck($wpdb, $id));
+                    }
                 } else {
                     require_once __DIR__ . '/Core.php';
                     if ($group === 'core') {

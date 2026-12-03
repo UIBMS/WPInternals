@@ -10,7 +10,7 @@ final class Menu
 {
     const CAPABILITY = 'manage_options';
     const SLUG = 'wp-internals';
-    const VERSION = '0.0.5';
+    const VERSION = '0.0.6';
 
     public static function register($pluginFile)
     {
@@ -75,7 +75,7 @@ final class Menu
         }
         check_admin_referer('wpi_run_diagnostics', 'wpi_nonce');
         $group = $_POST['wpi_group'] ?? 'runtime';
-        if (!is_string($group) || !in_array($group, array('runtime', 'core', 'integrity'), true)) {
+        if (!is_string($group) || !in_array($group, array('runtime', 'core', 'integrity', 'database'), true)) {
             wp_die(esc_html__('Unknown diagnostic group.', 'wp-internals'), '', array('response' => 400));
             return;
         }

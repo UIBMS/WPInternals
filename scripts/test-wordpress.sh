@@ -132,6 +132,21 @@ grep -Fq 'core_integrity_sample_matched' "$work/integrity.html"
 grep -Fq 'data-theme="light"' "$work/integrity.html"
 rm -f "$WP_TEST_PATH/wp-content/mu-plugins/wpi-ci-checksums.php"
 wp_test eval-file "$root/tests/core-wordpress.php"
+# DIA-04: real authorized database group and explicit negative authorization.
+wp_test eval-file "$root/tests/database-wordpress.php" seed
+status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=database' "$post")"
+[[ "$status" == 403 ]] || { echo 'FAIL: subscriber database action'; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' --data 'action=wpi_run_diagnostics&wpi_group=database&wpi_nonce=invalid' "$post")"
+[[ "$status" == 403 ]] || { echo 'FAIL: database nonce'; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/database.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=database' "$post")"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/database.headers" || { echo 'FAIL: database group not saved'; exit 1; }
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard" -o "$work/database.html"
+for id in database.version database.connection database.tables database.options database.transients database.revisions; do
+    grep -Fq "$id" "$work/database.html"
+done
+grep -Fq 'Options and autoload payload' "$work/database.html"
+if grep -Fq 'wpi_ci_private_option_name' "$work/database.html"; then echo 'FAIL: private option name exposed'; exit 1; fi
+wp_test eval-file "$root/tests/database-wordpress.php"
 sample initialized
 cmp -s "$work/baseline.count" "$work/initialized.count" || { echo 'FAIL: initialized storage changes public boot queries' >&2; exit 1; }
 no_dashboard "$work/initialized.html"

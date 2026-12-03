@@ -17,6 +17,7 @@ final class Dashboard
         }
 
         require_once __DIR__ . '/CoreText.php';
+        require_once __DIR__ . '/DatabaseText.php';
         $findings = $view['findings'];
         $storage = $view['storage'];
         $last = $findings ? $findings[0]['measured_at'] . ' UTC' : __('No current record', 'wp-internals');
@@ -87,7 +88,7 @@ final class Dashboard
                 </section>
                 <section class="panel stack" aria-labelledby="wpi-engine-heading">
                     <h2 id="wpi-engine-heading"><?php esc_html_e('Diagnostic engine', 'wp-internals'); ?></h2>
-                    <p><?php esc_html_e('Run a bounded group of WordPress core checks or record the PHP runtime version. No site settings or core files are changed.', 'wp-internals'); ?></p>
+                    <p><?php esc_html_e('Run bounded WordPress core or database checks, or record the PHP runtime version. No site settings or core files are changed.', 'wp-internals'); ?></p>
                     <?php if ($storage === 'uninitialized') : ?>
                         <p><?php esc_html_e('Your first run will initialize two dedicated database tables. Results remain local to this site.', 'wp-internals'); ?></p>
                     <?php endif; ?>
@@ -101,6 +102,7 @@ final class Dashboard
                         <?php wp_nonce_field('wpi_run_diagnostics', 'wpi_nonce', false); ?>
                         <div class="cluster">
                             <button type="submit" name="wpi_group" value="core" class="primary"><?php esc_html_e('Run WordPress core checks', 'wp-internals'); ?></button>
+                            <button type="submit" name="wpi_group" value="database"><?php esc_html_e('Run database checks', 'wp-internals'); ?></button>
                             <button type="submit" name="wpi_group" value="runtime"><?php esc_html_e('Record PHP runtime', 'wp-internals'); ?></button>
                         </div>
                         <p><?php esc_html_e('Optional integrity sample: sends only the installed WordPress version and locale as query parameters to the official WordPress.org checksum API over HTTPS. The request has a bounded timeout and compares six fixed core files. It does not send file contents.', 'wp-internals'); ?></p>
@@ -119,7 +121,7 @@ final class Dashboard
                         <?php foreach ($findings as $finding) : ?>
                             <article class="panel stack">
                                 <header class="cluster">
-                                    <h3><?php echo esc_html($finding['check_id'] === 'runtime.php_version' ? __('PHP runtime measurement', 'wp-internals') : CoreText::title($finding['check_id'])); ?></h3>
+                                    <h3><?php echo esc_html($finding['check_id'] === 'runtime.php_version' ? __('PHP runtime measurement', 'wp-internals') : (strpos($finding['check_id'], 'database.') === 0 ? DatabaseText::title($finding['check_id']) : CoreText::title($finding['check_id']))); ?></h3>
                                     <span class="wpi-status"><?php echo esc_html($labels[$finding['status']]); ?></span>
                                 </header>
                                 <?php if ($finding['code'] === 'runtime_version_observed' && $finding['check_id'] === 'runtime.php_version') : ?>
@@ -127,6 +129,8 @@ final class Dashboard
                                     <p><?php esc_html_e('Recommendation: review compatibility and lifecycle guidance when the Upgrade Advisor is available.', 'wp-internals'); ?></p>
                                 <?php elseif (strpos($finding['check_id'], 'core.') === 0 && CoreText::description($finding['code']) !== '') : ?>
                                     <p><?php echo esc_html(CoreText::description($finding['code'])); ?></p>
+                                <?php elseif (strpos($finding['check_id'], 'database.') === 0 && DatabaseText::description($finding) !== '') : ?>
+                                    <p><?php echo esc_html(DatabaseText::description($finding)); ?></p>
                                 <?php elseif ($finding['code'] === 'budget_exhausted') : ?>
                                     <p><?php esc_html_e('The diagnostic budget was reached. This check is not verified; rerun a smaller selection when available.', 'wp-internals'); ?></p>
                                 <?php elseif ($finding['status'] === 'restricted') : ?>
@@ -152,13 +156,13 @@ final class Dashboard
                 <?php endif; ?>
                 <section class="stack" aria-labelledby="wpi-areas-heading">
                     <h2 id="wpi-areas-heading"><?php esc_html_e('Diagnostic and optimization areas', 'wp-internals'); ?></h2>
-                    <p><?php esc_html_e('WordPress core checks are available above. The other areas describe planned capabilities.', 'wp-internals'); ?></p>
+                    <p><?php esc_html_e('WordPress core and database checks are available above. The other areas describe planned capabilities.', 'wp-internals'); ?></p>
                     <div class="grid">
                         <?php foreach ($areas as $index => $area) : ?>
                             <article class="panel stack">
                                 <h3><?php echo esc_html($area[0]); ?></h3>
                                 <p><?php echo esc_html($area[1]); ?></p>
-                                <p class="wpi-availability"><?php echo esc_html($index === 0 ? __('Core checks available', 'wp-internals') : __('Not available in this build', 'wp-internals')); ?></p>
+                                <p class="wpi-availability"><?php echo esc_html($index === 0 ? __('Core checks available', 'wp-internals') : ($index === 1 ? __('Database checks available', 'wp-internals') : __('Not available in this build', 'wp-internals'))); ?></p>
                             </article>
                         <?php endforeach; ?>
                     </div>
