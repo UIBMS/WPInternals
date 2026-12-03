@@ -117,16 +117,22 @@ try {
 expect(!class_exists($dashboardClass, false), 'Denied render loads no dashboard');
 $allowed = true;
 $enqueue('toplevel_page_wp-internals');
-expect(array_keys($styles) === array('wp-internals-uibms', 'wp-internals-admin'), 'Only two local styles on the plugin screen');
-expect($styles['wp-internals-admin'][1] === array('wp-internals-uibms'), 'WP bridge depends on pinned framework');
+expect(array_keys($styles) === array('wp-internals-uibms', 'wp-internals-custom', 'wp-internals-admin'), 'Only three local styles on the plugin screen');
+expect($styles['wp-internals-custom'][1] === array('wp-internals-uibms'), 'Custom configuration follows pinned framework');
+expect($styles['wp-internals-admin'][1] === array('wp-internals-custom'), 'WP bridge follows custom configuration');
+expect(basename($styles['wp-internals-custom'][0]) === 'uibms-custom.css', 'Local custom CSS file');
 expect($styles['wp-internals-uibms'][2] === '05aafa60b114', 'Framework version pin');
-expect($styles['wp-internals-admin'][2] === '0.0.6', 'Plugin asset version');
+expect($styles['wp-internals-admin'][2] === $menuClass::VERSION
+    && $styles['wp-internals-custom'][2] === $menuClass::VERSION, 'Plugin asset versions match metadata');
 ob_start();
 call_user_func($menu['callback']);
 $html = ob_get_clean();
 expect(class_exists($dashboardClass, false), 'Dashboard loaded only when rendered');
 expect(strpos($html, 'id="wpi-dashboard"') !== false && strpos($html, 'data-uibms') !== false, 'Scoped dashboard root');
-expect(strpos($html, 'data-theme="light"') !== false && strpos($html, 'data-theme="auto"') === false, 'Explicit light dashboard theme');
+foreach (array('theme="light"', 'palette="custom"', 'density="compact"', 'shape="sharp"', 'border="subtle"',
+    'shadow="default"', 'typography="default"', 'effects="minimal"', 'material="default"') as $attribute) {
+    expect(strpos($html, 'data-' . $attribute) !== false, 'Custom dashboard appearance: ' . $attribute);
+}
 expect(strpos($html, 'Not verified') !== false && strpos($html, 'No diagnostics have been run.') !== false, 'Honest empty state');
 expect(substr_count($html, 'Not available in this build') === 7, 'Seven future areas clearly unavailable');
 expect(strpos($html, '<details>') !== false && strpos($html, '<summary>') !== false, 'Native disclosure');

@@ -10,7 +10,7 @@ final class Menu
 {
     const CAPABILITY = 'manage_options';
     const SLUG = 'wp-internals';
-    const VERSION = '0.0.6';
+    const VERSION = '0.0.7';
 
     public static function register($pluginFile)
     {
@@ -43,9 +43,15 @@ final class Menu
                 '05aafa60b114'
             );
             wp_enqueue_style(
+                'wp-internals-custom',
+                plugins_url('assets/css/uibms-custom.css', $pluginFile),
+                array('wp-internals-uibms'),
+                self::VERSION
+            );
+            wp_enqueue_style(
                 'wp-internals-admin',
                 plugins_url('assets/css/admin.css', $pluginFile),
-                array('wp-internals-uibms'),
+                array('wp-internals-custom'),
                 self::VERSION
             );
         });

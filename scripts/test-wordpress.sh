@@ -47,7 +47,7 @@ printf 'PASS: public bootstrap query parity (%s), no public admin classes, attri
 login() {
   local user="$1" password="$2" jar="$3"
   curl -fsS --max-time 30 -c "$jar" "$WP_TEST_URL/wp-login.php" -o "$work/login.html"
-  if grep -Eq 'wp-internals-(uibms|admin)-css' "$work/login.html"; then
+  if grep -Eq 'wp-internals-(uibms|custom|admin)-css' "$work/login.html"; then
     echo 'FAIL: plugin styles on login screen.' >&2; exit 1
   fi
   curl -fsS --max-time 30 -b "$jar" -c "$jar" \
@@ -58,7 +58,7 @@ login() {
   grep -q 'wordpress_logged_in_' "$jar" || { echo "FAIL: no authenticated cookie for $user" >&2; exit 1; }
 }
 no_dashboard() {
-  if grep -Eq 'id="wpi-dashboard"|wp-internals-(uibms|admin)-css' "$1"; then
+  if grep -Eq 'id="wpi-dashboard"|wp-internals-(uibms|custom|admin)-css' "$1"; then
     echo 'FAIL: dashboard or plugin CSS leaked to another screen.' >&2; exit 1
   fi
 }
@@ -74,11 +74,20 @@ grep -Fq 'Not verified' "$work/admin.html"
 grep -Fq 'No diagnostics have been run.' "$work/admin.html"
 grep -Fq '<details>' "$work/admin.html"
 grep -Eq "id=['\"]wp-internals-uibms-css['\"]" "$work/admin.html"
+grep -Eq "id=['\"]wp-internals-custom-css['\"]" "$work/admin.html"
 grep -Eq "id=['\"]wp-internals-admin-css['\"]" "$work/admin.html"
+for appearance in 'data-palette="custom"' 'data-density="compact"' 'data-shape="sharp"' 'data-border="subtle"' 'data-shadow="default"'; do
+  grep -Fq "$appearance" "$work/admin.html"
+done
+# WordPress must emit styles in framework -> configuration -> bridge order.
+framework_line="$(grep -nE "id=['\"]wp-internals-uibms-css['\"]" "$work/admin.html" | head -n 1 | cut -d: -f1)"
+custom_line="$(grep -nE "id=['\"]wp-internals-custom-css['\"]" "$work/admin.html" | head -n 1 | cut -d: -f1)"
+admin_line="$(grep -nE "id=['\"]wp-internals-admin-css['\"]" "$work/admin.html" | head -n 1 | cut -d: -f1)"
+[[ "$framework_line" -lt "$custom_line" && "$custom_line" -lt "$admin_line" ]]
 if grep -Eiq '<script[^>]+(wp-internals/|wp-internals[^>]*\.js)' "$work/admin.html"; then
   echo 'FAIL: unexpected plugin JavaScript.' >&2; exit 1
 fi
-for asset in uibms.scoped.min.css admin.css; do
+for asset in uibms.scoped.min.css uibms-custom.css admin.css; do
   curl -fsS --max-time 30 "$WP_TEST_URL/wp-content/plugins/wp-internals/assets/css/$asset" -o "$work/$asset"
   cmp "$root/wp-internals/assets/css/$asset" "$work/$asset"
 done
