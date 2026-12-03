@@ -112,11 +112,13 @@ expect($wpdb->reads===1&&!$wpdb->suppressed,'One additional read; database error
 $global=array_column($index['wp-db-global']['rows'],1,2);
 expect(count($global)===5&&$global['max_connections']==='150'&&$global['innodb_buffer_pool_size']==='256.0 MB'&&$global['slow_query_log']==='Disabled'&&$global['sql_mode']==='No SQL modes set'&&$global['long_query_time']==='2.000000 seconds','Typed, allowlisted database values');
 $plugins=$index['wp-plugins-active']['rows'];
-expect($plugins[0][4]===array('Developer description: Creates sample content.','https://example.com/product/','Developer website'),'Developer metadata priority and HTML stripping');
+expect($plugins[0][4]===array('Creates sample content.','https://example.com/product/','Website'),'Plain component description, metadata priority and HTML stripping');
 expect($plugins[1][4][1]==='https://wordpress.org/plugins/directory-plugin/'&&$plugins[1][4][2]==='WordPress directory (cached listing)','Exact cached directory link');
 expect($plugins[2][4][1]==='https://wordpress.org/plugins/search/Fallback%20plugin/'&&$plugins[3][4][1]==='https://wordpress.org/plugins/search/Unsafe%20plugin/','Reject unsafe developer links; directory search fallback');
 expect($plugins[4][4][1]==='https://wordpress.org/plugins/search/Plugin/'&&strpos($plugins[4][4][0],'ambiguous')===false,'Ambiguous local metadata not attributed');
-expect($index['wp-active-theme']['rows'][0][4][1]==='https://example.com/theme/','Active theme metadata matches exact alias');
+expect($index['wp-active-theme']['rows'][0][4]===array('A flexible theme.','https://example.com/theme/','Website'),'Active theme metadata matches exact alias; no redundant label');
+expect($plugins[1][4][0]==='Reads public metadata.'&&$plugins[2][4][0]==='Local utility.'&&$plugins[3][4][0]==='Local helper.','Preserve descriptions with cached and fallback links');
+expect(strpos(json_encode($info),'Developer description:')===false&&strpos(json_encode($info),'Developer website')===false,'Redundant component labels absent');
 $names=explode('|','bcmath|bz2|calendar|Core|ctype|curl|date|dba|dom|enchant|exif|fileinfo|filter|ftp|gd|gettext|gmp|hash|i360|iconv|imagick|imap|intl|ionCube Loader|json|ldap|libxml|litespeed|mbstring|monarxprotect|mysqli|mysqlnd|odbc|openssl|pcntl|pcre|PDO|pdo_mysql|PDO_ODBC|pdo_pgsql|pdo_sqlite|pgsql|Phar|posix|pspell|random|readline|Reflection|session|shmop|SimpleXML|snmp|soap|sockets|SPL|sqlite3|standard|sysvmsg|sysvsem|sysvshm|tidy|tokenizer|xml|xmlreader|xmlwriter|xsl|yaml|Zend OPcache|zip|zlib');
 foreach($names as $name){$ref=InformationReference::extension($name);expect(strlen($ref[0])>20&&strpos($ref[1],'https://')===0,'Reviewed extension: '.$name);}
 expect(InformationReference::extension('unknown-test-extension')[1]===null,'Unknown extension has no invented reference');

@@ -131,9 +131,17 @@ with sync_playwright() as p:
                     page.locator('label[for="wpi-info-select-plugins"]').click()
                     plugins=page.locator('[data-info-section="wp-plugins-active"]')
                     plugins.locator('summary').click()
-                    assert plugins.get_by_text('Developer description: Adds example content management tools.',exact=True).is_visible()
-                    assert plugins.get_by_role('link',name='Developer website: Example plugin').get_attribute('href')=='https://example.com/product/'
+                    assert plugins.get_by_text('Adds example content management tools.',exact=True).is_visible()
+                    assert plugins.get_by_role('link',name='Website: Example plugin').get_attribute('href')=='https://example.com/product/'
                     plugins.locator('summary').click()
+                    page.locator('label[for="wpi-info-select-themes"]').click()
+                    theme=page.locator('[data-info-section="wp-active-theme"]')
+                    theme.locator('summary').click()
+                    assert theme.get_by_text('A clean theme for publishing content.',exact=True).is_visible()
+                    website=theme.get_by_role('link',name='Website: Name',exact=True)
+                    assert website.is_visible() and website.get_attribute('href')=='https://example.com/theme/'
+                    theme.locator('summary').click()
+                    assert 'Developer description:' not in html and 'Developer website' not in html
                     page.locator('label[for="wpi-info-select-wordpress"]').click()
                     if width==1440: page.screenshot(path=str(output/'wpi-workspace-wordpress-desktop.png'),full_page=True)
                     if width==320: page.screenshot(path=str(output/'wpi-workspace-wordpress-mobile.png'),full_page=True)

@@ -205,9 +205,9 @@ final class SiteInformation
     private static function componentReference(string $name,string $file,string $kind,$description,$website,$cache,string $default): array
     {
         $description=self::description($description);
-        $text=$description!==null?sprintf(__('Developer description: %s','wp-internals'),$description):$default;
+        $text=$description!==null?$description:$default;
         $url=self::productUrl($website);
-        if ($url!==null) { return array($text,$url,__('Developer website','wp-internals')); }
+        if ($url!==null) { return array($text,$url,__('Website','wp-internals')); }
         $url=self::directoryLink($cache,$file,$kind);
         if ($url!==null) { return array($text,$url,__('WordPress directory (cached listing)','wp-internals')); }
         return array($text,'https://wordpress.org/'.($kind==='theme'?'themes':'plugins').'/search/'.rawurlencode($name).'/',__('Search WordPress directory','wp-internals'));
