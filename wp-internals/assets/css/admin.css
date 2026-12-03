@@ -925,3 +925,31 @@
 #wpi-dashboard #wpi-diagnostic-select-14:checked ~ .wpi-diagnostic-layout label[for="wpi-diagnostic-select-14"],
 #wpi-dashboard #wpi-diagnostic-select-15:checked ~ .wpi-diagnostic-layout label[for="wpi-diagnostic-select-15"] { border-inline-start-color:Highlight; }
 }
+
+/* WPDI: shared native panel geometry, scoped scan controls and paginated reports. */
+#wpi-dashboard .wpi-core-controls,#wpi-dashboard .wpi-core-session,#wpi-dashboard .wpi-core-report { display:grid; gap:var(--wpi-space); min-inline-size:0; }
+#wpi-dashboard .wpi-core-modes { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:var(--wpi-space); }
+#wpi-dashboard .wpi-core-modes > div { min-inline-size:0; display:grid; align-content:start; gap:calc(var(--wpi-space)*.75); border:var(--wpi-border) solid var(--wpi-line); padding:var(--wpi-space); border-radius:var(--wpi-inner-radius); }
+#wpi-dashboard .wpi-core-action { display:flex; flex-wrap:wrap; align-items:center; gap:calc(var(--wpi-space)*.5); min-inline-size:0; }
+#wpi-dashboard .wpi-core-action select { max-inline-size:100%; min-inline-size:0; inline-size:100%; min-block-size:var(--wpi-target); }
+#wpi-dashboard .wpi-core-select-label { color:var(--wpi-muted); font-size:.8125rem; }
+#wpi-dashboard .wpi-core-extra { display:flex; flex-wrap:wrap; align-items:center; gap:var(--wpi-space); border-block-start:var(--wpi-border) solid var(--wpi-line); padding-block-start:var(--wpi-space); }
+#wpi-dashboard .wpi-core-extra > p { flex:1 1 16rem; }
+#wpi-dashboard .wpi-core-session-actions,#wpi-dashboard .wpi-core-links,#wpi-dashboard .wpi-core-pagination { display:flex; flex-wrap:wrap; align-items:center; gap:var(--wpi-space); }
+#wpi-dashboard .wpi-core-links a,#wpi-dashboard .wpi-core-pagination a { display:inline-flex; align-items:center; min-block-size:var(--wpi-target); overflow-wrap:anywhere; text-decoration:underline; }
+#wpi-dashboard .wpi-core-links a[aria-current="true"] { font-weight:650; }
+#wpi-dashboard .wpi-core-progress-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap:var(--wpi-space); }
+#wpi-dashboard .wpi-core-progress-facts dt { color:var(--wpi-muted); font-size:.8125rem; }
+#wpi-dashboard .wpi-core-progress-facts dd { font-weight:550; overflow-wrap:anywhere; }
+#wpi-dashboard .wpi-core-progress { display:grid; gap:calc(var(--wpi-space)/2); }
+#wpi-dashboard .wpi-core-progress[hidden] { display:none; }
+#wpi-dashboard .wpi-core-progress progress { inline-size:100%; block-size:calc(var(--wpi-space)*.75); accent-color:var(--wpi-ink); }
+#wpi-dashboard .wpi-core-report,#wpi-dashboard .wpi-core-legacy { overflow-wrap:anywhere; }
+#wpi-dashboard .wpi-core-table-scroll { max-inline-size:100%; overflow:auto; }
+#wpi-dashboard .wpi-core-table { inline-size:100%; table-layout:fixed; border-collapse:collapse; font-size:.8125rem; overflow-wrap:anywhere; }
+#wpi-dashboard .wpi-core-table :is(th,td) { text-align:start; vertical-align:top; padding:calc(var(--wpi-space)*.75); border-block-end:var(--wpi-border) solid var(--wpi-line); }
+#wpi-dashboard .wpi-core-table thead th { background:var(--wpi-subtle); }
+#wpi-dashboard .wpi-core-table td:first-child { font-weight:550; }
+#wpi-dashboard .wpi-core-history-row { border-block-start:var(--wpi-border) solid var(--wpi-line); }
+#wpi-dashboard .wpi-core-history-row summary,#wpi-dashboard .wpi-core-legacy summary { min-block-size:var(--wpi-target); overflow-wrap:anywhere; }
+#wpi-dashboard .wpi-core-legacy > .wpi-core-action { margin-block:var(--wpi-space); }

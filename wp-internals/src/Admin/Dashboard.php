@@ -194,16 +194,18 @@ final class Dashboard
     }
 
     /** Native radio selection mirrors Site Information. No JS, requests or saved preference. */
-    private static function diagnosticWorkspace(array $records,$heading,$empty)
+    private static function diagnosticWorkspace(array $records,$heading,$empty,bool $coreAudit=false)
     {
         // The current modules have at most nine checks. Keep every record accessible
         // through the original disclosure renderer if a future module exceeds this UI cap.
         if (!$records || count($records) > 16) { self::findings($records,$heading,$empty); return; }
         $records = array_values($records);
+        $selected=0;
+        if ($coreAudit && is_string($_GET['wpi_category']??null)) foreach ($records as $i=>$record) if ($record['check_id']===$_GET['wpi_category']) $selected=$i;
         ?>
         <section id="wpi-diagnostic-workspace" class="wpi-diagnostic-workspace" aria-labelledby="wpi-results-heading">
             <?php foreach ($records as $i=>$finding): ?>
-                <input class="wpi-diagnostic-choice" type="radio" name="wpi_diagnostic_selection" id="wpi-diagnostic-select-<?php echo esc_html($i); ?>" aria-labelledby="wpi-diagnostic-label-<?php echo esc_html($i); ?>" aria-controls="wpi-diagnostic-pane-<?php echo esc_html($i); ?>"<?php if ($i===0) echo ' checked'; ?>>
+                <input class="wpi-diagnostic-choice" type="radio" name="wpi_diagnostic_selection" id="wpi-diagnostic-select-<?php echo esc_html($i); ?>" aria-labelledby="wpi-diagnostic-label-<?php echo esc_html($i); ?>" aria-controls="wpi-diagnostic-pane-<?php echo esc_html($i); ?>"<?php if ($i===$selected) echo ' checked'; ?>>
             <?php endforeach; ?>
             <div class="wpi-diagnostic-layout">
                 <div class="wpi-diagnostic-index">
@@ -232,7 +234,7 @@ final class Dashboard
                                 <h3><?php esc_html_e('What this means','wp-internals'); ?></h3>
                                 <p><?php echo esc_html(self::explanation($finding)); ?></p>
                                 <?php if ($finding['check_id']==='core.connectivity' && current_user_can('view_site_health_checks')): ?><a class="wpi-text-action" href="<?php echo self::link('health'); ?>"><?php esc_html_e('Open Site Health','wp-internals'); ?><?php self::icon('arrow'); ?></a><?php endif; ?>
-                                <p class="wpi-muted wpi-diagnostic-recorded"><?php self::icon('clock'); ?><?php echo esc_html(sprintf(__('Recorded %s UTC','wp-internals'),$finding['measured_at'])); ?><?php if ($finding['source']==='wordpress_site_health') echo ' · '.esc_html(__('WordPress Site Health','wp-internals')); ?></p>
+                                <p class="wpi-muted wpi-diagnostic-recorded"><?php self::icon('clock'); ?><?php echo esc_html($finding['measured_at']!==''?sprintf(__('Recorded %s UTC','wp-internals'),$finding['measured_at']):__('Not run yet','wp-internals')); ?><?php if ($finding['source']==='wordpress_site_health') echo ' · '.esc_html(__('WordPress Site Health','wp-internals')); ?></p>
                             </section>
                             <section class="panel wpi-diagnostic-technical">
                                 <h3><?php esc_html_e('Technical evidence','wp-internals'); ?></h3>
@@ -247,6 +249,7 @@ final class Dashboard
                                     <?php endforeach; ?></dl>
                                 </details>
                                 <p class="wpi-diagnostic-scope-note"><?php self::icon('info'); ?><span><?php esc_html_e('Scope describes the recorded check. Missing values are not interpreted as zero or healthy.','wp-internals'); ?></span></p>
+                                <?php if ($coreAudit) CoreAuditView::links($finding); ?>
                             </section>
                         </article>
                     <?php endforeach; ?>
@@ -281,8 +284,7 @@ final class Dashboard
         foreach ($view['findings'] as $record) {
             if (!isset($latest[$record['check_id']])) { $latest[$record['check_id']] = $record; }
         }
-        // Once both native tests are present, retire the older prerequisites-only placeholder.
-        if (isset($latest['health.rest_availability'],$latest['health.loopback_requests'])) { unset($latest['core.connectivity']); }
+        // Keep earlier observations accessible even after related native health tests.
         $records = array_values($latest);
         $groups = array('core' => array(), 'database' => array(), 'runtime' => array(), 'health' => array());
         $attention = 0;
@@ -311,13 +313,13 @@ final class Dashboard
                     <section class="panel wpi-hero" aria-labelledby="wpi-overview-heading">
                         <div class="wpi-hero-copy"><span class="wpi-eyebrow"><?php esc_html_e('YOUR WEBSITE AT A GLANCE', 'wp-internals'); ?></span><h2 id="wpi-overview-heading"><?php esc_html_e('Know your website better.', 'wp-internals'); ?></h2>
                             <p class="wpi-intro"><?php esc_html_e('Understand what is working, what needs attention and where to start. You decide when to run a check.', 'wp-internals'); ?></p>
-                            <?php self::form('core', __('Run WordPress checks', 'wp-internals')); ?>
+                            <?php self::form('core_audit_quick', __('Run WordPress quick check', 'wp-internals')); ?>
                             <p class="wpi-footnote"><?php self::icon('shield'); ?><?php esc_html_e('No automatic scans or changes to your site settings.', 'wp-internals'); ?></p>
                         </div>
                         <aside class="wpi-overview-state" aria-label="<?php esc_html_e('Recent diagnostic activity', 'wp-internals'); ?>">
                             <span class="wpi-eyebrow"><?php esc_html_e('RECENT ACTIVITY', 'wp-internals'); ?></span>
                             <?php if (!$records) : ?>
-                                <span class="wpi-state-icon"><?php self::icon('empty'); ?></span><h3><?php echo esc_html($storage === 'uninitialized' ? __('Not yet analyzed', 'wp-internals') : ($storage === 'restricted' ? __('Records unavailable', 'wp-internals') : __('No recent records', 'wp-internals'))); ?></h3><p><?php echo esc_html($storage === 'uninitialized' ? __('Run your first check to start collecting evidence.', 'wp-internals') : ($storage === 'restricted' ? __('Check storage availability before interpreting diagnostic results.', 'wp-internals') : __('Earlier records may have expired. Run a check to refresh your findings.', 'wp-internals'))); ?></p>
+                                <span class="wpi-state-icon"><?php self::icon('empty'); ?></span><h3><?php echo esc_html($storage === 'uninitialized' ? __('Not yet analyzed', 'wp-internals') : ($storage === 'restricted' ? __('Records unavailable', 'wp-internals') : __('No recent records', 'wp-internals'))); ?></h3><p><?php echo esc_html($storage === 'uninitialized' ? __('Run your first check to start collecting evidence.', 'wp-internals') : ($storage === 'restricted' ? __('Check storage availability before interpreting diagnostic results.', 'wp-internals') : __('Run a check to collect or refresh your findings.', 'wp-internals'))); ?></p>
                             <?php else : ?>
                                 <div class="wpi-metrics"><div><strong><?php echo esc_html(count($records)); ?></strong><span><?php esc_html_e('Recent checks', 'wp-internals'); ?></span></div><div><strong><?php echo esc_html($attention); ?></strong><span><?php esc_html_e('Needs review', 'wp-internals'); ?></span></div></div>
                                 <p><?php esc_html_e('Counts reflect the latest available records only.', 'wp-internals'); ?></p><a class="wpi-text-action" href="<?php echo self::link('findings'); ?>"><?php esc_html_e('Review findings', 'wp-internals'); ?><?php self::icon('arrow'); ?></a>
@@ -357,6 +359,10 @@ final class Dashboard
                     <?php else: ?><p><?php esc_html_e('The WordPress Site Health capability is required to run these tests.','wp-internals'); ?></p><?php endif; ?>
                     <p class="wpi-muted"><?php esc_html_e('A native result is not a full-site assessment. No settings are changed by WP Internals and no third-party Site Health tests are run automatically.','wp-internals'); ?></p></section>
                     <?php self::diagnosticWorkspace($groups['health'],__('Native Site Health findings','wp-internals'),__('Choose a native check above to start.','wp-internals')); ?>
+                <?php elseif ($active === 'core') : require_once __DIR__.'/CoreAuditView.php'; $prepared=CoreAuditView::prepare($groups['core']); $auditState=$view['core_audit']??array(); ?>
+                    <section class="panel wpi-module-hero"><div class="wpi-module-intro"><span class="wpi-module-icon"><?php self::icon('core'); ?></span><div><h2><?php esc_html_e('WordPress Diagnostics','wp-internals'); ?></h2><p><?php esc_html_e('Installation, integrity, configuration, vulnerabilities and native functionality.','wp-internals'); ?></p></div></div></section>
+                    <?php CoreAuditView::controls($auditState); self::diagnosticSummary($prepared['actual']); self::diagnosticWorkspace($prepared['ordered'],__('WordPress diagnostic categories','wp-internals'),__('Run a check to collect evidence.','wp-internals'),true); CoreAuditView::details($auditState); CoreAuditView::legacy($prepared['legacy']); ?>
+                    <?php if (current_user_can('view_site_health_checks')) : ?><a class="wpi-text-action" href="<?php echo self::link('health'); ?>"><?php esc_html_e('Run native connectivity checks in WP Internals', 'wp-internals'); ?><?php self::icon('arrow'); ?></a><?php endif; ?>
                 <?php elseif (isset($modules[$active])) : $module = $modules[$active]; ?>
                     <section class="panel wpi-module-hero"><div class="wpi-module-intro"><span class="wpi-module-icon"><?php self::icon($active); ?></span><div><h2><?php echo esc_html($module['title']); ?></h2><p><?php echo esc_html($module['intro']); ?></p></div></div><?php self::form($active === 'runtime' ? 'php' : $active, $module['action']); ?></section>
                     <?php self::diagnosticSummary($groups[$active]); self::diagnosticWorkspace($groups[$active], __('Latest findings', 'wp-internals'), __('Run the check above to start reviewing this area.', 'wp-internals')); ?>
@@ -373,15 +379,12 @@ final class Dashboard
                             <p class="cluster"><a href="https://www.php.net/supported-versions.php"><?php esc_html_e('PHP support dates', 'wp-internals'); ?></a><a href="https://wordpress.org/about/requirements/"><?php esc_html_e('WordPress requirements', 'wp-internals'); ?></a><a href="https://mariadb.org/about/"><?php esc_html_e('MariaDB maintenance', 'wp-internals'); ?></a><a href="https://make.wordpress.org/hosting/handbook/server-environment/"><?php esc_html_e('Hosting Handbook', 'wp-internals'); ?></a></p>
                         </section>
                     <?php endif; ?>
-                    <?php if ($active === 'core') : ?>
-                        <section class="panel wpi-secondary"><div class="wpi-module-intro"><span class="wpi-module-icon"><?php self::icon('shield'); ?></span><div><h2><?php esc_html_e('Optional core file verification', 'wp-internals'); ?></h2><p><?php esc_html_e('Compare six core files with official WordPress checksums. Sends only the installed version and locale to WordPress.org over HTTPS; no file contents are sent.', 'wp-internals'); ?></p></div></div><?php self::form('integrity', __('Verify file sample', 'wp-internals'), false); ?></section>
-                        <?php if (current_user_can('view_site_health_checks')) : ?><a class="wpi-text-action" href="<?php echo self::link('health'); ?>"><?php esc_html_e('Run native connectivity checks in WP Internals', 'wp-internals'); ?><?php self::icon('arrow'); ?></a><?php endif; ?>
-                    <?php endif; ?>
+
                 <?php else : ?>
                     <section class="panel wpi-module-hero"><div class="wpi-module-intro"><span class="wpi-module-icon"><?php self::icon('findings'); ?></span><div><h2><?php esc_html_e('Recorded findings', 'wp-internals'); ?></h2><p><?php esc_html_e('Review evidence from recent diagnostics, with technical details when you need them.', 'wp-internals'); ?></p></div></div><a class="wpi-text-action" href="<?php echo self::link('overview'); ?>"><?php esc_html_e('Explore diagnostics', 'wp-internals'); ?><?php self::icon('arrow'); ?></a></section>
                     <?php self::findings($records, __('Recent findings', 'wp-internals'), __('Choose a diagnostic area to collect your first findings.', 'wp-internals')); ?>
                 <?php endif; ?>
-                <footer class="wpi-footer"><span><?php self::icon('shield'); ?><?php esc_html_e('WP Internals by UIBMS', 'wp-internals'); ?></span><details><summary><?php esc_html_e('About diagnostic data', 'wp-internals'); ?></summary><p><?php esc_html_e('Your first run initializes two dedicated database tables. Results stay local to this site. Up to 500 findings are retained for 30 days; this interface reads up to 10 recent records. Expired records are pruned during authorized runs. No automatic scans, optimizer or repairs are active.', 'wp-internals'); ?></p></details></footer>
+                <footer class="wpi-footer"><span><?php self::icon('shield'); ?><?php esc_html_e('WP Internals by UIBMS', 'wp-internals'); ?></span><details><summary><?php esc_html_e('About diagnostic data', 'wp-internals'); ?></summary><p><?php esc_html_e('Your first run initializes two dedicated database tables. Results stay local to this site. Up to 500 findings are retained. The latest attempt and last usable observation per check are protected from routine pruning; older history has 30-day retention. Detailed core reports use separate bounded storage. No automatic scans, optimizer or repairs are active.', 'wp-internals'); ?></p></details></footer>
             </div>
         </div>
         <?php
