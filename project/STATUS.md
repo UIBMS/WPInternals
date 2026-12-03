@@ -1,6 +1,6 @@
 # Current project status
 
-Snapshot: 2026-12-03 — DIA-00 through DIA-04 validated and merged. Verify live GitHub state at the beginning of each session.
+Snapshot: 2026-12-03 — DIA-00 through DIA-04 validated and merged on main; DIA-05 demo development has advanced to UI-015 / 0.0.14. Verify live GitHub state at the beginning of each session. This record on the demo branch supplements the last formal main checkpoint.
 
 | Item | Last verified state |
 |---|---|
@@ -16,9 +16,16 @@ Snapshot: 2026-12-03 — DIA-00 through DIA-04 validated and merged. Verify live
 | Image publication | [46947689002](https://github.com/UIBMS/WPInternals/actions/runs/46947689002), 7/7 |
 | Build | 0.0.6; [ZIP artifact](https://github.com/UIBMS/WPInternals/actions/runs/47057278379/artifacts/15695058868) |
 | Completed batches | 5 of 12 |
-| Next batch | DIA-05 — PHP Diagnostics and Upgrade Advisor; not started |
+| Current batch | DIA-05 — PHP Diagnostics and Upgrade Advisor; demo in progress, not formally complete |
 
-## What exists
+## Demo checkpoint (not main)
+
+- Main is v0.0.7, custom appearance [PR #18](https://github.com/UIBMS/WPInternals/pull/18), [8/8 CI passed](https://github.com/UIBMS/WPInternals/actions/runs/47063052242).
+- Demo v0.0.14 / UI-015 is deployed and verified on btcy.eu: [PR #20](https://github.com/UIBMS/WPInternals/pull/20), [review](https://github.com/UIBMS/WPInternals/actions/runs/47095091199) 63/63 rendered cases, [deployment](https://github.com/UIBMS/WPInternals/actions/runs/47095399595) passed at 2a9fd064a5c79d2b03415020f23decd74a484b5b.
+- Demo includes DIA-05A runtime/Upgrade Advisor, native Site Health, nine-category Site Information, UX-014 readable references, and owner-approved Option B universal horizontal disclosure cards. Previous recovery ZIP verified; live snapshot refresh and manual acceptance, full main compatibility CI and release gates remain outstanding.
+- Superseded deployment PR #19 must not be merged as a new deployment. See [UI-015 completion handover](handovers/UI-015-2026-12-03-02.md).
+
+## What exists on the last formal DIA-04 baseline
 
 Light, capability-gated WordPress dashboard, scoped UIBMS CSS/GEO-002, universal diagnostic contracts, native site-prefixed SQL storage and bounded retention. DIA-03 adds eight on-demand core checks and a separately authorized six-file integrity sample. DIA-04 adds six on-demand database measurements: server version, query round-trip, core table metadata, option and autoload payload, expired transient markers, and revision sampling. No new schema or dependency.
 
@@ -35,4 +42,4 @@ Original PR #15 was merged before CI finished; its first run failed seven runtim
 
 ## Next action
 
-Read approved principles and previous handovers. Implement DIA-05 — PHP Diagnostics and Upgrade Advisor: bounded runtime/version/extensions/limits and lifecycle-aware staged compatibility guidance with verified authoritative evidence. No automatic upgrades. Retain PHP 7.4-compatible core, explicit authorization, lightweight frontend and all mandatory CI gates.
+Read approved principles and the UI-015 handover. Review the live v0.0.14 visual dashboard and refine it only as requested. Complete DIA-05: consolidate the reviewed demo functionality into a clean main-bound candidate, validate lifecycle references and actual native integrations, adapt the real WordPress integration tests to the dedicated module routes, run full eight-job CI, verify ZIP and merge only after passing. No automatic upgrades; retain PHP 7.4-compatible core, explicit authorization, lightweight frontend and all mandatory CI gates.
