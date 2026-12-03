@@ -27,12 +27,17 @@ with sync_playwright() as p:
                 assert r['scroll']<=width+1 and r['rootScroll']<=r['rootWidth']+1,(view,mode,r)
                 assert r['radius']=='0px' and 'dark' not in r['scheme'] and r['globalRadius']=='' and r['shadow']!='none' and r['motion']=='0ms',r
                 assert r['active']==1 and r['links']==9 and r['validForms'] and r['bodyBg']=='rgb(29, 35, 39)',r
-                expected={'overview':['core_audit_quick'],'core':['core_audit_quick','core_audit_deep','core_audit_custom','core_audit_refresh','core','integrity'],'database':['database'],'runtime':['php'],'health':['health_local','health_rest','health_loopback','health_dotorg'],'site_info':[''],'findings':[]}[view]
-                assert [a[0] for a in r['buttons']]==expected and all(a[1]>=44 for a in r['buttons'] if a[0] not in ('core','integrity')),r
+                expected={'overview':['core_audit_quick'],'core':['','core_audit_provider_probe','core_audit_provider_probe','core','integrity'],'database':['database'],'runtime':['php'],'health':['health_local','health_rest','health_loopback','health_dotorg'],'site_info':[''],'findings':[]}[view]
+                assert [a[0] for a in r['buttons']]==expected and all(a[1]>=44 for a in r['buttons'] if a[0] not in ('core','integrity','core_audit_provider_probe')),r
                 counts={'overview':0,'core':13,'database':2,'runtime':7,'health':2,'site_info':0,'findings':13}
                 assert r['results']==(13 if view=='core' else counts[view] if mode=='sample' else 0),r
                 if view=='core':
                     assert page.locator('#wpi-core-choice option').count()==13
+                    assert not page.locator('#wpi-core-choice').is_visible()
+                    page.locator('#wpi-core-mode').select_option('core_audit_custom')
+                    assert page.locator('#wpi-core-choice').is_visible()
+                    page.locator('#wpi-core-mode').select_option('core_audit_quick')
+                    assert not page.locator('#wpi-core-choice').is_visible()
                     assert page.locator('.wpi-diagnostic-area').all_text_contents()==['Installation','Security','Operations','Access']
                     assert page.locator('.wpi-diagnostic-index.panel').count()==1
                     query=page.locator('#wpi-diagnostic-filter')

@@ -30,7 +30,7 @@ function force_ssl_admin(){return true;}
 function has_filter($hook){return false;}
 function has_action($hook){return $hook==='wp_version_check';}
 function wp_is_application_passwords_supported(){return true;}
-function wp_parse_url($url){return parse_url($url);}
+function wp_parse_url($url,$component=-1){return parse_url($url,$component);}
 function home_url($path=''){return 'https://fixture.invalid/';}
 function site_url($path=''){return 'https://fixture.invalid/wp/';}
 function is_ssl(){return true;}
@@ -122,6 +122,21 @@ $none['updated']=time()-700000;
 aexpect(CoreIntelligence::vulnerabilityFinding(CoreIntelligence::parseVulnerabilities($none,'6.4.3','x'))->data()['status']==='not_verified','Stale empty not verified');
 $none['data']['vulnerability']=null;
 aexpect(CoreIntelligence::parseVulnerabilities($none,'6.4.3','x')===null,'Ambiguous response not zero');
+function wpdi_nvd_fixture(string $version): array {
+    $match=array('vulnerable'=>true,'criteria'=>'cpe:2.3:a:wordpress:wordpress:'.$version.':*:*:*:*:*:*:*');
+    $cve=array('id'=>'CVE-2026-12345','vulnStatus'=>'Analyzed','configurations'=>array(array('nodes'=>array(array('cpeMatch'=>array($match))))),'metrics'=>array('cvssMetricV31'=>array(array('cvssData'=>array('baseScore'=>7.5)))),'cisaExploitAdd'=>'2026-01-01');
+    return array('format'=>'NVD_CVE','version'=>'2.0','timestamp'=>gmdate('Y-m-d\TH:i:s').'.000','startIndex'=>0,'totalResults'=>1,'vulnerabilities'=>array(array('cve'=>$cve)));
+}
+$n=CoreIntelligence::parseNvd(wpdi_nvd_fixture('6.4.3'),'6.4.3','x');
+aexpect($n!==null&&CoreIntelligence::usable($n)&&$n['counts']['high']===1&&$n['advisories'][0]['kev'],'NVD exact core CPE and KEV');
+$merged=CoreIntelligence::combine($v,$n,array(),'6.4.3','x');
+aexpect(count($merged['advisories'])===2&&count($merged['advisories'][0]['providers'])===2,'CVE cross-provider deduplication');
+$empty=CoreIntelligence::parseVulnerabilities(array('error'=>0,'updated'=>time(),'data'=>array('version'=>'6.4.3','vulnerability'=>array())),'6.4.3','x');
+aexpect(CoreIntelligence::vulnerabilityFinding(CoreIntelligence::combine($empty,null,array(),'6.4.3','x'))->data()['status']==='not_verified','Outage is never a clean result');
+$p=wpdi_nvd_fixture('6.4.3');$p['totalResults']=51;
+aexpect(!CoreIntelligence::usable(CoreIntelligence::parseNvd($p,'6.4.3','x')),'NVD truncated page remains partial');
+$p=wpdi_nvd_fixture('6.4.4');
+aexpect(!CoreIntelligence::usable(CoreIntelligence::parseNvd($p,'6.4.3','x')),'NVD unmatched version not complete');
 $u=CoreIntelligence::updates('6.4.3','en_US',str_repeat('c',32));
 aexpect($u!==null&&CoreIntelligence::updateFinding($u,'6.4.3')->data()['status']==='warning'&&strpos(json_encode($u),'untrusted.invalid')===false,'Fresh offers, no package URL retained');
 $iterator=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root,FilesystemIterator::SKIP_DOTS),RecursiveIteratorIterator::CHILD_FIRST);

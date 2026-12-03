@@ -14,6 +14,11 @@ global $wpdb;
 wp_set_current_user(get_user_by('login','ci_admin')->ID);
 $reports=new CoreReportStore($wpdb);
 $version=get_bloginfo('version');$locale=get_locale();
+function wpdi_nvd_fixture(string $version): array {
+    $match=array('vulnerable'=>true,'criteria'=>'cpe:2.3:a:wordpress:wordpress:'.$version.':*:*:*:*:*:*:*');
+    $cve=array('id'=>'CVE-2026-12345','vulnStatus'=>'Analyzed','configurations'=>array(array('nodes'=>array(array('cpeMatch'=>array($match))))),'metrics'=>array('cvssMetricV31'=>array(array('cvssData'=>array('baseScore'=>7.5)))),'cisaExploitAdd'=>'2026-01-01');
+    return array('format'=>'NVD_CVE','version'=>'2.0','timestamp'=>gmdate('Y-m-d\TH:i:s').'.000','startIndex'=>0,'totalResults'=>1,'vulnerabilities'=>array(array('cve'=>$cve)));
+}
 $requests=0;
 $manifest=array();
 // Real complete scoped fixture, not a sample presented as a complete manifest.
@@ -36,6 +41,7 @@ $mock=static function($pre,$args,$url)use($version,$locale,$manifest,&$requests)
     wpdi_expect($args['timeout']===3&&$args['sslverify']===true&&$args['redirection']===0&&$args['limit_response_size']===1048576,'Bounded HTTP');
     if($url==='https://api.wordpress.org/core/checksums/1.0/?'.http_build_query(array('version'=>$version,'locale'=>$locale),'','&',PHP_QUERY_RFC3986))$body=array('checksums'=>$manifest);
     elseif($url==='https://www.wpvulnerability.net/core/'.$version.'/')$body=array('error'=>0,'updated'=>time(),'data'=>array('version'=>$version,'vulnerability'=>array(array('name'=>'Synthetic core advisory CVE-2026-12345','link'=>'https://example.invalid/advisory','impact'=>array('cvss'=>array('score'=>7.5))))));
+    elseif($url===UIBMS\WPInternals\Diagnostics\CoreIntelligence::nvdUrl($version))$body=wpdi_nvd_fixture($version);
     elseif(strpos($url,'https://api.wordpress.org/core/version-check/1.7/?version='.rawurlencode($version).'&locale='.rawurlencode($locale).'&php=')===0)$body=array('offers'=>array(array('response'=>'latest','version'=>$version)));
     else return new WP_Error('wpdi_unexpected','Unexpected test request');
     return array('headers'=>array(),'body'=>json_encode($body),'response'=>array('code'=>200,'message'=>'OK'),'cookies'=>array(),'filename'=>null);
@@ -54,6 +60,9 @@ $id=$session['scan_id'];
 wpdi_expect(Service::run('core_audit_continue','',str_repeat('0',32))==='restricted','Stale scan ID rejected');
 wpdi_expect(Service::run('core_audit_deep')==='busy','No replacement of active scan');
 wpdi_expect($reports->get('session')===$session,'Read-only pause retains exact session');
+wpdi_expect(Service::run('core_audit_provider_probe','nvd')==='saved'&&$reports->get('probe_nvd')['state']==='parsed'&&$reports->get('session')===$session,'Provider verification leaves active session intact');
+wpdi_expect(Service::run('core_audit_provider_probe','unknown')==='restricted','Unapproved provider rejected');
+$requests=0;
 wpdi_expect(Service::run('core_audit_cancel','',$id)==='saved'&&$reports->get('session')['phase']==='cancelled','Cancel persists state');
 wpdi_expect(Service::run('core_audit_deep')==='saved','Restart after cancellation');
 $session=$reports->get('session');$id=$session['scan_id'];$steps=0;
@@ -67,7 +76,7 @@ wpdi_expect(is_array($ir)&&$ir['expected_count']===count($manifest)&&$ir['counts
 wpdi_expect(is_array($vr)&&$vr['counts']['high']===1&&count($vr['advisories'])===1,'Persisted advisory detail');
 $rows=array_column(Service::read()['findings'],null,'check_id');
 foreach(CoreAudit::CATEGORIES as $check)wpdi_expect(isset($rows[$check]),'All thirteen latest stored '.$check);
-wpdi_expect($requests===3,'One request per explicit deep external stage');
+wpdi_expect($requests===4,'One request per explicit deep external stage');
 for($i=0;$i<12;++$i)wpdi_expect(Service::run('database')==='saved','Other diagnostic run');
 $rows=array_column(Service::read()['findings'],null,'check_id');
 foreach(CoreAudit::CATEGORIES as $check)wpdi_expect(isset($rows[$check]),'Other modules do not hide '.$check);
@@ -75,7 +84,9 @@ wpdi_expect($reports->get('integrity')===$ir&&$reports->get('vulnerabilities')==
 remove_filter('pre_http_request',$mock,10);
 $offline=static function($pre,$args,$url){return ($args['user-agent']??'')==='WP Internals/0.0.24'?new WP_Error('wpdi_offline','Fixture offline'):$pre;};
 add_filter('pre_http_request',$offline,10,3);
-wpdi_expect(Service::run('core_audit_custom','core.audit_vulnerabilities')==='saved','Unavailable retry records result');
+wpdi_expect(Service::run('core_audit_custom','core.audit_vulnerabilities')==='saved','Unavailable retry begins');
+$retry=$reports->get('session');
+wpdi_expect(Service::run('core_audit_continue','',$retry['scan_id'])==='saved','Unavailable retry records result');
 $latest=array_column(Service::read()['findings'],null,'check_id');
 wpdi_expect($latest['core.audit_vulnerabilities']['status']==='not_verified'&&$reports->get('vulnerabilities')===$vr,'Unavailable retry preserves previous detailed report');
 $history=(new Storage($wpdb))->history('core.audit_vulnerabilities');
@@ -85,5 +96,7 @@ $reader=get_user_by('login','wpi_ci_reader');wp_set_current_user($reader->ID);
 wpdi_expect(Service::run('core_audit_quick')==='restricted'&&CoreWorkflow::read('vulnerabilities')===array(),'Subscriber cannot read or run');
 wp_set_current_user(get_user_by('login','ci_admin')->ID);
 wpdi_expect((int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}uibms_diagnostics")===Storage::MAX_ROWS,'Original retention cap preserved');
-wpdi_expect((int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}uibms_core_reports")<=count(CoreReportStore::KEYS),'Bounded report slots');
+wpdi_expect((int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}uibms_core_reports")<=count(CoreReportStore::KEYS),'Bounded backward-compatible report slots');
+wpdi_expect((int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}uibms_core_advisory")<=count(CoreReportStore::ADVISORY_KEYS),'Bounded independent provider slots');
+wpdi_expect($reports->get('vulnerabilities_nvd')['counts']['high']===1,'Last usable NVD report survives outage');
 WP_CLI::success('WPDI: real native categories, persistent scan sessions, reports, cancellation, privacy, advisory outage and cross-module retention.');

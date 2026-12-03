@@ -6,17 +6,20 @@ if (!defined('ABSPATH')) { exit; }
 /** A fixed number of private, site-scoped report slots; no autoloaded payloads. */
 final class CoreReportStore
 {
-    const KEYS=array('session','working','integrity','integrity_previous','vulnerabilities','vulnerabilities_previous','cron','updates','advisory_work','probe_wpvulnerability','probe_nvd','vulnerabilities_wpv','vulnerabilities_nvd');
+    const KEYS=array('session','working','integrity','integrity_previous','vulnerabilities','vulnerabilities_previous','cron','updates');
+    const ADVISORY_KEYS=array('advisory_work','probe_wpvulnerability','probe_nvd','vulnerabilities_wpv','vulnerabilities_nvd');
     const MAX_BYTES=2097152;
     private $db;
     private $table;
+    private $advisoryTable;
+    private $advisoryReady=false;
     private $lock;
     private $locked=false;
     public function __construct($db)
     {
         $prefix=$db->prefix;
-        if (!is_string($prefix)||!preg_match('/\A[A-Za-z0-9_]+\z/D',$prefix)||strlen($prefix.'uibms_core_reports')>64) { throw new \RuntimeException('Unsupported prefix'); }
-        $this->db=$db; $this->table=$prefix.'uibms_core_reports';
+        if (!is_string($prefix)||!preg_match('/\A[A-Za-z0-9_]+\z/D',$prefix)||strlen($prefix.'uibms_core_advisory')>64) { throw new \RuntimeException('Unsupported prefix'); }
+        $this->db=$db; $this->table=$prefix.'uibms_core_reports'; $this->advisoryTable=$prefix.'uibms_core_advisory';
         $this->lock='wpc:'.substr(hash('sha256',DB_NAME.':'.$prefix),0,60);
     }
     private function query(string $sql)
@@ -38,20 +41,22 @@ final class CoreReportStore
         return $r;
     }
     private function validKey(string $key): void
-    { if (!in_array($key,self::KEYS,true)) { throw new \InvalidArgumentException('Unknown report slot'); } }
-    private function ensure(): void
+    { if (!in_array($key,array_merge(self::KEYS,self::ADVISORY_KEYS),true)) { throw new \InvalidArgumentException('Unknown report slot'); } }
+    private function tableFor(string $key): string
+    { return in_array($key,self::ADVISORY_KEYS,true)?$this->advisoryTable:$this->table; }
+    private function ensureTable(string $name,array $keys): void
     {
-        $table="\x60$this->table\x60";
+        $table="\x60$name\x60";
         $charset=$this->db->get_charset_collate();
         $this->query("CREATE TABLE IF NOT EXISTS $table (report_key varchar(32) NOT NULL, payload mediumtext NOT NULL, updated_at datetime NOT NULL, PRIMARY KEY (report_key)) ENGINE=InnoDB $charset");
-        $status=$this->rows($this->db->prepare('SHOW TABLE STATUS LIKE %s',$this->db->esc_like($this->table)));
-        if (count($status)!==1||$status[0]['Name']!==$this->table||strcasecmp((string)$status[0]['Engine'],'InnoDB')!==0) throw new \RuntimeException('Unexpected report table engine');
+        $status=$this->rows($this->db->prepare('SHOW TABLE STATUS LIKE %s',$this->db->esc_like($name)));
+        if (count($status)!==1||$status[0]['Name']!==$name||strcasecmp((string)$status[0]['Engine'],'InnoDB')!==0) throw new \RuntimeException('Unexpected report table engine');
         $columns=$this->rows("SHOW COLUMNS FROM $table");
         if (array_column($columns,'Field')!==array('report_key','payload','updated_at')||array_map('strtolower',array_column($columns,'Type'))!==array('varchar(32)','mediumtext','datetime')||array_column($columns,'Null')!==array('NO','NO','NO')) throw new \RuntimeException('Unexpected report schema');
         $indexes=$this->rows("SHOW INDEX FROM $table");
         if (count($indexes)!==1||$indexes[0]['Key_name']!=='PRIMARY'||$indexes[0]['Column_name']!=='report_key'||(int)$indexes[0]['Non_unique']!==0) throw new \RuntimeException('Unexpected report index');
         $count=$this->scalar("SELECT COUNT(*) FROM $table");
-        if ((int)$count>count(self::KEYS)) throw new \RuntimeException('Unexpected report capacity');
+        if ((int)$count>count($keys)) throw new \RuntimeException('Unexpected report capacity');
     }
     public function exclusive(callable $work): string
     {
@@ -60,7 +65,8 @@ final class CoreReportStore
             $locked=$this->scalar($this->db->prepare('SELECT GET_LOCK(%s,0)',$this->lock));
             if ((string)$locked!=='1') return (string)$locked==='0'?'busy':'restricted';
             $this->locked=true;
-            $this->ensure();
+            $this->ensureTable($this->table,self::KEYS);
+            $this->advisoryReady=false;
             return $work($this);
         } catch (\Throwable $e) { return 'restricted'; }
         finally {
@@ -72,9 +78,10 @@ final class CoreReportStore
     public function get(string $key): ?array
     {
         $this->validKey($key);
+        $table=$this->tableFor($key);
         $previous=$this->db->suppress_errors(true);
         try {
-            $payload=$this->scalar($this->db->prepare("SELECT payload FROM \x60$this->table\x60 WHERE report_key=%s AND OCTET_LENGTH(payload)<=%d",$key,self::MAX_BYTES));
+            $payload=$this->scalar($this->db->prepare("SELECT payload FROM \x60$table\x60 WHERE report_key=%s AND OCTET_LENGTH(payload)<=%d",$key,self::MAX_BYTES));
             if (!is_string($payload)||strlen($payload)>self::MAX_BYTES) return null;
             $data=json_decode($payload,true,16);
             return is_array($data)&&json_last_error()===JSON_ERROR_NONE?$data:null;
@@ -85,15 +92,17 @@ final class CoreReportStore
     {
         $this->validKey($key);
         if (!$this->locked) throw new \RuntimeException('Report write requires lock');
+        $table=$this->tableFor($key);
+        if($table===$this->advisoryTable&&!$this->advisoryReady){$this->ensureTable($table,self::ADVISORY_KEYS);$this->advisoryReady=true;}
         $payload=json_encode($data,JSON_UNESCAPED_SLASHES|JSON_PRESERVE_ZERO_FRACTION);
         if (!is_string($payload)||strlen($payload)>self::MAX_BYTES) throw new \RuntimeException('Report size limit reached');
-        $sql=$this->db->prepare("INSERT INTO \x60$this->table\x60 (report_key,payload,updated_at)
+        $sql=$this->db->prepare("INSERT INTO \x60$table\x60 (report_key,payload,updated_at)
             SELECT %s,%s,%s WHERE IS_USED_LOCK(%s)=CONNECTION_ID()
             ON DUPLICATE KEY UPDATE payload=VALUES(payload),updated_at=VALUES(updated_at)",
             $key,$payload,gmdate('Y-m-d H:i:s'),$this->lock);
         $this->query($sql);
         if ((string)$this->scalar($this->db->prepare('SELECT IS_USED_LOCK(%s)=CONNECTION_ID()',$this->lock))!=='1') throw new \RuntimeException('Report lock lost');
-        $stored=$this->scalar($this->db->prepare("SELECT SHA2(payload,256) FROM \x60$this->table\x60 WHERE report_key=%s",$key));
+        $stored=$this->scalar($this->db->prepare("SELECT SHA2(payload,256) FROM \x60$table\x60 WHERE report_key=%s",$key));
         if (!is_string($stored)||!hash_equals(hash('sha256',$payload),strtolower($stored))) throw new \RuntimeException('Report verification failed');
     }
     public function rotate(string $key,array $data): void

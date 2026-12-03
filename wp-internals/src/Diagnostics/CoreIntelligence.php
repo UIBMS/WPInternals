@@ -140,7 +140,10 @@ final class CoreIntelligence
             $s=$record['score'];
             ++$counts[$s===null?'unscored':($s>=9?'critical':($s>=7?'high':($s>=4?'medium':'low')))];
         }
-        return array('scan_id'=>$scanId,'version'=>$version,'provider'=>'WPVulnerability','source_updated'=>$updated,'checked_at'=>gmdate('Y-m-d H:i:s'),'fresh'=>time()-$updated<=self::FRESH_SECONDS,'counts'=>$counts,'malformed'=>$malformed,'not_applicable'=>$notApplicable,'advisories'=>$records);
+        $bounded=array();$bytes=0;
+        foreach($records as $record){$size=strlen((string)json_encode($record));if($bytes+$size+1>1400000)break;$bounded[]=$record;$bytes+=$size+1;}
+        $partial=count($bounded)!==count($records);$records=$bounded;$counts=self::countRecords($records);
+        return array('partial'=>$partial,'scan_id'=>$scanId,'version'=>$version,'provider'=>'WPVulnerability','source_updated'=>$updated,'checked_at'=>gmdate('Y-m-d H:i:s'),'fresh'=>time()-$updated<=self::FRESH_SECONDS,'counts'=>$counts,'malformed'=>$malformed,'not_applicable'=>$notApplicable,'advisories'=>$records);
     }
     /** Attribution from actual source codes or reference hostnames, not from the
      * fact that an aggregator supports a source in general. */
@@ -213,7 +216,7 @@ final class CoreIntelligence
         if(!self::stable($version)||($response['format']??null)!=='NVD_CVE'||($response['version']??null)!=='2.0'||($response['startIndex']??null)!==0||!is_int($response['totalResults']??null)||$response['totalResults']<0||!is_array($response['vulnerabilities']??null)||count($response['vulnerabilities'])>self::NVD_PAGE||count($response['vulnerabilities'])>$response['totalResults'])return null;
         $timestamp=$response['timestamp']??null;
         if(!is_string($timestamp)||!preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z)?\z/D',$timestamp))return null;
-        $updated=strtotime($timestamp.' UTC');
+        $updated=strtotime(rtrim($timestamp,'Z').' UTC');
         if($updated===false||$updated<=0||$updated>time()+300)return null;
         $rows=array();$malformed=0;$notApplicable=0;
         foreach($response['vulnerabilities'] as $entry){
