@@ -62,7 +62,7 @@ with sync_playwright() as p:
             gauges=page.locator("#wpi-infra-pane-overview .wpi-infra-metric")
             assert gauges.count()==4
             assert gauges.nth(3).locator(".wpi-infra-ring-value").count()==0
-            assert gauges.nth(3).locator(".wpi-infra-ring-text").inner_text()=="—"
+            assert gauges.nth(3).locator(".wpi-infra-ring-text").text_content()=="—"
             if mode in ["empty","limited"]:
                 assert gauges.locator(".wpi-infra-ring-value").count()==0
             if mode=="sample":
