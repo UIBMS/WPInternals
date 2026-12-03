@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 import unittest
-from deploy import Page, Stop, state, upload_form, overwrite_link, action_link, multipart, url, PLUGIN
+from deploy import Client, Page, Stop, state, upload_form, overwrite_link, action_link, multipart, url, PLUGIN
 class Contract(unittest.TestCase):
+    def test_login_classification(self):
+        self.assertEqual(Client.login_result(b'<div id="login_error">The password you entered is incorrect.</div>'),"password rejected")
+        self.assertEqual(Client.login_result(b'<div id="login_error">The username is not registered on this site.</div>'),"unknown account identifier")
+        self.assertEqual(Client.login_result(b'<input name="otp">'),"additional authentication required")
+        self.assertEqual(Client.login_result(b'<form id="loginform"></form>'),"login form returned without an authenticated session")
     def test_origin(self):
         self.assertEqual(url("/wp-admin/"), "https://btcy.eu/wp-admin/")
         for bad in ["https://evil.invalid/", "http://btcy.eu/", "https://btcy.eu@evil.invalid/", "//evil.invalid/", "https://btcy.eu:443/", "https://btcy.eu\\@evil.invalid/"]:

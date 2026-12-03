@@ -197,21 +197,67 @@ class Client:
             raise Stop("WordPress HTTP request failed (status %d)." % error.code) from None
         except (urllib.error.URLError, TimeoutError, OSError):
             raise Stop("WordPress TLS/network request failed or timed out.") from None
+    @staticmethod
+    def login_result(body):
+        # Classify only; never output private HTML, entered account identifiers,
+        # WordPress error messages, cookies, hidden fields or challenge values.
+        raw = body.decode("utf-8", errors="replace").lower()
+        page = Page(body)
+        if re.search(r"two.factor|two.step|one.time.password|name=[\"'](?:otp|authcode|2fa|two-factor-code)[\"']", raw):
+            return "additional authentication required"
+        if re.search(r"captcha|turnstile|human verification|verify you are human", raw):
+            return "interactive security challenge"
+        if "cookies are blocked" in raw or "cookies are disabled" in raw or "test cookie" in raw and "login_error" in page.ids:
+            return "WordPress login cookie check failed"
+        if "too many login attempts" in raw or "locked out" in raw or "try again in" in raw:
+            return "login rate limited"
+        if "login_error" in page.ids:
+            if "not registered on this site" in raw or "invalid username" in raw or "unknown username" in raw or "invalid email address" in raw:
+                return "unknown account identifier"
+            if "password you entered" in raw and "incorrect" in raw or "incorrect password" in raw or "invalid password" in raw:
+                return "password rejected"
+            return "WordPress returned a login error"
+        if "loginform" in page.ids:
+            return "login form returned without an authenticated session"
+        return "unexpected post-login page without authenticated session"
+
     def login(self):
         username = os.environ.get("WP_LOGIN_USER", "")
         password = os.environ.get("WP_LOGIN_PASSWORD", "")
+        email = os.environ.get("WP_LOGIN_EMAIL", "")
         require(username and password, "GitHub environment credentials are unavailable.")
-        page = Page(self.request("/wp-login.php"))
-        forms = [f for f in page.forms if f["attrs"].get("id") == "loginform"]
-        require(len(forms) == 1 and {"log", "pwd"} <= set(forms[0]["fields"]),
-                "Standard WordPress login unavailable; custom login or additional challenge may be required.")
-        target, q = endpoint(forms[0]["attrs"].get("action", ""), "/wp-login.php", {})
-        require(not q and forms[0]["attrs"].get("method", "").lower() == "post", "Unexpected login form.")
-        data = urllib.parse.urlencode({"log": username, "pwd": password, "wp-submit": "Log In",
-                                       "redirect_to": ORIGIN + "/wp-admin/", "testcookie": "1"}).encode()
-        self.request(target, data, "application/x-www-form-urlencoded")
-        require(any(c.name.startswith("wordpress_logged_in_") for c in self.jar),
-                "Authentication not confirmed; check credentials, login restrictions or 2FA.")
+
+        def attempt(account):
+            page = Page(self.request("/wp-login.php"))
+            forms = [f for f in page.forms if f["attrs"].get("id") == "loginform"]
+            require(len(forms) == 1 and {"log", "pwd"} <= set(forms[0]["fields"]),
+                    "Standard WordPress login unavailable; custom login or additional challenge may be required.")
+            form = forms[0]
+            target, q = endpoint(form["attrs"].get("action", ""), "/wp-login.php", {})
+            require(not q and form["attrs"].get("method", "").lower() == "post", "Unexpected login form.")
+            if "testcookie" in form["fields"]:
+                require(any(c.name == "wordpress_test_cookie" for c in self.jar), "WordPress did not provide its login test cookie; review caching and cookie configuration.")
+            fields = {"log": account, "pwd": password, "wp-submit": "Log In",
+                      "redirect_to": ORIGIN + "/wp-admin/", "testcookie": "1"}
+            for name, field in form["fields"].items():
+                if field.get("type") == "hidden" and re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", name) and re.search(r"nonce|token", name, re.I):
+                    value = field.get("value", "")
+                    if isinstance(value, str) and len(value) <= 2048:
+                        fields[name] = value
+            data = urllib.parse.urlencode(fields).encode()
+            body = self.request(target, data, "application/x-www-form-urlencoded")
+            if any(c.name.startswith("wordpress_logged_in_") for c in self.jar):
+                return None
+            return self.login_result(body)
+
+        outcome = attempt(username)
+        # A single alternative identifier is appropriate only after an explicit
+        # unknown-account response. Never retry a rejected password, rate limit,
+        # CAPTCHA or additional-authentication challenge.
+        if outcome == "unknown account identifier" and email and email != username:
+            print("Username was not recognized; trying the configured account email once.", flush=True)
+            outcome = attempt(email)
+        require(outcome is None, "Authentication not confirmed: " + (outcome or "unknown") + ".")
         print("PASS: authenticated WordPress session.", flush=True)
     def plugin_state(self):
         return state(Page(self.request("/wp-admin/plugins.php?plugin_status=all&s=WP+Internals")))

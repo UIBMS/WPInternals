@@ -48,6 +48,7 @@ jobs:
         env:
           WP_LOGIN_USER: ${{ secrets.USER_NAME }}
           WP_LOGIN_PASSWORD: ${{ secrets.USER_PASSWORD }}
+          WP_LOGIN_EMAIL: ${{ secrets.USER_EMAIL }}
           TARGET_PATH: ${{ steps.package.outputs.path }}
           TARGET_SHA: ${{ steps.package.outputs.sha }}
         run: |
