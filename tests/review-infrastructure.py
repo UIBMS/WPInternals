@@ -124,7 +124,7 @@ with sync_playwright() as p:
     missing=page.locator('[data-infra-detail="limits-cpu-unavailable"]')
     if missing.count():missing.locator(":scope > summary").click()
     page.locator("#wpi-infra-interval > summary").click()
-    assert page.locator("#wpi-infra-duration-seconds").is_visible()
+    page.locator("#wpi-infra-duration-seconds").wait_for(state="visible",timeout=5000)
     page.locator("#wpi-infra-duration-seconds").fill("0")
     assert page.locator("#wpi-infra-apply").is_disabled()
     page.locator("#wpi-infra-duration-seconds").fill("1")
@@ -160,7 +160,9 @@ with sync_playwright() as p:
         html=fixture("vps")
         page.route("**/*",lambda route:route.fulfill(status=200,content_type="text/html",body=html) if route.request.url==endpoint else route.abort())
         page.goto(endpoint);page.locator('label[for="wpi-infra-select-limits"]').click()
-        page.locator("#wpi-infra-interval > summary").click();no_overflow(page)
+        page.locator("#wpi-infra-interval > summary").click()
+        page.locator("#wpi-infra-duration-seconds").wait_for(state="visible",timeout=5000)
+        no_overflow(page)
         if width in [320,1440]:page.screenshot(path=str(output/f"wpi-infrastructure-picker-{width}.png"),full_page=True)
         page.close();passed+=1
     # Actual dashboard route: real PHP collection on explicit POST, no data on GET.
