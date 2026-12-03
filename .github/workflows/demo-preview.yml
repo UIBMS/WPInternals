@@ -1,0 +1,55 @@
+name: Demo preview — btcy.eu
+on:
+  push:
+    branches: ['demo/btcy-eu']
+    paths:
+      - 'wp-internals/**'
+      - 'ci/demo/**'
+      - '.github/workflows/demo-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: demo-btcy-eu
+  cancel-in-progress: false
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/demo/btcy-eu' && github.event.repository.full_name == 'UIBMS/WPInternals'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: btcy.eu
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm locally tested source and essential checks
+        id: package
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["version"])')"
+          expected="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["plugin_tree"])')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(git rev-parse HEAD:wp-internals)" = "$expected"
+          test "$(bash scripts/version.sh)" = "$version"
+          find wp-internals tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/bootstrap.php
+          php tests/runtime.php
+          php tests/site-health.php
+          python3 -m unittest discover -s ci/demo -p 'test_*.py'
+          mkdir -p dist
+          archive="dist/wp-internals-$version.zip"
+          git archive --format=zip --output="$archive" HEAD wp-internals
+          unzip -tq "$archive"
+          python3 ci/demo/verify-preview.py "$archive"
+          echo "path=$archive" >> "$GITHUB_OUTPUT"
+          echo "sha=$(sha256sum "$archive" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo 'PASS: demo candidate package verified against exact reviewed source.'
+      - name: Authenticate, deploy and verify only WP Internals
+        env:
+          WP_LOGIN_USER: ${{ secrets.USER_NAME }}
+          WP_LOGIN_PASSWORD: ${{ secrets.USER_PASSWORD }}
+          TARGET_PATH: ${{ steps.package.outputs.path }}
+          TARGET_SHA: ${{ steps.package.outputs.sha }}
+        run: |
+          set -euo pipefail
+          python3 ci/demo/deploy.py --target "$TARGET_PATH" --target-sha "$TARGET_SHA" --recovery-dir ci/demo/recovery
