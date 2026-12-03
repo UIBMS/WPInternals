@@ -111,7 +111,7 @@ $advisories=array('error'=>0,'updated'=>time(),'data'=>array('version'=>'6.4.3',
     array('name'=>'Future version only','operator'=>array('min_operator'=>'ge','min_version'=>'7.0')),
     array('name'=>'Malformed range','operator'=>array('min_operator'=>'evil','min_version'=>'6.0')),
     array('name'=>'Unknown score','link'=>'javascript:alert(1)')
-))));
+)));
 $v=CoreIntelligence::vulnerabilities('6.4.3',str_repeat('b',32));
 aexpect($v!==null&&count($v['advisories'])===2&&$v['counts']['critical']===1&&$v['counts']['unscored']===1&&$v['malformed']===1&&$v['not_applicable']===1,'Version range matching, deduplication and unknown scores');
 aexpect(strpos(json_encode($v),'javascript:')===false,'Unsafe links excluded');
