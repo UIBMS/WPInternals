@@ -1,0 +1,172 @@
+<?php
+namespace UIBMS\WPInternals\Diagnostics;
+
+if (!defined('ABSPATH')) { exit; }
+require_once __DIR__.'/Engine.php';
+require_once __DIR__.'/CoreIntegrityScan.php';
+
+/** One explicit request per operation. Version-specific advisory data; never exploit a site. */
+final class CoreIntelligence
+{
+    const MAX_RESPONSE=1048576;
+    const MAX_ADVISORIES=1200;
+    const FRESH_SECONDS=604800;
+    private static function options(): array
+    {
+        return array('timeout'=>3,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>self::MAX_RESPONSE,'user-agent'=>'WP Internals/0.0.24','cookies'=>array());
+    }
+    private static function body($response): ?array
+    {
+        if (is_wp_error($response)||(int)wp_remote_retrieve_response_code($response)!==200) return null;
+        $body=wp_remote_retrieve_body($response);
+        if (!is_string($body)||strlen($body)>=self::MAX_RESPONSE) return null;
+        $data=json_decode($body,true,16);
+        return is_array($data)&&json_last_error()===JSON_ERROR_NONE?$data:null;
+    }
+    private static function text($v,int $limit): ?string
+    {
+        if (!is_string($v)||strlen($v)>8192) return null;
+        $v=trim(wp_strip_all_tags($v,true));
+        $v=preg_replace('/[\x00-\x1f\x7f]/u',' ',$v);
+        if (!is_string($v)||$v==='') return null;
+        if (strlen($v)>$limit) $v=substr($v,0,$limit);
+        $v=wp_check_invalid_utf8($v,true);
+        return $v!==''?$v:null;
+    }
+    private static function link($v): ?string
+    {
+        if (!is_string($v)||strlen($v)>512||preg_match('/[\x00-\x20\x7f]/',$v)) return null;
+        $p=wp_parse_url($v);
+        if (!is_array($p)||($p['scheme']??'')!=='https'||empty($p['host'])||isset($p['user'])||isset($p['pass'])||isset($p['port'])) return null;
+        return $v;
+    }
+    private static function stable($version): bool
+    { return is_string($version)&&preg_match('/\A\d{1,3}\.\d{1,3}(?:\.\d{1,3})?\z/D',$version)===1; }
+    /** Optional provider ranges are compared locally; otherwise the version-specific endpoint scopes results. */
+    private static function applicability(array $entry,string $version): array
+    {
+        if (!array_key_exists('operator',$entry)||$entry['operator']===null) return array(true,null,null,null,null);
+        $op=$entry['operator'];
+        if (!is_array($op)) return array(null,null,null,null,null);
+        $ok=true;$bounds=0;$values=array();
+        foreach (array('min','max') as $side) {
+            $operator=$op[$side.'_operator']??null;$value=$op[$side.'_version']??null;
+            if (($operator===null||$operator==='')&&($value===null||$value==='')) { $values[]=null;$values[]=null;continue; }
+            if (!is_string($operator)||!in_array($operator,array('lt','le','eq','ne','gt','ge'),true)||!self::stable($value)) return array(null,null,null,null,null);
+            ++$bounds;$ok=$ok&&version_compare($version,$value,$operator);$values[]=$operator;$values[]=$value;
+        }
+        if ($bounds===0) return array(true,null,null,null,null);
+        return array_merge(array($ok),$values);
+    }
+    private static function cvss(array $entry): ?float
+    {
+        // Accept an explicit CVSS score only. No estimation from a vulnerability title.
+        $impact=$entry['impact']??array();
+        if (!is_array($impact)) return null;
+        $cvss=$impact['cvss']??array();
+        $candidates=array($impact['cvss_score']??null);
+        if (is_array($cvss)) {
+            foreach (array('score','base_score','baseScore') as $key) $candidates[]=$cvss[$key]??null;
+            foreach (array('v3','v3.0','v3.1','cvss3','cvss31','cvss_v3') as $key) if (isset($cvss[$key])&&is_array($cvss[$key])) {
+                foreach (array('score','base_score','baseScore') as $field) $candidates[]=$cvss[$key][$field]??null;
+            }
+        }
+        $scores=array();
+        foreach ($candidates as $v) if ((is_int($v)||is_float($v)||(is_string($v)&&preg_match('/\A\d{1,2}(?:\.\d{1,2})?\z/D',$v)))&&is_finite((float)$v)&&(float)$v>=0&&(float)$v<=10) $scores[]=(float)$v;
+        return $scores?max($scores):null;
+    }
+    public static function parseVulnerabilities(array $response,string $version,string $scanId): ?array
+    {
+        if (!self::stable($version)||!isset($response['error'])||!in_array($response['error'],array(0,'0'),true)||!isset($response['data'])||!is_array($response['data'])) return null;
+        $data=$response['data'];
+        if (isset($data['version'])&&(!is_string($data['version'])||version_compare($data['version'],$version,'!='))) return null;
+        if (!array_key_exists('vulnerability',$data)||!is_array($data['vulnerability'])||count($data['vulnerability'])>self::MAX_ADVISORIES) return null;
+        $updated=$response['updated']??null;
+        if (!is_int($updated)&&!(is_string($updated)&&preg_match('/\A\d{1,10}\z/D',$updated))) return null;
+        $updated=(int)$updated;
+        if ($updated<=0||$updated>time()+300) return null;
+        $records=array();$malformed=0;$notApplicable=0;
+        foreach ($data['vulnerability'] as $entry) {
+            if (!is_array($entry)) { ++$malformed;continue; }
+            $name=self::text($entry['name']??null,200);
+            if ($name===null) { ++$malformed;continue; }
+            list($applies,$minOp,$min,$maxOp,$max)=self::applicability($entry,$version);
+            if ($applies===null) { ++$malformed;continue; }
+            if (!$applies) { ++$notApplicable;continue; }
+            $link=self::link($entry['link']??null);
+            $sources=array();$cves=array();
+            $source=$entry['source']??array();
+            if (is_array($source)) foreach (array_slice($source,0,20,true) as $key=>$value) {
+                if (is_string($key)&&preg_match('/\ACVE-\d{4}-\d{4,10}\z/iD',$key)) $cves[strtoupper($key)]=true;
+                if (is_string($value)) { $url=self::link($value); if ($url!==null) $sources[$url]=true; }
+                elseif (is_array($value)) {
+                    foreach (array('link','url') as $field) { $url=self::link($value[$field]??null); if ($url!==null) $sources[$url]=true; }
+                    foreach (array('cve','id','name') as $field) if (isset($value[$field])&&is_string($value[$field])&&preg_match_all('/\bCVE-\d{4}-\d{4,10}\b/i',$value[$field],$matches)) foreach ($matches[0] as $cve) $cves[strtoupper($cve)]=true;
+                }
+            }
+            foreach (array($name,$link??'') as $candidate) if (preg_match_all('/\bCVE-\d{4}-\d{4,10}\b/i',$candidate,$matches)) foreach ($matches[0] as $cve) $cves[strtoupper($cve)]=true;
+            $ids=array_slice(array_keys($cves),0,20);sort($ids,SORT_STRING);
+            $id=hash('sha256',$ids?implode(',',$ids):$name.'|'.($link??''));
+            $score=self::cvss($entry);
+            $unfixed=null;
+            if (isset($entry['operator'])&&is_array($entry['operator'])&&array_key_exists('unfixed',$entry['operator'])) {
+                $v=$entry['operator']['unfixed']; if (in_array($v,array(0,1,'0','1',false,true),true)) $unfixed=(bool)$v;
+            }
+            $record=array('name'=>$name,'cves'=>$ids,'link'=>$link,'references'=>array_slice(array_keys($sources),0,5),'score'=>$score,'min_operator'=>$minOp,'min_version'=>$min,'max_operator'=>$maxOp,'max_version'=>$max,'unfixed'=>$unfixed);
+            if (!isset($records[$id])||($score!==null&&($records[$id]['score']===null||$score>$records[$id]['score']))) $records[$id]=$record;
+        }
+        $records=array_values($records);
+        usort($records,static function($a,$b){return ($b['score']??-1)<=>($a['score']??-1);});
+        $counts=array('critical'=>0,'high'=>0,'medium'=>0,'low'=>0,'unscored'=>0);
+        foreach ($records as $record) {
+            $s=$record['score'];
+            ++$counts[$s===null?'unscored':($s>=9?'critical':($s>=7?'high':($s>=4?'medium':'low')))];
+        }
+        return array('scan_id'=>$scanId,'version'=>$version,'provider'=>'WPVulnerability','source_updated'=>$updated,'checked_at'=>gmdate('Y-m-d H:i:s'),'fresh'=>time()-$updated<=self::FRESH_SECONDS,'counts'=>$counts,'malformed'=>$malformed,'not_applicable'=>$notApplicable,'advisories'=>$records);
+    }
+    public static function vulnerabilities(string $version,string $scanId): ?array
+    {
+        if (!self::stable($version)) return null;
+        $response=wp_safe_remote_get('https://www.wpvulnerability.net/core/'.rawurlencode($version).'/',self::options());
+        $data=self::body($response);
+        return $data!==null?self::parseVulnerabilities($data,$version,$scanId):null;
+    }
+    public static function vulnerabilityFinding(?array $report): Finding
+    {
+        if ($report===null) return new Finding('core.audit_vulnerabilities','not_verified','core_audit_vulnerability_unavailable','wpvulnerability','site','unknown',array());
+        $c=$report['counts'];$total=array_sum($c);
+        $e=array('vulnerability_count'=>$total,'critical_vulnerabilities'=>$c['critical'],'high_vulnerabilities'=>$c['high'],'medium_vulnerabilities'=>$c['medium'],'low_vulnerabilities'=>$c['low'],'unscored_vulnerabilities'=>$c['unscored'],'advisory_malformed'=>$report['malformed'],'advisory_not_applicable'=>$report['not_applicable'],'advisory_data_fresh'=>$report['fresh'],'advisory_updated_at'=>$report['source_updated']);
+        $status=$total>0?($c['critical']>0?'critical':'warning'):($report['fresh']&&$report['malformed']===0?'information':'not_verified');
+        return new Finding('core.audit_vulnerabilities',$status,$total>0?'core_audit_vulnerability_matches':($status==='information'?'core_audit_vulnerability_none_reported':'core_audit_vulnerability_incomplete'),'wpvulnerability','site','limited',$e);
+    }
+    /** Explicit official version-check request with minimal version/locale/PHP metadata;
+     * does not modify native updater cache, schedule events, or download a package. */
+    public static function updates(string $version,string $locale,string $scanId): ?array
+    {
+        if (!self::stable($version)||!preg_match('/\A[A-Za-z0-9_]{2,20}\z/D',$locale)) return null;
+        $url='https://api.wordpress.org/core/version-check/1.7/?'.http_build_query(array('version'=>$version,'locale'=>$locale,'php'=>PHP_VERSION),'','&',PHP_QUERY_RFC3986);
+        $options=self::options();$options['body']=array('translations'=>'[]');
+        $data=self::body(wp_safe_remote_post($url,$options));
+        if ($data===null||!isset($data['offers'])||!is_array($data['offers'])||!$data['offers']||count($data['offers'])>32) return null;
+        $offers=array();$known=false;
+        foreach ($data['offers'] as $offer) {
+            if (!is_array($offer)||!is_string($offer['response']??null)) continue;
+            $response=$offer['response'];$v=$offer['version']??($offer['current']??null);
+            if (!in_array($response,array('latest','upgrade','autoupdate','development'),true)||!self::stable($v)) continue;
+            if ($response==='latest'||($response==='upgrade'&&version_compare($v,$version,'>'))) $known=true;
+            $offers[]=array('type'=>$response,'version'=>$v);
+        }
+        if (!$known) return null;
+        return array('scan_id'=>$scanId,'version'=>$version,'locale'=>$locale,'checked_at'=>gmdate('Y-m-d H:i:s'),'offers'=>$offers);
+    }
+    public static function updateFinding(?array $report,?string $version): Finding
+    {
+        $e=array('fresh_version_response'=>$report!==null);
+        if ($version!==null) { $parts=explode('.',$version);$e['major']=(int)$parts[0];$e['minor']=(int)$parts[1];$e['patch']=(int)($parts[2]??0); }
+        if ($report===null) return new Finding('core.audit_version','not_verified','core_audit_update_unavailable','wordpress','site','unknown',$e);
+        $updates=0;
+        foreach ($report['offers'] as $offer) if ($offer['type']==='upgrade'&&version_compare($offer['version'],$report['version'],'>')) ++$updates;
+        $e['available_core_updates']=$updates;
+        return new Finding('core.audit_version',$updates>0?'warning':'information',$updates>0?'core_audit_update_available':'core_audit_update_none_reported','wordpress','site','limited',$e);
+    }
+}
