@@ -406,6 +406,8 @@ final class SiteInformation
         if (!$sections) { return array(); }
         $indexed=array(); foreach ($sections as $section) { $indexed[$section['key']]=$section; }
         $wanted=array('wordpress'=>array('wp-core','version'),'themes'=>array('wp-active-theme','name'),'php'=>array('wp-php-runtime','php_version'),'database'=>array('wp-database','server_version'),'server'=>array('wp-server','httpd_software'),'media'=>array('wp-media','image_editor'),'configuration'=>array('wp-core','environment_type'));
+        // UI-016: headings show a reported fact, not an inferred health rating.
+        $headingLabels=array('wordpress'=>'WordPress version','themes'=>'Active theme','php'=>'PHP version','database'=>'Server version','server'=>'Web server','media'=>'Image editor','configuration'=>'Environment');
         $out=array();
         foreach (self::DEFINITIONS as $id=>$def) {
             $members=array(); $count=0; $fact=null;
@@ -419,7 +421,15 @@ final class SiteInformation
             }
             $summary=$fact?$fact[1]:($count?sprintf(__('%d fields shown','wp-internals'),$count):__('Not reported','wp-internals'));
             if ($id==='plugins' && $count) { $summary=sprintf(__($count===1?'%d entry shown':'%d entries shown','wp-internals'),$count); }
-            $out[]=array('id'=>$id,'title'=>__($def[0],'wp-internals'),'description'=>__($def[1],'wp-internals'),'sections'=>$members,'count'=>$count,'summary'=>$summary);
+            // Reuse only the selected, permitted snapshot values. Counts refer to displayed rows.
+            if ($fact && isset($headingLabels[$id]) && is_string($fact[1]??null) && $fact[1]!=='' && strlen($fact[1])<=80 && !in_array($fact[3]??'',array('url','path'),true)) {
+                $headingFact=array(__($headingLabels[$id],'wp-internals'),$fact[1]);
+            } elseif ($count) {
+                $headingFact=array(__($id==='plugins'?'Entries shown':'Fields shown','wp-internals'),number_format_i18n($count,0));
+            } else {
+                $headingFact=array(__('Information','wp-internals'),__('Not reported','wp-internals'));
+            }
+            $out[]=array('id'=>$id,'title'=>__($def[0],'wp-internals'),'description'=>__($def[1],'wp-internals'),'sections'=>$members,'count'=>$count,'summary'=>$summary,'heading_fact'=>$headingFact);
         }
         return $out;
     }
@@ -533,7 +543,10 @@ final class SiteInformation
                     <div class="wpi-info-panes">
                         <?php foreach ($groups as $group): ?>
                             <section class="wpi-info-pane" id="wpi-info-pane-<?php echo esc_html($group['id']); ?>" data-info-pane="<?php echo esc_html($group['id']); ?>" aria-labelledby="wpi-info-title-<?php echo esc_html($group['id']); ?>">
-                                <header class="wpi-info-pane-heading"><?php self::icon($group['id']); ?><div><h3 id="wpi-info-title-<?php echo esc_html($group['id']); ?>"><?php echo esc_html($group['title']); ?></h3><p class="wpi-muted"><?php echo esc_html($group['description']); ?></p></div></header>
+                                <header class="panel wpi-info-pane-heading">
+                                    <div class="wpi-info-heading-copy"><?php self::icon($group['id']); ?><div><h3 id="wpi-info-title-<?php echo esc_html($group['id']); ?>"><?php echo esc_html($group['title']); ?></h3><p class="wpi-muted"><?php echo esc_html($group['description']); ?></p></div></div>
+                                    <dl class="wpi-info-heading-fact"><dt><?php echo esc_html($group['heading_fact'][0]); ?></dt><dd><?php echo esc_html($group['heading_fact'][1]); ?></dd></dl>
+                                </header>
                                 <?php if (!$group['sections']): ?><p class="wpi-muted"><?php esc_html_e('No information was reported for this category.','wp-internals'); ?></p><?php endif; ?>
                                 <?php foreach ($group['sections'] as $section): ?><details class="panel wpi-info-card" data-info-section="<?php echo esc_html($section['key']); ?>"><?php self::cardHeader($section,$group['id']); ?><div class="wpi-info-subsection wpi-info-card-content">
                                     <?php if ($section['key']==='wp-db-global'): ?><p class="wpi-muted"><?php esc_html_e('Read-only server-wide defaults. The current connection and account can have different limits.','wp-internals'); ?> <a href="<?php echo esc_url(InformationReference::MYSQL_DOC); ?>" target="_blank" rel="noopener noreferrer">MySQL</a> · <a href="<?php echo esc_url(InformationReference::MARIA_DOC); ?>" target="_blank" rel="noopener noreferrer">MariaDB</a></p><?php elseif ($section['key']==='wp-php-extensions'): ?><p class="wpi-muted"><?php esc_html_e('Loaded in this PHP runtime; this does not establish that WordPress uses an extension or that a security or caching feature is active.','wp-internals'); ?></p><?php endif; ?>

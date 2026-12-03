@@ -147,6 +147,17 @@ expect(array_column($groups,'id')===array('wordpress','themes','plugins','php','
 expect($groups[2]['count']===50&&$groups[2]['sections'][0]['limited'],'Displayed count not total inventory');
 expect(array_sum(array_column($groups,'count'))===array_sum(array_map(static function($section){return count($section['rows']);},$info)),'All selected information retained in groups');
 expect(SiteInformation::groups(array())===array(),'No fabricated empty summary');
+expect($groups[3]['heading_fact']===array('PHP version',PHP_VERSION),'PHP header uses measured runtime version');
+expect($groups[2]['heading_fact']===array('Entries shown','50'),'Plugin header counts displayed entries, not total inventory');
+foreach($groups as $group){
+    expect(count($group['heading_fact'])===2 && is_string($group['heading_fact'][0]) && is_string($group['heading_fact'][1]),'One labelled fact for each category');
+}
+$partial=SiteInformation::groups(array(array('key'=>'wp-php-runtime','title'=>'Runtime','rows'=>array(array('PHP version',str_repeat('x',81),'php_version')),'limited'=>false)));
+expect($partial[3]['heading_fact']===array('Fields shown','1'),'Long values remain in detail, header uses displayed count');
+expect($partial[0]['heading_fact']===array('Information','Not reported'),'Missing category never claims a health status');
+$pathOnly=SiteInformation::groups(array(array('key'=>'wp-php-runtime','title'=>'Runtime','rows'=>array(array('PHP version','/example/private','php_version','path')),'limited'=>false)));
+expect($pathOnly[3]['heading_fact']===array('Fields shown','1'),'Paths never promoted to a category heading');
+
 expect(strpos(json_encode($groups),'SECRET')===false,'Presentation does not recover excluded fields');
 $multisite=true;$super=false;$beforeReads=$wpdb->reads;$info=SiteInformation::collect();$index=array_column($info,null,'key');
 expect($wpdb->reads===$beforeReads&&!isset($index['wp-db-global']),'Ordinary multisite administrators cannot request server-wide defaults');

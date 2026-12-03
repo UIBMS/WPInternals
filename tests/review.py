@@ -59,6 +59,18 @@ with sync_playwright() as p:
                         assert radios.nth(i).evaluate('(el)=>el.checked'), (width,i)
                         pane=page.locator('.wpi-info-pane').nth(i)
                         assert page.locator('.wpi-info-pane:visible').count()==1 and pane.is_visible()
+                        heading=pane.locator('header.wpi-info-pane-heading.panel')
+                        assert heading.count()==1 and heading.is_visible()
+                        assert heading.locator('h3').is_visible() and heading.locator('.wpi-info-heading-copy p').is_visible()
+                        assert heading.locator('.wpi-info-heading-fact dt').inner_text().strip()
+                        assert heading.locator('.wpi-info-heading-fact dd').inner_text().strip()
+                        assert heading.evaluate("(el)=>getComputedStyle(el).backgroundColor===getComputedStyle(document.querySelector('#wpi-dashboard .wpi-info-header')).backgroundColor")
+                        assert heading.evaluate("(el)=>getComputedStyle(el).borderTopLeftRadius==='0px'&&getComputedStyle(el).boxShadow!=='none'&&getComputedStyle(el).borderBottomStyle==='solid'")
+                        assert heading.locator('summary,button,a,input').count()==0
+                        assert heading.evaluate("(el)=>{const a=el.getBoundingClientRect(),b=el.querySelector('.wpi-info-heading-copy').getBoundingClientRect(),c=el.querySelector('.wpi-info-heading-fact').getBoundingClientRect();return b.left>=a.left-1&&c.right<=a.right+1&&(b.right<=c.left+1||b.bottom<=c.top+1)}"),(width,i)
+                        if width==1440:
+                            assert heading.evaluate("(el)=>el.querySelector('.wpi-info-heading-fact').getBoundingClientRect().left>el.querySelector('.wpi-info-heading-copy').getBoundingClientRect().left")
+
                         # Every rendered section independently opens and closes, without a new collection.
                         for j in range(pane.locator('.wpi-info-card').count()):
                             card=pane.locator('.wpi-info-card').nth(j)
@@ -89,6 +101,10 @@ with sync_playwright() as p:
                     addresses.locator('summary').click()
                     page.locator('label[for="wpi-info-select-php"]').click()
                     php=page.locator('#wpi-info-pane-php')
+                    header=php.locator('.wpi-info-pane-heading')
+                    assert header.locator('.wpi-info-heading-fact dt').inner_text()=='PHP version'
+                    assert header.locator('.wpi-info-heading-fact dd').inner_text()==php.locator('[data-info-section="wp-php-runtime"] .wpi-info-card-fact strong').first.inner_text()
+
                     assert php.get_by_text('Loaded PHP extensions',exact=True).is_visible()
                     assert php.get_by_text('OPcache and JIT',exact=True).is_visible()
                     runtime=php.locator('[data-info-section="wp-php-runtime"]')

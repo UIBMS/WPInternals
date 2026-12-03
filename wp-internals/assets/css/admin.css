@@ -294,9 +294,46 @@
  * No changes to the supplied appearance profile, collection or other screens.
  */
 #wpi-dashboard .wpi-info-pane { gap: var(--wpi-space); }
-#wpi-dashboard .wpi-info-pane-heading {
-    border-block-end: 0;
-    padding: calc(var(--wpi-space) / 2) var(--wpi-space);
+/* UI-016: the category headline is a static summary card, not another disclosure. */
+#wpi-dashboard .wpi-info-pane-heading.panel {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--wpi-space);
+    padding: var(--wpi-surface-padding);
+    border-block-end: var(--wpi-border) solid var(--wpi-line);
+}
+#wpi-dashboard .wpi-info-heading-copy {
+    display: flex;
+    flex: 1 1 17rem;
+    align-items: center;
+    gap: var(--wpi-space);
+    min-inline-size: 0;
+}
+#wpi-dashboard .wpi-info-heading-copy > .wpi-icon { flex: none; font-size: 1.4rem; color: var(--wpi-muted); }
+#wpi-dashboard .wpi-info-heading-copy > div { min-inline-size: 0; overflow-wrap: anywhere; }
+#wpi-dashboard .wpi-info-heading-fact {
+    display: grid;
+    gap: calc(var(--wpi-space) / 6);
+    flex: 0 1 auto;
+    margin: 0;
+    margin-inline-start: auto;
+    min-inline-size: 0;
+    max-inline-size: min(100%, 20rem);
+    text-align: end;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+#wpi-dashboard .wpi-info-heading-fact dt { color: var(--wpi-muted); font-size: .75rem; font-weight: 400; }
+#wpi-dashboard .wpi-info-heading-fact dd { margin: 0; color: var(--wpi-ink); font-size: .875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+@container (max-width: 35rem) {
+    #wpi-dashboard .wpi-info-heading-copy { flex-basis: 100%; }
+    #wpi-dashboard .wpi-info-heading-fact { text-align: start; margin-inline-start: calc(1.75rem + var(--wpi-space)); max-inline-size: calc(100% - 1.75rem - var(--wpi-space)); }
+}
+@media (max-width: 600px) {
+    #wpi-dashboard .wpi-info-heading-copy { flex-basis: 100%; }
+    #wpi-dashboard .wpi-info-heading-fact { text-align: start; margin-inline-start: calc(1.75rem + var(--wpi-space)); max-inline-size: calc(100% - 1.75rem - var(--wpi-space)); }
 }
 #wpi-dashboard details.wpi-info-card {
     display: block;
