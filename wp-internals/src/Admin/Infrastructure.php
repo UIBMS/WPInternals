@@ -339,7 +339,7 @@ final class Infrastructure
             array('Hash restarts',$n('hash_restarts'),'Cumulative reported hash restarts.',$scope),
             array('Manual restarts',$n('manual_restarts'),'Cumulative reported manual restarts.',$scope)));
         self::detail('opcache-diagnostics','Runtime & diagnostics','info',array(array('Runtime',$status)),array(
-            array('Runtime status',$status,'Native status availability; configuration alone does not establish a working cache.','PHP runtime',true),
+            array('Runtime status',$status,'Native status availability; configuration alone does not establish a working cache.','PHP runtime',!empty($s)),
             array('Configured / reported enable state',self::bool($s,$cache['opcache']??null),'Native configuration or runtime flag.','PHP runtime'),
             array('JIT enabled',$flag('jit_enabled'),'Only reported when native status supplies a JIT flag.','PHP runtime'),
             array('JIT active',$flag('jit_on'),'Runtime JIT state when reported.','PHP runtime'),
