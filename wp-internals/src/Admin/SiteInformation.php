@@ -423,9 +423,88 @@ final class SiteInformation
         }
         return $out;
     }
+    /** UI-015: select only existing, reviewed values by stable field ID.
+     * Counts represent the displayed snapshot, not an inventory total.
+     */
+    public static function cardFacts(array $section): array
+    {
+        $keys = array(
+            'wp-core'=>array('version'=>'WordPress version','https_status'=>'HTTPS'),
+            'wp-active-theme'=>array('name'=>'Theme','version'=>'Version'),
+            'wp-parent-theme'=>array('name'=>'Theme','version'=>'Version'),
+            'wp-php-runtime'=>array('php_version'=>'PHP version','php_sapi'=>'Handler'),
+            'wp-php-limits'=>array('memory_limit'=>'Memory limit','upload_max_filesize'=>'Upload limit'),
+            'wp-php-opcache'=>array('opcache.enable'=>'OPcache','opcache.memory_consumption'=>'Memory (MB)'),
+            'wp-php-errors'=>array('display_errors'=>'Display errors','log_errors'=>'Log errors'),
+            'wp-php-security'=>array('expose_php'=>'Expose PHP','allow_url_include'=>'URL includes'),
+            'wp-php-session'=>array('session.save_handler'=>'Storage handler','session.cookie_httponly'=>'HTTP-only cookie'),
+            'wp-php-native'=>array('curl_version'=>'cURL version','imagick_availability'=>'Imagick'),
+            'wp-database'=>array('server_version'=>'Server version','database_charset'=>'Character set'),
+            'wp-db-encoding'=>array('charset'=>'Character set','collate'=>'Collation'),
+            'wp-db-global'=>array('max_connections'=>'Maximum connections','innodb_buffer_pool_size'=>'InnoDB buffer pool'),
+            'wp-server'=>array('httpd_software'=>'Web server','server_architecture'=>'Architecture'),
+            'wp-server-protocol'=>array('os_family'=>'Operating system','http_protocol'=>'Protocol'),
+            'wp-media'=>array('image_editor'=>'Image editor','max_effective_size'=>'Upload limit'),
+            'wp-constants'=>array('WP_DEBUG'=>'Debug mode','WP_MEMORY_LIMIT'=>'WP memory limit'),
+            'wp-config-extra'=>array('object_cache'=>'External object cache','DISABLE_WP_CRON'=>'Disable WP-Cron'),
+            'wp-filesystem'=>array('wordpress'=>'WordPress directory','uploads'=>'Uploads directory'),
+        );
+        $facts = array();
+        foreach ($keys[$section['key']] ?? array() as $key=>$label) {
+            foreach ($section['rows'] as $row) {
+                if (($row[2]??null)!==$key || !is_string($row[1]??null) || $row[1]==='' || strlen($row[1])>80 || in_array($row[3]??'',array('url','path'),true)) { continue; }
+                $facts[]=array(__($label,'wp-internals'),$row[1]);
+                break;
+            }
+        }
+        // Inventory, paths, and unavailable summary fields: never invent a value.
+        if (!$facts) {
+            $count=number_format_i18n(count($section['rows']),0);
+            $facts[]=array(__('Fields shown','wp-internals'),$count);
+        }
+        if (!empty($section['limited'])) {
+            // Keep the summary short even when a selected inventory is capped.
+            if (count($facts)>=2) { array_pop($facts); }
+            $facts[]=array(__('List','wp-internals'),__('Capped','wp-internals'));
+        }
+        return $facts;
+    }
+
+    private static function cardIcon(string $section, string $category): string
+    {
+        $icons=array(
+            'wp-php-runtime'=>'php','wp-php-limits'=>'gauge','wp-php-opcache'=>'bolt',
+            'wp-php-errors'=>'log','wp-php-security'=>'shield','wp-php-session'=>'session',
+            'wp-php-files'=>'filesystem','wp-php-native'=>'configuration','wp-php-extensions'=>'plugins',
+            'wp-core'=>'wordpress','wp-site-links'=>'link','wp-installation'=>'filesystem',
+            'wp-db-global'=>'configuration','wp-db-encoding'=>'database','wp-server-protocol'=>'server',
+            'wp-constants'=>'configuration','wp-config-extra'=>'shield',
+        );
+        return $icons[$section]??$category;
+    }
+
+    private static function cardHeader(array $section, string $category): void
+    {
+        ?>
+        <summary class="wpi-info-card-summary">
+            <span class="wpi-info-card-title"><?php self::icon(self::cardIcon($section['key'],$category)); ?><span><?php echo esc_html($section['title']); ?></span></span>
+            <span class="wpi-info-card-facts"><?php foreach (self::cardFacts($section) as $fact): ?><span class="wpi-info-card-fact"><span class="wpi-info-card-label"><?php echo esc_html($fact[0]); ?></span><strong><?php echo esc_html($fact[1]); ?></strong></span><?php endforeach; ?></span>
+            <span class="wpi-info-card-chevron" aria-hidden="true"></span>
+        </summary>
+        <?php
+    }
+
     private static function icon(string $id): void
     {
         $icons=array('wordpress'=>'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>','themes'=>'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18M9 9v11"/>','plugins'=>'<path d="M9 3v6m6-6v6M7 9h10v3a5 5 0 0 1-10 0V9m5 8v4"/>','php'=>'<rect x="6" y="6" width="12" height="12"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/>','database'=>'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>','server'=>'<rect x="3" y="4" width="18" height="7"/><rect x="3" y="13" width="18" height="7"/><path d="M6 7.5h2m4 0h6M6 16.5h2m4 0h6"/>','media'=>'<rect x="3" y="4" width="18" height="16"/><circle cx="8" cy="9" r="2"/><path d="m3 17 6-5 4 4 4-6 4 4"/>','configuration'=>'<path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/>','filesystem'=>'<path d="M3 5h7l2 3h9v12H3z"/>');
+        $icons+=array(
+            'gauge'=>'<path d="M4 17a8 8 0 1 1 16 0M12 14l4-4"/><circle cx="12" cy="14" r="1"/>',
+            'bolt'=>'<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>',
+            'log'=>'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/>',
+            'shield'=>'<path d="M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6z"/>',
+            'session'=>'<circle cx="9" cy="9" r="4"/><path d="m12 12 7 7m-2-2 3-3m-5 1 2-2"/>',
+            'link'=>'<path d="m10 13 4-4m-6 7-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m5 1 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(0 1)"/>',
+        );
         echo '<svg class="wpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'.($icons[$id]??'').'</svg>';
     }
     public static function render(): void
@@ -453,14 +532,14 @@ final class SiteInformation
                     </div>
                     <div class="wpi-info-panes">
                         <?php foreach ($groups as $group): ?>
-                            <section class="panel wpi-info-pane" id="wpi-info-pane-<?php echo esc_html($group['id']); ?>" data-info-pane="<?php echo esc_html($group['id']); ?>" aria-labelledby="wpi-info-title-<?php echo esc_html($group['id']); ?>">
+                            <section class="wpi-info-pane" id="wpi-info-pane-<?php echo esc_html($group['id']); ?>" data-info-pane="<?php echo esc_html($group['id']); ?>" aria-labelledby="wpi-info-title-<?php echo esc_html($group['id']); ?>">
                                 <header class="wpi-info-pane-heading"><?php self::icon($group['id']); ?><div><h3 id="wpi-info-title-<?php echo esc_html($group['id']); ?>"><?php echo esc_html($group['title']); ?></h3><p class="wpi-muted"><?php echo esc_html($group['description']); ?></p></div></header>
                                 <?php if (!$group['sections']): ?><p class="wpi-muted"><?php esc_html_e('No information was reported for this category.','wp-internals'); ?></p><?php endif; ?>
-                                <?php foreach ($group['sections'] as $section): ?><section class="wpi-info-subsection"><h4><?php echo esc_html($section['title']); ?></h4>
+                                <?php foreach ($group['sections'] as $section): ?><details class="panel wpi-info-card" data-info-section="<?php echo esc_html($section['key']); ?>"><?php self::cardHeader($section,$group['id']); ?><div class="wpi-info-subsection wpi-info-card-content">
                                     <?php if ($section['key']==='wp-db-global'): ?><p class="wpi-muted"><?php esc_html_e('Read-only server-wide defaults. The current connection and account can have different limits.','wp-internals'); ?> <a href="<?php echo esc_url(InformationReference::MYSQL_DOC); ?>" target="_blank" rel="noopener noreferrer">MySQL</a> · <a href="<?php echo esc_url(InformationReference::MARIA_DOC); ?>" target="_blank" rel="noopener noreferrer">MariaDB</a></p><?php elseif ($section['key']==='wp-php-extensions'): ?><p class="wpi-muted"><?php esc_html_e('Loaded in this PHP runtime; this does not establish that WordPress uses an extension or that a security or caching feature is active.','wp-internals'); ?></p><?php endif; ?>
                                     <dl class="wpi-info-rows">
                                     <?php foreach ($section['rows'] as $row): $reference=InformationReference::describe($section['key'],$row); ?><div><dt><span class="wpi-info-label"><?php echo esc_html($row[0]); ?></span><?php if (in_array($section['key'],array('wp-php-limits','wp-php-opcache','wp-php-errors','wp-php-security','wp-php-session','wp-db-global'),true)): ?><small class="wpi-info-directive"><?php echo esc_html($row[2]); ?></small><?php endif; ?><small class="wpi-info-explanation"><?php echo esc_html($reference[0]); ?></small><?php if ($reference[1]): ?><a class="wpi-info-reference" href="<?php echo esc_url($reference[1]); ?>" target="_blank" rel="noopener noreferrer" aria-label="<?php echo esc_html(sprintf(__('%1$s: %2$s','wp-internals'),$reference[2],$row[0])); ?>"><?php echo esc_html($reference[2]); ?> <span aria-hidden="true">&#8599;</span></a><?php endif; ?></dt><dd<?php if (($row[3]??'')==='path') echo ' class="wpi-info-path"'; ?>><?php if (($row[3]??'')==='url'): ?><a href="<?php echo esc_url($row[1]); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html($row[1]); ?></a><?php else: echo esc_html($row[1]); endif; ?></dd></div><?php endforeach; ?>
-                                </dl><?php if ($section['limited']): ?><p class="wpi-muted"><?php esc_html_e('This list is capped; additional entries may exist.','wp-internals'); ?></p><?php endif; ?></section><?php endforeach; ?>
+                                </dl><?php if ($section['limited']): ?><p class="wpi-muted"><?php esc_html_e('This list is capped; additional entries may exist.','wp-internals'); ?></p><?php endif; ?></div></details><?php endforeach; ?>
                             </section>
                         <?php endforeach; ?>
                     </div>

@@ -288,3 +288,114 @@
 #wpi-dashboard .wpi-info-explanation { display: block; color: var(--wpi-muted); font-size: .8125rem; font-weight: 400; line-height: 1.5; margin-block-start: calc(var(--wpi-space) / 4); }
 #wpi-dashboard .wpi-info-reference { display: inline-flex; align-items: center; gap: calc(var(--wpi-space) / 3); color: var(--wpi-link); font-size: .8125rem; line-height: 1.5; min-block-size: var(--wpi-target); text-decoration: underline; text-underline-offset: .15em; }
 #wpi-dashboard .wpi-info-subsection > p { margin-block-end: calc(var(--wpi-space) / 2); }
+
+
+/* UI-015: independent horizontal information cards, native disclosures.
+ * No changes to the supplied appearance profile, collection or other screens.
+ */
+#wpi-dashboard .wpi-info-pane { gap: var(--wpi-space); }
+#wpi-dashboard .wpi-info-pane-heading {
+    border-block-end: 0;
+    padding: calc(var(--wpi-space) / 2) var(--wpi-space);
+}
+#wpi-dashboard details.wpi-info-card {
+    display: block;
+    container-type: inline-size;
+    background: var(--wpi-panel);
+    color: var(--wpi-ink);
+    border: var(--wpi-border) solid var(--wpi-line);
+    border-radius: var(--wpi-surface-radius);
+    box-shadow: var(--wpi-shadow);
+    padding: 0;
+    margin: 0;
+    min-inline-size: 0;
+}
+#wpi-dashboard .wpi-info-card > summary {
+    display: grid;
+    grid-template-columns: minmax(0,1.15fr) minmax(0,1fr) max-content;
+    grid-template-areas: "title facts chevron";
+    align-items: center;
+    gap: var(--wpi-space);
+    list-style: none;
+    min-block-size: var(--wpi-target);
+    padding: var(--wpi-surface-padding);
+    border: 0;
+    border-radius: var(--wpi-inner-radius);
+    color: var(--wpi-ink);
+    background: transparent;
+    cursor: pointer;
+}
+#wpi-dashboard .wpi-info-card > summary::-webkit-details-marker { display: none; }
+#wpi-dashboard .wpi-info-card > summary::marker { content: ""; }
+#wpi-dashboard .wpi-info-card > summary:hover,
+#wpi-dashboard .wpi-info-card > summary:active { background: transparent; color: var(--wpi-ink); }
+#wpi-dashboard .wpi-info-card-title {
+    grid-area: title;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--wpi-space) * .75);
+    font-size: .9375rem;
+    font-weight: var(--heading-weight,650);
+    line-height: 1.35;
+    min-inline-size: 0;
+}
+#wpi-dashboard .wpi-info-card-title .wpi-icon { color: var(--wpi-muted); }
+#wpi-dashboard .wpi-info-card-title > span { min-inline-size: 0; overflow-wrap: anywhere; }
+#wpi-dashboard .wpi-info-card-facts {
+    grid-area: facts;
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    align-items: start;
+    gap: var(--wpi-space);
+    min-inline-size: 0;
+}
+#wpi-dashboard .wpi-info-card-fact {
+    display: grid;
+    gap: calc(var(--wpi-space) / 6);
+    min-inline-size: 0;
+    font-size: .875rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+#wpi-dashboard .wpi-info-card-fact:only-child { grid-column: 1 / -1; }
+#wpi-dashboard .wpi-info-card-label { color: var(--wpi-muted); font-weight: 400; font-size: .75rem; }
+#wpi-dashboard .wpi-info-card-fact strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+#wpi-dashboard .wpi-info-card-chevron {
+    grid-area: chevron;
+    justify-self: end;
+    inline-size: .55em;
+    block-size: .55em;
+    margin-inline: calc(var(--wpi-space) / 4);
+    border-inline-end: 1.5px solid currentColor;
+    border-block-end: 1.5px solid currentColor;
+    transform: rotate(45deg);
+    color: var(--wpi-muted);
+}
+#wpi-dashboard .wpi-info-card[open] .wpi-info-card-chevron { transform: rotate(225deg); }
+#wpi-dashboard .wpi-info-card-content {
+    margin: 0;
+    padding: var(--wpi-surface-padding);
+    border-block-start: var(--wpi-border) solid var(--wpi-line);
+}
+#wpi-dashboard .wpi-info-card-content > p:first-child { margin-block-start: 0; }
+@container (max-width: 34rem) {
+    #wpi-dashboard .wpi-info-card > summary {
+        grid-template-columns: minmax(0,1fr) max-content;
+        grid-template-areas: "title chevron" "facts facts";
+        row-gap: calc(var(--wpi-space) * .75);
+    }
+    #wpi-dashboard .wpi-info-card-facts { padding-inline-start: calc(1.25em + var(--wpi-space) * .75); }
+}
+@media (max-width: 600px) {
+    #wpi-dashboard .wpi-info-card > summary {
+        grid-template-columns: minmax(0,1fr) max-content;
+        grid-template-areas: "title chevron" "facts facts";
+        row-gap: calc(var(--wpi-space) * .75);
+    }
+    #wpi-dashboard .wpi-info-card-facts { padding-inline-start: calc(1.25em + var(--wpi-space) * .75); }
+}
+@media (forced-colors: active) {
+    #wpi-dashboard details.wpi-info-card,
+    #wpi-dashboard .wpi-info-card-content { border-color: CanvasText; }
+    #wpi-dashboard .wpi-info-card-chevron { color: CanvasText; }
+}

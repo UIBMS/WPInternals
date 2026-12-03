@@ -1,0 +1,43 @@
+name: Site Information UI preview review
+on:
+  pull_request:
+    branches: ['demo/btcy-eu']
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'wp-internals/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - '.github/workflows/ui-preview-review.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ui-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  review:
+    if: github.event.pull_request.head.repo.full_name == 'UIBMS/WPInternals'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: PHP lint and all local diagnostic contracts
+        run: bash scripts/test-php.sh
+      - name: Set up Chromium fixture dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/wpi-browser"
+          "$RUNNER_TEMP/wpi-browser/bin/pip" install playwright==1.57.0
+          "$RUNNER_TEMP/wpi-browser/bin/python" -m playwright install --with-deps chromium
+      - name: Browser fixture review
+        env:
+          WPI_REVIEW_OUTPUT: ${{ runner.temp }}/wpi-review
+        run: "$RUNNER_TEMP/wpi-browser/bin/python" tests/review.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: site-information-ui-review
+          path: ${{ runner.temp }}/wpi-review/*.png
+          if-no-files-found: ignore
+          retention-days: 7

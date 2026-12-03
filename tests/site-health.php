@@ -123,6 +123,25 @@ expect(InformationReference::extension('unknown-test-extension')[1]===null,'Unkn
 foreach(SiteInformation::SECTIONS as $section=>$spec){if($spec[1]!==null){foreach($spec[1] as $key){expect(isset(InformationReference::FIELDS[$section][$key]),'Reviewed native field: '.$section.'/'.$key);}}}
 foreach($info as $section){foreach($section['rows'] as $row){$ref=InformationReference::describe($section['key'],$row);expect(is_string($ref[0])&&strlen($ref[0])>0,'Every displayed row explained');}}
 
+// UI-015: summary selection is pure, deterministic, and never exposes new data.
+$facts=SiteInformation::cardFacts(array('key'=>'wp-php-runtime','rows'=>array(
+    array('Other','ignored','other'),array('Handler','fpm-fcgi','php_sapi'),
+    array('PHP version','8.4.28','php_version'),array('Private','PRIVATE_SUMMARY','unknown')
+),'limited'=>false));
+expect($facts===array(array('PHP version','8.4.28'),array('Handler','fpm-fcgi')),'Summary selects only allowlisted keys in approved order');
+$facts=SiteInformation::cardFacts(array('key'=>'wp-php-limits','rows'=>array(array('Memory','0','memory_limit'),array('Upload',str_repeat('a',81),'upload_max_filesize')),'limited'=>false));
+expect($facts===array(array('Memory limit','0')),'Zero retained; unavailable or oversized summary omitted');
+$facts=SiteInformation::cardFacts(array('key'=>'wp-php-files','rows'=>array(array('INI','/private/ini','php_ini','path')),'limited'=>true));
+expect($facts===array(array('Fields shown','1'),array('List','Capped')),'Path not promoted; count explicitly scoped and capped');
+foreach($info as $section){
+    $facts=SiteInformation::cardFacts($section);
+    expect(count($facts)>=1&&count($facts)<=2,'Every section has one or two summary facts');
+    expect(strpos(json_encode($facts),'SECRET')===false,'No new private summary fields');
+    foreach($facts as $fact){
+        expect(is_string($fact[0])&&is_string($fact[1]),'Summary strings only');
+        expect(in_array($fact[1],array_column($section['rows'],1),true)||$fact[0]==='Fields shown'||$fact===array('List','Capped'),'Every fact is a reported value or an explicit displayed count/cap');
+    }
+}
 $groups=SiteInformation::groups($info);
 expect(array_column($groups,'id')===array('wordpress','themes','plugins','php','database','server','media','configuration','filesystem'),'Nine independent category ordering');
 expect($groups[2]['count']===50&&$groups[2]['sections'][0]['limited'],'Displayed count not total inventory');

@@ -1,8 +1,9 @@
 from pathlib import Path
-import subprocess, json
+import subprocess, json, os, shutil
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1]
-output=Path('/mnt/data')
+output=Path(os.environ.get('WPI_REVIEW_OUTPUT','/mnt/data'))
+output.mkdir(parents=True,exist_ok=True)
 assets=['uibms.scoped.min.css','uibms-custom.css','admin.css']
 def render(view,mode):
     html=subprocess.check_output(['php',str(root/'tests/render-dashboard.php'),view,mode],text=True)
@@ -11,7 +12,8 @@ def render(view,mode):
         html=html.replace('<link rel="stylesheet" href="'+path+'">','<style>'+(root/path).read_text()+'</style>')
     return html
 with sync_playwright() as p:
-    browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox','--disable-gpu'])
+    executable=os.environ.get('WPI_CHROMIUM') or shutil.which('chromium')
+    browser=p.chromium.launch(executable_path=executable,headless=True,args=['--no-sandbox','--disable-gpu'])
     passed=0
     for view in ['overview','core','database','runtime','health','site_info','findings']:
         for mode in ['empty','sample','restricted']:
@@ -44,35 +46,72 @@ with sync_playwright() as p:
                     assert page.locator('.wpi-info-rows > div').count()==page.locator('.wpi-info-explanation').count()
                     assert page.locator('.wpi-info-explanation').evaluate_all('(items)=>items.every(el=>el.textContent.trim().length>0)')
                     assert page.locator('#wpi-info-pane-wordpress').is_visible()
-                    assert page.locator('#wpi-info-pane-wordpress').get_by_text('7.1.5',exact=True).is_visible()
-                    assert page.get_by_text('WordPress installation path',exact=True).is_visible()
-                    assert page.locator('#wpi-info-pane-wordpress').get_by_role('link').count()>=5
+                    cards=page.locator('.wpi-info-card')
+                    assert cards.count()==page.locator('.wpi-info-subsection').count()
+                    assert cards.evaluate_all('(items)=>items.every(el=>!el.open&&el.querySelectorAll(".wpi-info-card-fact").length>=1&&el.querySelectorAll(".wpi-info-card-fact").length<=2&&el.querySelectorAll("summary a,summary button,summary input").length===0)')
+                    assert page.locator('#wpi-info-pane-wordpress [data-info-section="wp-core"] summary').get_by_text('7.1.5',exact=True).is_visible()
+                    assert not page.locator('[data-info-section="wp-installation"] .wpi-info-rows').is_visible()
                     radios=page.locator('.wpi-info-choice')
                     radios.first.focus()
-                    for i in range(1,9):
-                        page.keyboard.press('ArrowDown')
+                    for i in range(9):
+                        if i:
+                            page.keyboard.press('ArrowDown')
                         assert radios.nth(i).evaluate('(el)=>el.checked'), (width,i)
-                        assert page.locator('.wpi-info-pane:visible').count()==1
-                        assert page.locator('.wpi-info-pane').nth(i).is_visible()
+                        pane=page.locator('.wpi-info-pane').nth(i)
+                        assert page.locator('.wpi-info-pane:visible').count()==1 and pane.is_visible()
+                        # Every rendered section independently opens and closes, without a new collection.
+                        for j in range(pane.locator('.wpi-info-card').count()):
+                            card=pane.locator('.wpi-info-card').nth(j)
+                            trigger=card.locator('summary')
+                            assert trigger.bounding_box()['height']>=44
+                            assert not card.evaluate('(el)=>el.open')
+                            assert not card.locator('.wpi-info-rows').is_visible()
+                            trigger.focus()
+                            page.keyboard.press('Space')
+                            assert card.evaluate('(el)=>el.open')
+                            assert card.locator('.wpi-info-rows').is_visible()
+                            assert pane.locator('.wpi-info-card[open]').count()==1
+                            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+                            page.keyboard.press('Space')
+                            assert not card.evaluate('(el)=>el.open')
+                        radios.nth(i).focus()
                         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+                    page.locator('label[for="wpi-info-select-wordpress"]').click()
+                    install=page.locator('[data-info-section="wp-installation"]')
+                    install.locator('summary').click()
+                    assert install.get_by_text('WordPress installation path',exact=True).is_visible()
+                    install.locator('summary').click()
+                    assert page.locator('#wpi-info-pane-wordpress .wpi-info-reference').count()>=5
                     page.locator('label[for="wpi-info-select-php"]').click()
-                    assert page.get_by_text('Loaded PHP extensions',exact=True).is_visible()
-                    assert page.get_by_text('OPcache and JIT',exact=True).is_visible()
-                    assert page.get_by_text('PHP handler',exact=True).is_visible()
-                    assert page.locator('#wpi-info-pane-php').locator('.wpi-info-rows > div').count()>=35
-                    assert page.locator('#wpi-info-pane-php .wpi-info-reference').count()>30
-                    if width==1440:
-                        page.locator('#wpi-info-pane-php h4').filter(has_text='Loaded PHP extensions').scroll_into_view_if_needed()
-                        page.screenshot(path=str(output/'wpi-reference-php.png'),full_page=False)
+                    php=page.locator('#wpi-info-pane-php')
+                    assert php.get_by_text('Loaded PHP extensions',exact=True).is_visible()
+                    assert php.get_by_text('OPcache and JIT',exact=True).is_visible()
+                    runtime=php.locator('[data-info-section="wp-php-runtime"]')
+                    runtime.locator('summary').click()
+                    assert runtime.locator('.wpi-info-rows').get_by_text('PHP handler',exact=True).is_visible()
+                    runtime.locator('summary').click()
+                    assert php.locator('.wpi-info-rows > div').count()>=35
+                    assert php.locator('.wpi-info-reference').count()>30
+                    if width==1440 or width==320:
+                        php.scroll_into_view_if_needed()
+                        page.screenshot(path=str(output/f'wpi-cards-php-{width}.png'),full_page=True)
+                        runtime.locator('summary').click()
+                        page.screenshot(path=str(output/f'wpi-cards-php-open-{width}.png'),full_page=True)
+                        runtime.locator('summary').click()
                     page.locator('label[for="wpi-info-select-database"]').click()
-                    assert page.get_by_text('InnoDB buffer pool',exact=True).is_visible()
-                    assert page.get_by_text('Global database server settings',exact=True).is_visible()
+                    db=page.locator('[data-info-section="wp-db-global"]')
+                    assert db.get_by_text('Global database server settings',exact=True).is_visible()
+                    db.locator('summary').click()
+                    assert db.locator('.wpi-info-rows').get_by_text('InnoDB buffer pool',exact=True).is_visible()
                     if width==1440:
-                        page.locator('#wpi-info-pane-database').scroll_into_view_if_needed()
-                        page.screenshot(path=str(output/'wpi-reference-database.png'),full_page=False)
+                        page.screenshot(path=str(output/'wpi-cards-database.png'),full_page=True)
+                    db.locator('summary').click()
                     page.locator('label[for="wpi-info-select-plugins"]').click()
-                    assert page.get_by_text('Developer description: Adds example content management tools.',exact=True).is_visible()
-                    assert page.get_by_role('link',name='Developer website: Example plugin').get_attribute('href')=='https://example.com/product/'
+                    plugins=page.locator('[data-info-section="wp-plugins-active"]')
+                    plugins.locator('summary').click()
+                    assert plugins.get_by_text('Developer description: Adds example content management tools.',exact=True).is_visible()
+                    assert plugins.get_by_role('link',name='Developer website: Example plugin').get_attribute('href')=='https://example.com/product/'
+                    plugins.locator('summary').click()
                     page.locator('label[for="wpi-info-select-wordpress"]').click()
                     if width==1440: page.screenshot(path=str(output/'wpi-workspace-wordpress-desktop.png'),full_page=True)
                     if width==320: page.screenshot(path=str(output/'wpi-workspace-wordpress-mobile.png'),full_page=True)
