@@ -9,9 +9,10 @@ function expect($condition, $message) {
 }
 expect(is_file($plugin), 'Plugin entrypoint exists');
 $source = file_get_contents($plugin);
-foreach (array('Plugin Name: WP Internals by UIBMS', 'Version: 0.0.5', 'Requires at least: 6.4', 'Requires PHP: 7.4', 'Text Domain: wp-internals') as $header) {
+foreach (array('Plugin Name: WP Internals by UIBMS', 'Requires at least: 6.4', 'Requires PHP: 7.4', 'Text Domain: wp-internals') as $header) {
     expect(strpos($source, $header) !== false, 'Header: ' . $header);
 }
+expect(preg_match('/^[ \t]*\*[ \t]*Version:[ \t]*[0-9]+\.[0-9]+\.[0-9]+[ \t]*$/m', $source) === 1, 'Valid semantic version header');
 // Deliberate direct-access guard check in a separate PHP process.
 $command = escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('require ' . var_export($plugin, true) . '; echo "guard_failed";');
 $output = array();
@@ -47,7 +48,7 @@ $vendor = json_decode(file_get_contents($assets . 'uibms-source.json'), true);
 expect(is_array($vendor) && $vendor['bytes'] === filesize($assets . 'uibms.scoped.min.css'), 'Pinned CSS size');
 expect($vendor['sha256'] === hash_file('sha256', $assets . 'uibms.scoped.min.css'), 'Pinned CSS SHA-256');
 expect(is_file($assets . 'UIBMS-LICENSE.txt'), 'Upstream MIT license included');
-foreach (array('src/Admin/Menu.php', 'src/Admin/Dashboard.php', 'src/Diagnostics/Engine.php', 'src/Diagnostics/Storage.php', 'src/Diagnostics/Service.php', 'src/Diagnostics/Core.php', 'src/Admin/CoreText.php') as $relative) {
+foreach (array('src/Admin/Menu.php', 'src/Admin/Dashboard.php', 'src/Diagnostics/Engine.php', 'src/Diagnostics/Storage.php', 'src/Diagnostics/Service.php', 'src/Diagnostics/Core.php', 'src/Admin/CoreText.php', 'src/Diagnostics/Database.php', 'src/Admin/DatabaseText.php') as $relative) {
     $file = dirname($plugin) . '/' . $relative;
     $output = array();
     $code = 0;
