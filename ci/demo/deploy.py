@@ -180,11 +180,15 @@ class Client:
     def __init__(self):
         self.jar = http.cookiejar.CookieJar()
         self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}), Redirect(), urllib.request.HTTPCookieProcessor(self.jar))
-    def request(self, target, data=None, kind=None):
+    def request(self, target, data=None, kind=None, referer=None, stage='page request'):
         target = url(target)
         headers = {"User-Agent": "WPInternals-demo-deployer/1", "Cache-Control": "no-cache", "Accept-Encoding": "identity"}
         if kind:
             headers["Content-Type"] = kind
+        if referer is not None:
+            headers["Referer"] = url(referer)
+        if data is not None:
+            headers["Origin"] = ORIGIN
         req = urllib.request.Request(target, data=data, headers=headers)
         try:
             with self.http.open(req, timeout=60) as response:
@@ -194,7 +198,20 @@ class Client:
                 require(len(body) <= LIMIT, "Response exceeded safety limit.")
                 return body
         except urllib.error.HTTPError as error:
-            raise Stop("WordPress HTTP request failed (status %d)." % error.code) from None
+            detail = "request rejected"
+            if error.code == 403:
+                sample = error.read(131072).decode("utf-8", errors="replace").lower()
+                if "the link you followed has expired" in sample or "are you sure you want to do this" in sample:
+                    detail = "response indicates WordPress nonce/request validation"
+                elif "not allowed to install plugins" in sample or "not allowed to upload plugins" in sample:
+                    detail = "response indicates plugin installation permission restriction"
+                elif "mod_security" in sample or "modsecurity" in sample:
+                    detail = "response identifies ModSecurity"
+                elif "wordfence" in sample and ("blocked" in sample or "forbidden" in sample):
+                    detail = "response indicates Wordfence restriction"
+                elif "cloudflare" in sample and ("access denied" in sample or "challenge" in sample):
+                    detail = "response indicates Cloudflare restriction"
+            raise Stop("%s: HTTP %d (%s)." % (stage, error.code, detail)) from None
         except (urllib.error.URLError, TimeoutError, OSError):
             raise Stop("WordPress TLS/network request failed or timed out.") from None
     @staticmethod
@@ -245,7 +262,7 @@ class Client:
                     if isinstance(value, str) and len(value) <= 2048:
                         fields[name] = value
             data = urllib.parse.urlencode(fields).encode()
-            body = self.request(target, data, "application/x-www-form-urlencoded")
+            body = self.request(target, data, "application/x-www-form-urlencoded", referer="/wp-login.php", stage="WordPress login")
             if any(c.name.startswith("wordpress_logged_in_") for c in self.jar):
                 return None
             return self.login_result(body)
@@ -267,9 +284,12 @@ class Client:
         print("PASS: native plugin list and ZIP installer accessible.", flush=True)
         return current
     def install(self, version, raw, current):
-        form, fields = upload_form(Page(self.request("/wp-admin/plugin-install.php?tab=upload")))
+        installer = "/wp-admin/plugin-install.php?tab=upload"
+        form, fields = upload_form(Page(self.request(installer, stage="Load native upload form")))
         body, kind = multipart(fields, "wp-internals-" + version + ".zip", raw)
-        page = Page(self.request(form, body, kind))
+        print("Submitting authenticated native ZIP upload.", flush=True)
+        page = Page(self.request(form, body, kind, referer=installer, stage="Native ZIP upload"))
+        print("Native upload response received; checking replacement confirmation.", flush=True)
         direction = "update-plugin" if version == TARGET else "downgrade-plugin"
         link = overwrite_link(page, direction)
         if link:
@@ -277,7 +297,8 @@ class Client:
             again = self.plugin_state()
             require(again and again["version"] == current["version"] and again["active"] == current["active"],
                     "Plugin changed during deployment; replacement refused.")
-            self.request(link)
+            print("Confirming replacement of exact plugin.", flush=True)
+            self.request(link, referer=form, stage="Native replacement confirmation")
         after = self.plugin_state()
         require(after and after["version"] == version, "Plugin ZIP installation not confirmed.")
         print("PASS: installed plugin version " + version + ".", flush=True)
@@ -371,6 +392,10 @@ def main():
                     c.request(action_link(now["links"], "deactivate"))
                     require(not c.plugin_state()["active"], "Recovery deactivation not confirmed.")
                     print("Newly activated WP Internals deactivated; no plugin files deleted.", flush=True)
+                elif current and now and now["version"] == current["version"] and now["active"] == current["active"]:
+                    if current["active"] and previous:
+                        c.verify(old_assets, previous)
+                    print("Original version and activation state confirmed unchanged.", flush=True)
                 else:
                     print("No safe automatic recovery action identified. Inspect demo manually.", flush=True)
             except Exception:
