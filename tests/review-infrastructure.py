@@ -1,5 +1,5 @@
 from pathlib import Path
-import os, subprocess
+import os, subprocess, json, urllib.parse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1]
 output=Path(os.environ.get("WPI_REVIEW_OUTPUT","/mnt/data"))
@@ -12,8 +12,10 @@ def inline(html):
         html=html.replace('<link rel="stylesheet" href="'+path+'">','<style>'+(root/path).read_text()+'</style>')
     path="wp-internals/assets/js/infrastructure.js"
     return html.replace('<script src="'+path+'"></script>','<script>'+(root/path).read_text()+'</script>')
-def fixture(mode,sample=0):
-    return inline(subprocess.check_output(["php",str(root/"tests/infrastructure-fixture.php"),mode,str(sample)],text=True))
+def fixture(mode,sample=0,format="page"):
+    return inline(subprocess.check_output(["php",str(root/"tests/infrastructure-fixture.php"),mode,str(sample),format],text=True))
+def response(mode,sample,format):
+    return subprocess.check_output(["php",str(root/"tests/infrastructure-fixture.php"),mode,str(sample),format],text=True)
 def no_overflow(page):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
     assert page.evaluate("()=>{const r=document.querySelector('#wpi-dashboard');return r.scrollWidth<=r.clientWidth+1}")
@@ -46,13 +48,25 @@ with sync_playwright() as p:
                 assert pane.is_visible() and page.locator(".wpi-infra-pane:visible").count()==1
                 assert pane.locator("header.panel").is_visible()
                 no_overflow(page)
-                for j in range(pane.locator("details[data-infra-detail]").count()):
-                    detail=pane.locator("details[data-infra-detail]").nth(j); summary=detail.locator("summary")
+                for j in range(pane.locator("details.wpi-infra-detail").count()):
+                    detail=pane.locator("details.wpi-infra-detail").nth(j); summary=detail.locator(":scope > summary")
                     assert summary.bounding_box()["height"]>=44
                     opened=detail.evaluate("el=>el.open")
                     summary.focus();page.keyboard.press("Space")
                     assert detail.evaluate("el=>el.open")!=opened
                     no_overflow(page)
+                    if detail.evaluate("el=>el.open"):
+                        table=detail.locator(":scope > .wpi-infra-detail-body > .wpi-infra-tech-table")
+                        assert table.count()<=1
+                        if table.count():
+                            assert table.locator("thead th").all_text_contents()==["Measurement","Value","Scope","Explanation"]
+                            assert all(v not in ["Not available","Not measured","Not verified","Restricted"] for v in table.locator("tbody td:nth-child(2)").all_text_contents())
+                        missing=detail.locator(".wpi-infra-missing")
+                        if missing.count():
+                            assert not missing.evaluate("el=>el.open")
+                            missing.locator(":scope > summary").focus();page.keyboard.press("Space");assert missing.evaluate("el=>el.open")
+                            no_overflow(page);page.keyboard.press("Space");assert not missing.evaluate("el=>el.open")
+                        summary.focus()
                     page.keyboard.press("Space");assert detail.evaluate("el=>el.open")==opened
                 if width in [320,1280] and mode=="sample":
                     choices.nth(i).evaluate("el=>el.blur()")
@@ -69,32 +83,86 @@ with sync_playwright() as p:
                 assert gauges.first.get_by_text("Current cgroup",exact=True).is_visible()
                 assert gauges.nth(2).get_by_text("WordPress filesystem",exact=True).is_visible()
             page.close()
-    # Verify live behavior against same-origin simulated HTTP responses using the real client script.
+    # Settings navigation and exact approved initial preferences at each viewport.
+    for width in [320,768,1280,1440]:
+        page=browser.new_page(viewport={"width":width,"height":1000},color_scheme="dark",reduced_motion="reduce")
+        page.set_content(fixture("settings"))
+        assert page.locator('[name="wpi_default_live"]').is_checked()
+        assert page.locator("#wpi-settings-duration-seconds").input_value()=="30"
+        assert page.locator('[name="wpi_missing_open"][value="0"]').is_checked()
+        for sec in ["monitoring","display","privacy","integrations"]:
+            page.locator('label[for="wpi-settings-select-'+sec+'"]').click()
+            assert page.locator("#wpi-settings-pane-"+sec).is_visible()
+            assert page.locator(".wpi-infra-settings-pane:visible").count()==1
+            no_overflow(page);passed+=1
+        page.locator('label[for="wpi-settings-select-monitoring"]').click()
+        if width in [320,1440]:page.screenshot(path=str(output/f"wpi-infrastructure-settings-{width}.png"),full_page=True)
+        page.close()
+    # Actual compact controls and native disclosure using same-origin fixture fragments.
+    api="https://example.invalid/wp-admin/admin-post.php"
     page=browser.new_page(viewport={"width":1280,"height":1000})
     posts=[]
-    first=fixture("sample",0);second=fixture("sample",1);third=fixture("sample",2)
+    first=fixture("empty",0,"live")
     def handler(route):
-        if route.request.url!=endpoint:route.abort();return
-        if route.request.method=="POST":
-            body=route.request.post_data or ""
-            assert "wpi_infra_nonce" in body and "fixture-nonce" in body and "wpi_infra_action" in body
-            posts.append(body);route.fulfill(status=200,content_type="text/html",body=second if len(posts)==1 else third)
-        else:route.fulfill(status=200,content_type="text/html",body=first)
-    page.route("**/*",handler);page.goto(endpoint)
-    assert not posts
-    page.locator('label[for="wpi-infra-select-system"]').click()
-    summary=page.locator('[data-infra-detail="processor"] summary');summary.click()
-    assert not summary.evaluate("el=>el.parentElement.open")
-    page.locator("#wpi-infra-live").check()
+        if route.request.url==endpoint and route.request.method=="GET":
+            route.fulfill(status=200,content_type="text/html",body=first);return
+        if route.request.url==api and route.request.method=="POST":
+            fields=urllib.parse.parse_qs(route.request.post_data or "")
+            assert fields["action"]==["wpi_infra_sample"] and fields["wpi_infra_nonce"]==["fixture-nonce"]
+            mode=fields["wpi_infra_sample"][0];assert mode in ["full","fast","storage"]
+            posts.append(mode);route.fulfill(status=200,content_type="application/json",body=response("sample",len(posts),mode));return
+        route.abort()
+    page.route("**/*",handler)
+    page.clock.install()
+    page.goto(endpoint)
+    assert page.locator("#wpi-infra-live").is_checked()
+    assert page.locator("#wpi-infra-interval-label").inner_text()=="30 s"
     page.wait_for_function("document.getElementById('wpi-infra-snapshot').dataset.time.includes('12:00:01')")
-    assert len(posts)==1
-    assert page.locator("#wpi-infra-pane-system").is_visible() and not summary.evaluate("el=>el.parentElement.open")
+    assert posts==["full"],posts
+    page.locator('label[for="wpi-infra-select-limits"]').click()
+    summary=page.locator('[data-infra-detail="limits-cpu"] > summary')
+    missing=page.locator('[data-infra-detail="limits-cpu-unavailable"]')
+    if missing.count():missing.locator(":scope > summary").click()
+    page.locator("#wpi-infra-interval > summary").click()
+    assert page.locator("#wpi-infra-duration-seconds").is_visible()
+    page.locator("#wpi-infra-duration-seconds").fill("0")
+    assert page.locator("#wpi-infra-apply").is_disabled()
+    page.locator("#wpi-infra-duration-seconds").fill("1")
+    page.locator("#wpi-infra-apply").click()
+    assert page.locator("#wpi-infra-interval-label").inner_text()=="1 s"
+    assert not page.locator("#wpi-infra-interval").evaluate("el=>el.open")
+    page.clock.run_for(1250)
+    page.wait_for_function("document.getElementById('wpi-infra-fast-time').textContent.includes('12:00:02')")
+    assert posts==["full","fast"],posts
+    assert page.locator("#wpi-infra-snapshot").get_attribute("data-time").endswith("12:00:01 UTC")
+    assert page.locator("#wpi-infra-pane-limits").is_visible()
+    page.locator("#wpi-infra-live").uncheck()
+    page.clock.run_for(3000);assert len(posts)==2
+    # Manual survey works with live disabled, survives manual full refresh.
+    page.locator('label[for="wpi-infra-select-storage"]').click()
+    page.locator('button[value="storage"]').click()
+    page.wait_for_function("document.getElementById('wpi-infra-storage-survey').dataset.surveyTime.includes('12:00:03')")
+    assert posts[-1]=="storage"
+    page.locator('button[value="refresh"]').click()
+    page.wait_for_function("document.getElementById('wpi-infra-snapshot').dataset.time.includes('12:00:04')")
+    assert page.locator("#wpi-infra-storage-survey").get_attribute("data-survey-time").endswith("12:00:03 UTC")
     page.locator('label[for="wpi-infra-select-history"]').click()
     assert page.locator("#wpi-infra-history svg").is_visible()
-    assert "2 / 12 samples" in page.locator("#wpi-infra-history-count").inner_text()
-    page.locator("#wpi-infra-live").uncheck()
-    assert page.locator("#wpi-infra-live-status").inner_text()=="Monitoring off"
+    assert "4 / 12 samples" in page.locator("#wpi-infra-history-count").inner_text()
+    page.locator("#wpi-infra-interval > summary").click()
+    page.locator("#wpi-infra-default").click()
+    page.locator("#wpi-infra-apply").click()
+    assert page.locator("#wpi-infra-interval-label").inner_text()=="30 s"
     page.close()
+    # Open compact picker at the narrowest viewport with saved live off; no overflow.
+    for width in [320,768,1440]:
+        page=browser.new_page(viewport={"width":width,"height":1000})
+        html=fixture("vps")
+        page.route("**/*",lambda route:route.fulfill(status=200,content_type="text/html",body=html) if route.request.url==endpoint else route.abort())
+        page.goto(endpoint);page.locator('label[for="wpi-infra-select-limits"]').click()
+        page.locator("#wpi-infra-interval > summary").click();no_overflow(page)
+        if width in [320,1440]:page.screenshot(path=str(output/f"wpi-infrastructure-picker-{width}.png"),full_page=True)
+        page.close();passed+=1
     # Actual dashboard route: real PHP collection on explicit POST, no data on GET.
     for mode in ["empty","sample"]:
         html=inline(subprocess.check_output(["php",str(root/"tests/render-dashboard.php"),"infrastructure",mode],text=True))
@@ -104,4 +172,4 @@ with sync_playwright() as p:
         assert bool(page.locator("#wpi-infra-snapshot").get_attribute("data-time"))==(mode=="sample")
         no_overflow(page);page.close()
     browser.close()
-    print(f"PASS: {passed} infrastructure category/viewport cases, real dashboard GET/POST, explicit live snapshots, session history, restricted and missing readings.")
+    print(f"PASS: {passed} infrastructure category/viewport cases, settings, real dashboard GET/POST, default live, one-second fast snapshots, manual survey preservation, and session history.")

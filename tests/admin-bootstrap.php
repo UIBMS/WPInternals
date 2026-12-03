@@ -68,7 +68,7 @@ if ($context !== 'site') {
     printf("PASS: %s context excluded.\n", $context);
     exit(0);
 }
-expect(array_keys($actions) === array('admin_menu', 'admin_post_wpi_run_diagnostics'), 'Only site admin hooks registered');
+expect(array_keys($actions) === array('admin_menu', 'admin_post_wpi_run_diagnostics', 'admin_post_wpi_infra_sample'), 'Only site admin hooks registered');
 $_SERVER['REQUEST_METHOD'] = 'POST';
 try {
     $actions['admin_post_wpi_run_diagnostics'][0]();

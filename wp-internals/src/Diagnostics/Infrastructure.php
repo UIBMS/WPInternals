@@ -203,14 +203,14 @@ final class Infrastructure
         return array(($last[0]-$first[0])/$elapsed,($last[1]-$first[1])/$elapsed);
     }
 
-    public static function collect(bool $storage = false): array
+    public static function collect(bool $storage = false,bool $fast = false): array
     {
         if (!self::permitted()) { return array(); }
         $out=array('time'=>gmdate('Y-m-d H:i:s') . ' UTC', 'cpu'=>null, 'memory'=>null,'swap'=>null,'disk'=>null,
             'cg_cpu'=>null,'cg_memory'=>null,'cg_processes'=>null,'throttles'=>null,'uptime'=>null,'load'=>null,
             'cores'=>null,'os'=>PHP_OS_FAMILY,'php'=>PHP_VERSION,'sapi'=>PHP_SAPI,
             'web'=>self::text($_SERVER['SERVER_SOFTWARE']??null),'php_limit'=>function_exists('ini_get')?self::text(ini_get('memory_limit')):null,
-            'php_peak'=>memory_get_peak_usage(true),'cache'=>self::cache(),'survey'=>null,'cg_visible'=>false,'network'=>null,'io'=>null);
+            'php_peak'=>memory_get_peak_usage(true),'cache'=>$fast?array():self::cache(),'survey'=>null,'cg_visible'=>false,'network'=>null,'io'=>null);
         if (PHP_OS_FAMILY === 'Linux') {
             $dir=self::cgroup(); $out['cg_visible']=$dir!==null;
             $mem=self::pairs(self::read('/proc/meminfo'));
@@ -228,14 +228,16 @@ final class Infrastructure
                 if ($n>0) { $out['cores']=$n; }
             }
             $quota=null; $cgFirst=array(); $cgStart=microtime(true); $ioFirst=null;
-            $netFirst=self::networkCounters(self::read('/proc/net/dev')); $netStart=microtime(true);
+            $netFirst=$fast?null:self::networkCounters(self::read('/proc/net/dev')); $netStart=microtime(true);
             if ($dir!==null) {
                 $quota=self::quota(self::read($dir.'/cpu.max'));
-                $cgFirst=self::pairs(self::read($dir.'/cpu.stat')); $ioFirst=self::ioCounters(self::read($dir.'/io.stat'));
+                $cgFirst=self::pairs(self::read($dir.'/cpu.stat')); $ioFirst=$fast?null:self::ioCounters(self::read($dir.'/io.stat'));
                 $used=self::number(self::read($dir.'/memory.current')); $limit=self::number(self::read($dir.'/memory.max'));
                 if ($used!==null) { $out['cg_memory']=self::metric('Current cgroup','cgroup v2 memory.current / memory.max',$used,$limit,self::percent($used,$limit)); }
-                $used=self::number(self::read($dir.'/pids.current')); $limit=self::number(self::read($dir.'/pids.max'));
-                if ($used!==null) { $out['cg_processes']=self::metric('Current cgroup','cgroup v2 pids.current / pids.max',$used,$limit,self::percent($used,$limit)); }
+                if (!$fast) {
+                    $used=self::number(self::read($dir.'/pids.current')); $limit=self::number(self::read($dir.'/pids.max'));
+                    if ($used!==null) { $out['cg_processes']=self::metric('Current cgroup','cgroup v2 pids.current / pids.max',$used,$limit,self::percent($used,$limit)); }
+                }
                 $out['throttles']=$cgFirst['nr_throttled']??null;
             }
             // One short, explicit sampling interval, no persistent baseline or worker.
@@ -252,12 +254,16 @@ final class Infrastructure
                     }
                     $out['throttles']=$last['nr_throttled']??$out['throttles'];
                 }
-                $out['network']=self::rates($netFirst,self::networkCounters(self::read('/proc/net/dev')),microtime(true)-$netStart);
-                if ($dir!==null) { $out['io']=self::rates($ioFirst,self::ioCounters(self::read($dir.'/io.stat')),microtime(true)-$cgStart); }
+                if (!$fast) {
+                    $out['network']=self::rates($netFirst,self::networkCounters(self::read('/proc/net/dev')),microtime(true)-$netStart);
+                    if ($dir!==null) { $out['io']=self::rates($ioFirst,self::ioCounters(self::read($dir.'/io.stat')),microtime(true)-$cgStart); }
+                }
             }
+            if ($fast) { $out['time']=gmdate('Y-m-d H:i:s').' UTC'; return $out; }
             $up=self::read('/proc/uptime');
             if ($up!==null && preg_match('/\A([0-9]+(?:\.[0-9]+)?)[ \t]/',$up,$m)) { $out['uptime']=self::number($m[1]); }
         }
+        if ($fast) { $out['time']=gmdate('Y-m-d H:i:s').' UTC'; return $out; }
         if (function_exists('sys_getloadavg')) {
             try { $load=@sys_getloadavg(); if (is_array($load) && count($load)===3 && !in_array(null,array_map(array(self::class,'number'),$load),true)) { $out['load']=$load; } } catch (\Throwable $e) {}
         }
@@ -271,6 +277,7 @@ final class Infrastructure
             } catch (\Throwable $e) {}
         }
         if ($storage) { try { $out['survey']=self::survey(); } catch (\Throwable $e) { $out['survey']=array('entries'=>0,'files'=>0,'categories'=>array(),'partial'=>true,'restricted'=>true); } }
+        $out['time']=gmdate('Y-m-d H:i:s').' UTC';
         return $out;
     }
 

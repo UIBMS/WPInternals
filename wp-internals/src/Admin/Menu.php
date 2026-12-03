@@ -10,7 +10,7 @@ final class Menu
 {
     const CAPABILITY = 'manage_options';
     const SLUG = 'wp-internals';
-    const VERSION = '0.0.17';
+    const VERSION = '0.0.18';
 
     public static function register($pluginFile)
     {
@@ -54,7 +54,7 @@ final class Menu
                 array('wp-internals-custom'),
                 self::VERSION
             );
-            if (($_GET['wpi_view']??'')==='infrastructure' && current_user_can('view_site_health_checks')) {
+            if (($_GET['wpi_view']??'')==='infrastructure' && current_user_can('view_site_health_checks') && (!is_multisite() || is_super_admin())) {
                 wp_enqueue_script('wp-internals-infrastructure', plugins_url('assets/js/infrastructure.js',$pluginFile), array(),self::VERSION,true);
             }
         });
@@ -68,7 +68,7 @@ final class Menu
         }
 
         require_once __DIR__ . '/Dashboard.php';
-        if (($_GET['wpi_view']??'')==='infrastructure') {
+        if (in_array($_GET['wpi_view']??'',array('infrastructure','settings'),true)) {
             Dashboard::render();
             return;
         }

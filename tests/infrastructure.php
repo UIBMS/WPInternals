@@ -1,7 +1,7 @@
 <?php
 // Isolated contracts: no external network, provider credentials or real WordPress changes.
 define('ABSPATH', dirname(__DIR__).'/');
-$allowed=true;$multi=false;$super=false;$calls=0;$actions=array();$scripts=array();$styles=array();
+$allowed=true;$multi=false;$super=false;$calls=0;$actions=array();$scripts=array();$styles=array();$prefs=array();$writes=0;$nonceValid=false;
 function current_user_can($cap){return $GLOBALS['allowed']&&in_array($cap,array('manage_options','view_site_health_checks'),true);}
 function is_multisite(){return $GLOBALS['multi'];}
 function is_super_admin(){return $GLOBALS['super'];}
@@ -12,8 +12,14 @@ function esc_html($s){return htmlspecialchars((string)$s,ENT_QUOTES|ENT_SUBSTITU
 function number_format_i18n($v,$n=0){return number_format($v,$n);}
 function admin_url($p){return 'https://example.invalid/wp-admin/'.$p;}
 function esc_url($s){return esc_html($s);}
-function wp_nonce_field($action,$name,$referer){expect($action==='wpi_infra_snapshot'&&$name==='wpi_infra_nonce'&&!$referer,'Scoped nonce field');echo '<input name="wpi_infra_nonce" value="fixture" type="hidden">';}
-function check_admin_referer($action,$name){throw new RuntimeException('Invalid fixture nonce');}
+function wp_nonce_field($action,$name,$referer){expect((($action==='wpi_infra_snapshot'&&$name==='wpi_infra_nonce')||($action==='wpi_infrastructure_settings'&&$name==='wpi_settings_nonce'))&&!$referer,'Scoped nonce field');echo '<input name="'.esc_html($name).'" value="fixture" type="hidden">';}
+function check_admin_referer($action,$name){if(!$GLOBALS['nonceValid'])throw new RuntimeException('Invalid fixture nonce');}
+function get_current_user_id(){return 42;}
+function get_user_option($key){expect($key==='wpi_infrastructure_preferences','Only dedicated user option');return $GLOBALS['prefs'];}
+function update_user_option($user,$key,$value,$global){expect($user===42&&$key==='wpi_infrastructure_preferences'&&$global===false,'Only current site-specific user option');$GLOBALS['prefs']=$value;++$GLOBALS['writes'];return true;}
+class JsonResponse extends RuntimeException { public $data;public $success;public function __construct($success,$data,$code){parent::__construct('JSON',$code);$this->success=$success;$this->data=$data;} }
+function wp_send_json_error($data,$code=200){throw new JsonResponse(false,$data,$code);}
+function wp_send_json_success($data,$code=200){throw new JsonResponse(true,$data,$code);}
 function add_menu_page(...$args){return 'toplevel_page_wp-internals';}
 function add_action($name,$callback){$GLOBALS['actions'][$name][]=$callback;}
 function plugins_url($path,$file){return 'https://example.invalid/wp-content/plugins/wp-internals/'.$path;}
@@ -26,6 +32,7 @@ require ABSPATH.'wp-internals/src/Admin/Menu.php';
 use UIBMS\WPInternals\Diagnostics\Infrastructure as C;
 use UIBMS\WPInternals\Admin\Infrastructure as UI;
 use UIBMS\WPInternals\Admin\Menu;
+use UIBMS\WPInternals\Admin\InfrastructureSettings as S;
 expect(C::number('0')===0.0&&C::number("32\n")===32.0&&C::number('max')===null&&C::number('-1')===null&&C::number('1e10')===null,'Strict numeric values and unlimited sentinel');
 expect(C::percent(0,100)===0.0&&C::percent(1,0)===null&&C::percent(12,10)===120.0,'Zero, unavailable denominator and over-limit values');
 expect(C::pairs("MemTotal: 1024 kB\nMemAvailable: 512 kB\nSwapTotal: 0 kB\nusage_usec 125\n")===array('MemTotal'=>1048576.0,'MemAvailable'=>524288.0,'SwapTotal'=>0.0,'usage_usec'=>125.0),'OS and cgroup counters; correct binary units');
@@ -66,4 +73,31 @@ $_GET['wpi_view']='overview';$enqueue('toplevel_page_wp-internals');expect(!$scr
 $_GET['wpi_view']='infrastructure';$enqueue('index.php');expect(!$scripts,'No live-view assets on unrelated admin screens');
 $allowed=false;$enqueue('toplevel_page_wp-internals');expect(!$scripts,'No script without capability');
 $allowed=true;$enqueue('toplevel_page_wp-internals');expect(count($scripts)===1&&$scripts[0][0]==='wp-internals-infrastructure'&&$scripts[0][3]===Menu::VERSION&&$scripts[0][4]===true,'Only scoped footer script on infrastructure route');
-echo "PASS: infrastructure authorization, GET/nonce guards, real snapshot, scopes, CPU/memory/network/cgroup parsers, bounded survey and admin-only assets.\n";
+expect(S::defaults()===array('live'=>true,'interval'=>30,'missing_open'=>false),'Approved defaults');
+expect(S::validInterval(1)&&S::validInterval(359999)&&!S::validInterval(0)&&!S::validInterval(360000)&&!S::validInterval('1'),'Strict duration bound');
+$p=array('wpi_duration_hours'=>'00','wpi_duration_minutes'=>'00','wpi_duration_seconds'=>'01','wpi_default_live'=>'1','wpi_missing_open'=>'1');
+expect(S::parse($p)===array('live'=>true,'interval'=>1,'missing_open'=>true),'One-second user preference');
+foreach(array('0','-1','1e1','60','1.5',array('1')) as $bad){$x=$p;$x['wpi_duration_seconds']=$bad;expect(S::parse($x)===null,'Reject invalid seconds');}
+$x=$p;$x['wpi_duration_hours']='99';$x['wpi_duration_minutes']='59';$x['wpi_duration_seconds']='59';expect(S::parse($x)['interval']===359999,'Maximum valid duration');
+$x=$p;$x['wpi_default_live']=array('1');expect(S::parse($x)===null,'Reject forged preference');
+expect(S::normalize(array('live'=>'false','interval'=>0,'missing_open'=>3))===S::defaults(),'Invalid stored preferences fall back');
+$_SERVER['REQUEST_METHOD']='GET';$_POST=array();ob_start();S::render();$settings=ob_get_clean();expect($writes===0&&strpos($settings,'wpi-settings-heading')!==false,'Settings GET no write');
+$_SERVER['REQUEST_METHOD']='POST';$_POST=$p+array('wpi_settings_action'=>'save');
+try{S::render();expect(false,'Settings nonce required');}catch(RuntimeException $e){expect($writes===0,'No settings mutation before nonce');}
+$nonceValid=true;ob_start();S::render();$settings=ob_get_clean();expect($writes===1&&S::read()['interval']===1&&strpos($settings,'Preferences saved.')!==false,'Authorized per-admin save');
+$allowed=false;ob_start();S::render();ob_end_clean();expect($writes===1,'Unauthorized settings save blocked');$allowed=true;
+$_POST=array('wpi_settings_action'=>'restore');ob_start();S::render();ob_end_clean();expect($writes===2&&S::read()===S::defaults(),'Explicit restore defaults');
+$_SERVER['REQUEST_METHOD']='GET';$_POST=array();
+$before=$calls;$fast=C::collect(true,true);expect($calls===$before&&isset($fast['time'])&&$fast['cache']===array()&&$fast['survey']===null&&$fast['disk']===null&&$fast['network']===null&&$fast['io']===null,'Fast compute collection skips cache, disk, network and survey');
+$payload=UI::payload($fast,'fast',S::defaults());expect(isset($payload['gauges']['cpu'],$payload['gauges']['memory'],$payload['gauges']['swap'])&&!isset($payload['markup']),'Fast fragment excludes full dashboard');
+$payload=UI::payload($data,'full',S::defaults());expect(strpos($payload['markup'],'class="wpi-infra-tech-table"')!==false&&strpos($payload['markup'],'Unavailable readings (')!==false,'Available-first technical table and disclosure');
+$allowed=false;try{UI::handleSample();expect(false,'Unauthorized endpoint');}catch(JsonResponse $e){expect(!$e->success&&$e->getCode()===403,'Denied sample endpoint');}$allowed=true;
+try{UI::handleSample();expect(false,'GET endpoint denied');}catch(JsonResponse $e){expect($e->getCode()===405,'Sample POST only');}
+$_SERVER['REQUEST_METHOD']='POST';$_POST=array('wpi_infra_sample'=>'fast');$nonceValid=false;
+try{UI::handleSample();expect(false,'Invalid sample nonce');}catch(RuntimeException $e){expect(!($e instanceof JsonResponse)&&$calls===$before,'Nonce guard before sampler');}
+$nonceValid=true;$_POST['wpi_infra_sample']=array('fast');
+try{UI::handleSample();expect(false,'Forged mode');}catch(JsonResponse $e){expect($e->getCode()===400,'Strict sample allowlist');}
+$_POST['wpi_infra_sample']='fast';
+try{UI::handleSample();expect(false,'Sample must emit JSON');}catch(JsonResponse $e){expect($e->success&&$e->data['mode']==='fast'&&$calls===$before,'Authorized compute sample');}
+$_GET['wpi_view']='settings';$enqueue('toplevel_page_wp-internals');expect(count($scripts)===1,'No live script on Settings');
+echo "PASS: infrastructure parsers, permissions, bounded surveys, typed availability, settings/nonce/restore, fast sample isolation and scoped assets.\n";
