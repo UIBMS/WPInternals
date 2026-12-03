@@ -1,7 +1,7 @@
 name: Site Information UI preview review
 on:
   push:
-    branches: ['ux/category-header-cards']
+    branches: ['ux/component-label-cleanup']
     paths:
       - 'wp-internals/**'
       - 'tests/**'
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   review:
-    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/ux/category-header-cards'
+    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/ux/component-label-cleanup'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -57,14 +57,14 @@ jobs:
           assert subprocess.check_output(["git","rev-parse",target["source_commit"]+":wp-internals"],text=True).strip() == plugin_tree
           for version, digest in release["recovery"].items():
               checked_zip(Path("ci/demo/recovery") / ("wp-internals-"+version+".zip"), version, digest)
-          previous = "2a9fd064a5c79d2b03415020f23decd74a484b5b"
+          previous = "35f0d014bf7a678bb9c84597413bf4272613f5dc"
           paths = set(subprocess.check_output(["git","ls-tree","-r","--name-only",previous,"wp-internals"],text=True).splitlines())
-          with zipfile.ZipFile("ci/demo/recovery/wp-internals-0.0.14.zip") as archive:
+          with zipfile.ZipFile("ci/demo/recovery/wp-internals-0.0.15.zip") as archive:
               names = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
               assert len(names) == len(set(names)) and set(names) == paths
               for name in names:
                   assert archive.read(name) == subprocess.check_output(["git","show",previous+":"+name])
-          print("PASS: exact v0.0.15 target tree and all recovery ZIPs; v0.0.14 recovery bytes equal previous source.")
+          print("PASS: exact v0.0.16 target tree and all recovery ZIPs; v0.0.15 recovery bytes equal previous source.")
           PY
       - name: Set up Chromium fixture dependencies
         run: |
