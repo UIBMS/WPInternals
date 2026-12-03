@@ -20,7 +20,13 @@
         const read=v=>v!==''&&Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;
         const next={time:el.dataset.time,cpu:read(el.dataset.cpu),memory:read(el.dataset.memory),cpuScope:el.dataset.cpuScope,memoryScope:el.dataset.memoryScope};
         if(samples.length&&samples[samples.length-1].time===next.time)return;
-        if(samples.length&&(samples[samples.length-1].cpuScope!==next.cpuScope||samples[samples.length-1].memoryScope!==next.memoryScope))samples=[];
+        // A missing reading is a gap, not evidence that the measurement scope changed.
+        if(samples.length){
+            const last=samples[samples.length-1];
+            if(next.cpu===null)next.cpuScope=last.cpuScope;
+            if(next.memory===null)next.memoryScope=last.memoryScope;
+            if((next.cpu!==null&&last.cpuScope&&last.cpuScope!==next.cpuScope)||(next.memory!==null&&last.memoryScope&&last.memoryScope!==next.memoryScope))samples=[];
+        }
         samples.push(next); if(samples.length>MAX_SAMPLES)samples.shift();
     }
     function history(){

@@ -27,7 +27,8 @@ with sync_playwright() as p:
             page.route("**/*",lambda route:route.fulfill(status=200,content_type="text/html",body=html) if route.request.url==endpoint else route.abort())
             page.goto(endpoint)
             no_overflow(page)
-            assert page.locator("#wpi-dashboard").evaluate("el=>getComputedStyle(el).colorScheme") in ["light","only light"]
+            scheme=page.locator("#wpi-dashboard").evaluate("el=>getComputedStyle(el).colorScheme")
+            assert "light" in scheme.split() and "dark" not in scheme.split(),scheme
             if mode=="denied":
                 assert page.get_by_text("Infrastructure information is restricted",exact=True).is_visible()
                 assert page.locator("#wpi-infra-refresh").count()==0
