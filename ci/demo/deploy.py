@@ -164,7 +164,7 @@ def checked_zip(path, version, digest):
         require(re.search(rb"(?m)^\s*\*\s*Version:\s*" + re.escape(version.encode()) + rb"\s*$", z.read(PLUGIN)),
                 "Unexpected plugin version in ZIP.")
         require(z.testzip() is None, "ZIP integrity failed.")
-        assets = {Path(n).name: hashlib.sha256(z.read(n)).hexdigest() for n in names if n.startswith("wp-internals/assets/css/") and n.endswith(".css")}
+        assets = {Path(n).name: hashlib.sha256(z.read(n)).hexdigest() for n in names if (n.startswith("wp-internals/assets/css/") and n.endswith(".css")) or n == "wp-internals/assets/js/infrastructure.js"}
     return raw, assets
 
 def multipart(fields, filename, data):
@@ -332,6 +332,28 @@ class Client:
             info = Page(self.request("/wp-admin/admin.php?page=wp-internals&wpi_view=site_info"))
             require("wpi-health-heading" in health.ids and "wpi-info-heading" in info.ids,
                     "New Site Health and Site Information screens not confirmed.")
+        require("wp-internals-infrastructure-js" not in page.ids, "Unexpected infrastructure script on Overview.")
+        if "infrastructure.js" in assets:
+            target = "/wp-admin/admin.php?page=wp-internals&wpi_view=infrastructure"
+            infra = Page(self.request(target))
+            require("wpi-infra-heading" in infra.ids and "wpi-infra-panes" in infra.ids, "Infrastructure screen not confirmed.")
+            require(not infra.ids.get("wpi-infra-snapshot", {}).get("data-time"), "Infrastructure collected implicitly on GET.")
+            for section in ("overview","system","storage","limits","cache","network","history"):
+                require("wpi-infra-pane-"+section in infra.ids, "Infrastructure category not confirmed.")
+            script = url(infra.ids.get("wp-internals-infrastructure-js", {}).get("src", ""))
+            require(urllib.parse.urlsplit(script).path == "/wp-content/plugins/wp-internals/assets/js/infrastructure.js", "Unexpected infrastructure script URL.")
+            require(hashlib.sha256(self.request(script)).hexdigest() == assets["infrastructure.js"], "Infrastructure script differs from reviewed ZIP.")
+            # One explicit, authorized read-only snapshot on the demo. No storage survey, service probe, credentials or metric values logged.
+            forms = [f for f in infra.forms if f["attrs"].get("id") == "wpi-infra-refresh"]
+            require(len(forms) == 1 and forms[0]["attrs"].get("method","").lower()=="post", "Infrastructure snapshot form unavailable.")
+            action, q = endpoint(forms[0]["attrs"].get("action",""), "/wp-admin/admin.php", {"page":"wp-internals","wpi_view":"infrastructure"})
+            require(set(q)=={"page","wpi_view"}, "Unexpected Infrastructure action.")
+            nonce=forms[0]["fields"].get("wpi_infra_nonce",{}).get("value","")
+            require(re.fullmatch(r"[a-zA-Z0-9]{10}",nonce) is not None, "Infrastructure nonce unavailable.")
+            fields={"wpi_infra_nonce":nonce,"wpi_infra_action":"refresh","wpi_infra_section":"overview"}
+            snapshot=Page(self.request(action,urllib.parse.urlencode(fields).encode(),"application/x-www-form-urlencoded",referer=target,stage="Infrastructure read-only snapshot"))
+            require(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC",snapshot.ids.get("wpi-infra-snapshot",{}).get("data-time","")) is not None, "Authorized infrastructure snapshot not confirmed.")
+            print("PASS: seven Infrastructure sections, inert GET, exact local script and authorized live-site read-only snapshot.", flush=True)
         print("PASS: public homepage, active dashboard and exact deployed CSS.", flush=True)
 
 def main():

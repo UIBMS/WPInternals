@@ -54,6 +54,7 @@ function add_record($id,$status,$code,$data) {
 }
 if($mode==='sample') {
  if($_GET['wpi_view']==='site_info'){$_SERVER['REQUEST_METHOD']='POST';$_POST['wpi_info_action']='refresh';}
+ if($_GET['wpi_view']==='infrastructure'){$_SERVER['REQUEST_METHOD']='POST';$_POST['wpi_infra_action']='refresh';}
  add_record('core.connectivity','not_verified','core_connectivity_site_health',array('rest_url_available'=>true,'site_health_available'=>true));
  add_record('health.rest_availability','healthy','health_native_good',array('native_check'=>true,'active_network_test'=>true,'http_timeout_seconds'=>3,'http_requests'=>1,'native_status'=>1,'request_intercepted'=>false,'request_blocked'=>false));
  add_record('health.ssl_support','healthy','health_native_good',array('native_check'=>true,'active_network_test'=>false,'native_status'=>1));
