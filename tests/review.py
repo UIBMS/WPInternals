@@ -21,6 +21,8 @@ with sync_playwright() as p:
             for width in [320,768,1440]:
                 page=browser.new_page(viewport={'width':width,'height':1000},color_scheme='dark',reduced_motion='reduce')
                 page.set_content(html)
+                if view=='core':
+                    page.add_script_tag(path=str(root/'wp-internals/assets/js/core-scan.js'))
                 r=page.evaluate('''() => {let root=document.querySelector('#wpi-dashboard'),c=getComputedStyle(root), panel=root.querySelector('.panel');return {width:innerWidth,scroll:document.documentElement.scrollWidth,rootScroll:root.scrollWidth,rootWidth:root.clientWidth,radius:getComputedStyle(panel).borderTopLeftRadius,scheme:c.colorScheme,globalRadius:getComputedStyle(document.documentElement).getPropertyValue('--radius'),shadow:getComputedStyle(panel).boxShadow,rootbg:c.backgroundColor,bodyBg:getComputedStyle(document.querySelector('#outside')).backgroundColor,motion:c.getPropertyValue('--signature-time').trim(),active:root.querySelectorAll('nav [aria-current="page"]').length,links:root.querySelectorAll('nav a').length,buttons:[...root.querySelectorAll('button[type="submit"]')].map(e=>[e.value,e.getBoundingClientRect().height]),validForms:[...root.querySelectorAll('form')].every(f=>f.method==='post'&&((f.getAttribute('action').endsWith('/wp-admin/admin-post.php')&&f.querySelector('[name="wpi_nonce"]')&&f.querySelector('[name="action"]').value==='wpi_run_diagnostics')||(f.getAttribute('action').includes('wpi_view=site_info')&&f.querySelector('[name="wpi_info_nonce"]')&&f.querySelector('[name="wpi_info_action"]')))),results:root.querySelectorAll('.wpi-result').length}}''')
                 assert r['scroll']<=width+1 and r['rootScroll']<=r['rootWidth']+1,(view,mode,r)
                 assert r['radius']=='0px' and 'dark' not in r['scheme'] and r['globalRadius']=='' and r['shadow']!='none' and r['motion']=='0ms',r
@@ -31,6 +33,27 @@ with sync_playwright() as p:
                 assert r['results']==(13 if view=='core' else counts[view] if mode=='sample' else 0),r
                 if view=='core':
                     assert page.locator('#wpi-core-choice option').count()==13
+                    assert page.locator('.wpi-diagnostic-area').all_inner_texts()==['Installation','Security','Operations','Access']
+                    assert page.locator('.wpi-diagnostic-index.panel').count()==1
+                    query=page.locator('#wpi-diagnostic-filter')
+                    query.fill('installation structure')
+                    assert page.locator('.wpi-diagnostic-item:visible').count()==1
+                    assert page.locator('.wpi-diagnostic-pane:visible h3').first.inner_text()=='Installation structure'
+                    query.fill('nonexistent fixture')
+                    assert page.locator('#wpi-diagnostic-no-match').is_visible()
+                    query.fill('')
+                    assert page.locator('.wpi-diagnostic-item:visible').count()==13
+                    page.locator('label[for="wpi-diagnostic-select-0"]').click()
+                    if mode=='sample':
+                        pane=page.locator('#wpi-diagnostic-pane-2')
+                        assert pane.locator('.wpi-evidence-card h4').all_inner_texts()==['Directories','Core and configuration files','Optional files']
+                        assert pane.locator('.wpi-evidence-row').count()==14
+                        assert pane.locator('[data-evidence-key="directory_admin"] dt').inner_text()=='wp-admin'
+                        assert pane.locator('[data-evidence-key="directory_admin"] dd.wpi-diagnostic-value').inner_text()=='Present'
+                        assert pane.locator('[data-evidence-key="maintenance_present"] dd.wpi-diagnostic-value').get_attribute('data-tone')=='neutral'
+                        assert pane.locator('[data-evidence-key="maintenance_present"] dd.wpi-diagnostic-value').inner_text()=='Not present'
+                        assert pane.locator('[data-evidence-key="config_file_present"] .wpi-evidence-note').count()==1
+                        assert pane.locator('[data-evidence-key="directory_admin"] .wpi-evidence-note').count()==0
                     assert page.locator('.wpi-core-legacy').count()==1
                     assert page.locator('.wpi-core-legacy').evaluate('(el)=>!el.open')
                     page.locator('.wpi-core-legacy > summary').click()
@@ -40,6 +63,7 @@ with sync_playwright() as p:
                     if mode=='sample':
                         assert page.get_by_text('Modified',exact=False).count()>0 or page.get_by_text('Files with different checksums',exact=True).count()>0
                 assert page.get_by_text('Not available in this build',exact=True).count()==0
+                assert 'Recorded evidence; see the finding explanation for context.' not in html
                 if view in ('core','database','runtime','health'):
                     assert page.locator('.wpi-diagnostic-stats').count()==1
                     if mode=='sample' or view=='core':
@@ -56,6 +80,9 @@ with sync_playwright() as p:
                             assert pane.locator('.wpi-diagnostic-selected').count()==1
                             assert pane.locator('.wpi-diagnostic-context').count()==1
                             assert pane.locator('.wpi-diagnostic-technical').count()==1
+                            assert pane.locator('.wpi-evidence-note').evaluate_all('(notes)=>notes.every(n=>n.textContent.trim().length>0)')
+                            assert pane.locator('.wpi-evidence-row').evaluate_all('(rows)=>new Set(rows.map(r=>r.dataset.evidenceKey)).size===rows.length')
+                            assert pane.locator('.wpi-diagnostic-table').count()==0
                             label=page.locator('label[for="'+radios.nth(i).get_attribute('id')+'"]')
                             assert label.bounding_box()['height']>=44
                             assert pane.locator('.wpi-developer').count()==1 and not pane.locator('.wpi-developer').evaluate('(el)=>el.open')

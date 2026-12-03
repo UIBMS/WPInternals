@@ -61,6 +61,7 @@ if($mode==='sample') {
  add_record('core.https','healthy','core_https_configured',array('configured_https'=>true));
  if($_GET['wpi_view']==='core') {
     add_record('core.audit_version','information','core_no_update_reported',array('major'=>7,'minor'=>1,'patch'=>5,'fresh_update_metadata'=>true));
+    add_record('core.audit_installation','information','core_audit_structure_observed',array('directory_root'=>true,'directory_admin'=>true,'directory_includes'=>true,'directory_content'=>true,'directory_plugins'=>true,'directory_themes'=>true,'directory_mu_plugins'=>true,'uploads_directory'=>true,'config_file_present'=>true,'config_above_root'=>false,'htaccess_present'=>true,'maintenance_present'=>false,'core_entry_present'=>true,'core_version_file_present'=>true));
     add_record('core.audit_integrity','warning','core_audit_integrity_attention',array('expected_files'=>3200,'verified_files'=>3200,'matched'=>3198,'mismatched'=>1,'missing_files'=>1,'unverified'=>0,'unexpected_files'=>1,'inventory_complete'=>true));
     add_record('core.audit_vulnerabilities','not_verified','core_audit_vulnerability_unavailable',array());
     add_record('core.audit_cron','warning','core_audit_cron_attention',array('scheduled_events'=>18,'overdue_events'=>2,'cron_sample_complete'=>true));

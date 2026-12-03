@@ -1,3 +1,41 @@
+/* UI-020: optional local category search; no network or stored preferences. */
+(() => {
+    'use strict';
+    const workspace=document.querySelector('#wpi-diagnostic-workspace');
+    if(!workspace)return;
+    const search=workspace.querySelector('.wpi-diagnostic-search'),input=workspace.querySelector('#wpi-diagnostic-filter'),empty=workspace.querySelector('#wpi-diagnostic-no-match');
+    if(!search||!input||!empty)return;
+    const labels=[...workspace.querySelectorAll('.wpi-diagnostic-item')];
+    const headings=[...workspace.querySelectorAll('.wpi-diagnostic-area')];
+    const findRadio=label=>document.getElementById(label.htmlFor);
+    const filter=()=>{
+        const query=input.value.trim().toLocaleLowerCase();
+        const matches=labels.filter(label=>(label.textContent+' '+label.dataset.area).toLocaleLowerCase().includes(query));
+        const matched=new Set(matches);
+        for(const label of labels){
+            label.hidden=!matched.has(label);
+            const radio=findRadio(label);
+            if(radio)radio.disabled=label.hidden;
+        }
+        for(const heading of headings){
+            let next=heading.nextElementSibling,visible=false;
+            while(next&&!next.classList.contains('wpi-diagnostic-area')){
+                if(next.classList.contains('wpi-diagnostic-item')&&!next.hidden)visible=true;
+                next=next.nextElementSibling;
+            }
+            heading.hidden=!visible;
+        }
+        const checked=workspace.querySelector('.wpi-diagnostic-choice:checked');
+        if(matches.length&&(!checked||checked.disabled)){
+            const first=findRadio(matches[0]);if(first)first.checked=true;
+        }
+        empty.hidden=matches.length!==0;
+    };
+    search.hidden=false;
+    input.addEventListener('input',filter);
+    input.addEventListener('keydown',event=>{if(event.key==='Escape'){input.value='';filter();}});
+})();
+
 /* WPDI: optional visible-page continuation. No request on GET or page load. */
 (() => {
     'use strict';

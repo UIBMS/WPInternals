@@ -46,25 +46,23 @@ final class CoreAuditView
         $network=CoreAudit::networkAccess();
         ?>
         <section class="panel wpi-core-controls" aria-labelledby="wpi-core-controls-heading">
-            <header><h2 id="wpi-core-controls-heading"><?php esc_html_e('Run WordPress diagnostics','wp-internals'); ?></h2><p class="wpi-muted"><?php esc_html_e('Read-only checks, stored locally. No checks run just by opening this page.','wp-internals'); ?></p></header>
-            <div class="wpi-core-modes">
-                <div><h3><?php esc_html_e('Quick check','wp-internals'); ?></h3><p class="wpi-muted"><?php esc_html_e('Eleven local categories in two bounded stages. No explicit external requests or recursive file scan.','wp-internals'); ?></p>
-                    <?php self::startForm();self::button('core_audit_quick',__('Run quick check','wp-internals'),true,$active);echo '</form>'; ?>
+            <header class="wpi-core-compact-head"><div><h2 id="wpi-core-controls-heading"><?php esc_html_e('WordPress Diagnostics','wp-internals'); ?></h2><p class="wpi-muted"><?php esc_html_e('Installation, integrity, configuration and native functionality. Results are saved locally.','wp-internals'); ?></p></div>
+                <div class="wpi-core-compact-actions">
+                    <?php self::startForm();self::button('core_audit_quick',__('Quick check','wp-internals'),true,$active);echo '</form>'; ?>
+                    <?php self::startForm();self::button('core_audit_deep',__('Deep scan','wp-internals'),false,$active||!$network);echo '</form>'; ?>
                 </div>
-                <div><h3><?php esc_html_e('Deep scan','wp-internals'); ?></h3><p class="wpi-muted"><?php esc_html_e('Local checks, update query, scoped core checksums, file inventory and core advisories. Continue in bounded steps; leaving this page pauses the scan.','wp-internals'); ?></p>
-                    <?php self::startForm();self::button('core_audit_deep',__('Start deep scan','wp-internals'),false,$active||!$network);echo '</form>'; ?>
-                </div>
-                <div><h3><?php esc_html_e('Custom check','wp-internals'); ?></h3><p class="wpi-muted"><?php esc_html_e('Choose one category. Integrity and vulnerability choices make an explicit external request.','wp-internals'); ?></p>
-                    <?php self::startForm(); ?>
-                    <label class="wpi-core-select-label" for="wpi-core-choice"><?php esc_html_e('Diagnostic category','wp-internals'); ?></label>
+            </header>
+            <div class="wpi-core-compact-tools">
+                <?php self::startForm(); ?>
+                    <label class="wpi-core-select-label" for="wpi-core-choice"><?php esc_html_e('Custom check','wp-internals'); ?></label>
                     <select id="wpi-core-choice" name="wpi_choice"><?php foreach (CoreAudit::CATEGORIES as $id): ?><option value="<?php echo esc_html($id); ?>"><?php echo esc_html(CoreText::title($id)); ?></option><?php endforeach; ?></select>
                     <?php self::button('core_audit_custom',__('Run selected check','wp-internals'),false,$active);echo '</form>'; ?>
-                </div>
+                <?php self::startForm();self::button('core_audit_refresh',__('Check for updates','wp-internals'),false,$active||!$network);echo '</form>'; ?>
             </div>
-            <div class="wpi-core-extra">
-                <?php self::startForm();self::button('core_audit_refresh',__('Check for updates now','wp-internals'),false,$active||!$network);echo '</form>'; ?>
-                <p class="wpi-muted"><?php esc_html_e('External checks use HTTPS. WordPress.org receives the installed core version and locale (PHP version for updates); WPVulnerability receives the core version. No site content or credentials are sent by these requests. Server network metadata is visible to the destination.','wp-internals'); ?></p>
-            </div>
+            <p class="wpi-muted wpi-core-privacy-note"><?php esc_html_e('Deep scan, update and integrity checks use WordPress.org; vulnerability checks use WPVulnerability. Requests send core version and applicable locale/PHP version, not site content or credentials. Destinations can see server network metadata.','wp-internals'); ?></p>
+            <details class="wpi-core-mode-help"><summary><?php esc_html_e('Scan modes and privacy','wp-internals'); ?></summary>
+                <p><?php esc_html_e('Quick check: eleven local categories in two bounded stages; no explicit external requests or recursive file scan. Deep scan: local checks, update query, scoped core checksums, file inventory and core advisories. Continue in bounded steps; leaving this page pauses the scan. Custom check: choose one category. Integrity and vulnerability choices make an explicit external request. No checks run just by opening this page.','wp-internals'); ?></p>
+            </details>
             <?php if (!$network): ?><p class="wpi-muted"><?php esc_html_e('Installation-wide scans require a multisite super administrator. Site-level checks remain available.','wp-internals'); ?></p><?php endif; ?>
         </section>
         <?php if ($phase!==''): ?>
@@ -209,7 +207,7 @@ final class CoreAuditView
             foreach ($state['history']??array() as $record) {
                 echo '<details class="wpi-core-history-row"><summary>'.esc_html($record['measured_at'].' UTC · '.$record['status']).'</summary><p>'.esc_html(CoreText::description($record['code'])).'</p>';
                 self::tableStart(array(__('Measurement','wp-internals'),__('Value','wp-internals'),__('Explanation','wp-internals')));
-                foreach (EvidenceText::rows($record) as $row) self::row($row);
+                foreach (DiagnosticPresentation::rows($record) as $row) self::row(array_slice($row,0,3));
                 self::tableEnd();echo '</details>';
             }
             echo '</section>';
@@ -224,7 +222,7 @@ final class CoreAuditView
             <?php foreach ($records as $record): ?>
                 <details class="wpi-core-history-row"><summary><?php echo esc_html(CoreText::title($record['check_id']).' · '.$record['status'].' · '.$record['measured_at'].' UTC'); ?></summary>
                     <p><?php echo esc_html(CoreText::description($record['code'])); ?></p>
-                    <?php self::tableStart(array(__('Measurement','wp-internals'),__('Value','wp-internals'),__('Explanation','wp-internals')));foreach (EvidenceText::rows($record) as $row) self::row($row);self::tableEnd(); ?>
+                    <?php self::tableStart(array(__('Measurement','wp-internals'),__('Value','wp-internals'),__('Explanation','wp-internals')));foreach (DiagnosticPresentation::rows($record) as $row) self::row(array_slice($row,0,3));self::tableEnd(); ?>
                     <p class="wpi-muted"><?php echo esc_html($record['check_id'].' · '.$record['code']); ?></p>
                 </details>
             <?php endforeach; ?>

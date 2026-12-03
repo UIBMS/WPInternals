@@ -27,6 +27,16 @@ final class Dashboard
             'empty' => '<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5M8 10h4"/>',
             'check' => '<path d="m5 12 4 4L19 6"/>',
             'warning' => '<path d="m12 3 10 18H2zM12 9v4m0 4h.01"/>',
+            'refresh' => '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M5 8a8 8 0 0 1 13-3l2 3M19 16a8 8 0 0 1-13 3l-2-3"/>',
+            'folder' => '<path d="M3 5h6l2 3h10v12H3zM7 12h10M7 16h6"/>',
+            'lock' => '<rect x="5" y="10" width="14" height="11" rx="1"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
+            'shield-alert' => '<path d="M12 3 4 6v6c0 4 3 7 8 9 5-2 8-5 8-9V6zM12 8v5m0 3h.01"/>',
+            'wrench' => '<path d="M14 6a5 5 0 0 0-6 6l-5 5 4 4 5-5a5 5 0 0 0 6-6l-3 3-4-4z"/>',
+            'link' => '<path d="m9 15 6-6M7 17l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M17 7l1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0" transform="translate(2 2) scale(.83)"/>',
+            'layers' => '<path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>',
+            'users' => '<circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 5"/>',
+            'network' => '<rect x="9" y="2" width="6" height="5"/><rect x="2" y="17" width="6" height="5"/><rect x="16" y="17" width="6" height="5"/><path d="M12 7v5H5v5M12 12h7v5"/>',
+            'table' => '<rect x="3" y="4" width="18" height="16"/><path d="M3 9h18M3 14h18M10 9v11"/>',
             'info' => '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
         );
         // Static, allowlisted artwork only; no request-controlled SVG markup.
@@ -172,25 +182,28 @@ final class Dashboard
         return $labels[$finding['scope']] ?? $finding['scope'];
     }
 
-    private static function diagnosticTable(array $rows,array $finding)
+    /** UI-020 Option B: use compact cards, preserve all recorded measurements. */
+    private static function diagnosticCards(array $rows,array $finding)
     {
-        if (!$rows) { return; }
+        $groups=DiagnosticPresentation::groups($finding['check_id'],$rows);
+        if (!$groups) return;
         ?>
-        <table class="wpi-diagnostic-table" role="table">
-            <thead role="rowgroup"><tr role="row">
-                <?php foreach (array(__('Measurement','wp-internals'),__('Value','wp-internals'),__('Scope','wp-internals'),__('Explanation','wp-internals')) as $label): ?><th scope="col" role="columnheader"><?php echo esc_html($label); ?></th><?php endforeach; ?>
-            </tr></thead>
-            <tbody role="rowgroup">
-            <?php foreach ($rows as $row): ?>
-                <tr role="row">
-                    <th scope="row" role="rowheader"><?php echo esc_html($row[0]); ?></th>
-                    <td role="cell"><span class="wpi-diagnostic-cell-label" aria-hidden="true"><?php esc_html_e('Value','wp-internals'); ?></span><span class="wpi-diagnostic-value"><?php echo esc_html($row[1]); ?></span></td>
-                    <td role="cell"><span class="wpi-diagnostic-cell-label" aria-hidden="true"><?php esc_html_e('Scope','wp-internals'); ?></span><?php echo esc_html(self::diagnosticScope($finding)); ?></td>
-                    <td role="cell"><span class="wpi-diagnostic-cell-label" aria-hidden="true"><?php esc_html_e('Explanation','wp-internals'); ?></span><?php echo esc_html($row[2] !== '' ? $row[2] : __('Recorded evidence; see the finding explanation for context.','wp-internals')); ?></td>
-                </tr>
+        <div class="wpi-evidence-groups"<?php if(count($groups)===3&&$finding['check_id']==='core.audit_installation') echo ' data-layout="installation"'; ?>>
+            <?php foreach ($groups as $group): ?>
+                <section class="panel wpi-evidence-card">
+                    <header><h4><?php echo esc_html($group['title']); ?></h4><span class="wpi-muted"><?php echo esc_html(count($group['rows'])); ?></span></header>
+                    <dl class="wpi-evidence-rows">
+                        <?php foreach ($group['rows'] as $row): ?>
+                            <div class="wpi-evidence-row" data-evidence-key="<?php echo esc_html($row[4]); ?>">
+                                <dt><?php echo esc_html($row[0]); ?></dt>
+                                <dd class="wpi-diagnostic-value" data-tone="<?php echo esc_html($row[5]); ?>"><?php if($row[5]==='positive') self::icon('check'); elseif($row[5]==='attention') self::icon('warning'); ?><span><?php echo esc_html($row[1]); ?></span></dd>
+                                <?php if ($row[2]!==''): ?><dd class="wpi-evidence-note"><?php echo esc_html($row[2]); ?></dd><?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </dl>
+                </section>
             <?php endforeach; ?>
-            </tbody>
-        </table>
+        </div>
         <?php
     }
 
@@ -209,48 +222,49 @@ final class Dashboard
                 <input class="wpi-diagnostic-choice" type="radio" name="wpi_diagnostic_selection" id="wpi-diagnostic-select-<?php echo esc_html($i); ?>" aria-labelledby="wpi-diagnostic-label-<?php echo esc_html($i); ?>" aria-controls="wpi-diagnostic-pane-<?php echo esc_html($i); ?>"<?php if ($i===$selected) echo ' checked'; ?>>
             <?php endforeach; ?>
             <div class="wpi-diagnostic-layout">
-                <div class="wpi-diagnostic-index">
-                    <header class="wpi-diagnostic-index-heading"><h2 id="wpi-results-heading"><?php echo esc_html($heading); ?> <span class="wpi-count"><?php echo esc_html(count($records)); ?></span></h2><p class="wpi-muted"><?php esc_html_e('Select a check to inspect its evidence.','wp-internals'); ?></p></header>
-                    <?php foreach ($records as $i=>$finding): ?>
-                        <label class="panel wpi-diagnostic-item" for="wpi-diagnostic-select-<?php echo esc_html($i); ?>" id="wpi-diagnostic-label-<?php echo esc_html($i); ?>">
-                            <span class="wpi-diagnostic-tile"><?php self::icon(self::group($finding['check_id'])); ?></span>
-                            <span class="wpi-diagnostic-item-copy"><strong><?php echo esc_html(self::title($finding)); ?></strong><?php self::status($finding['status']); ?></span>
-                            <span class="wpi-diagnostic-arrow"><?php self::icon('arrow'); ?></span>
+                <div class="panel wpi-diagnostic-index">
+                    <header class="wpi-diagnostic-index-heading"><h2 id="wpi-results-heading"><?php echo esc_html($heading); ?> <span class="wpi-count"><?php echo esc_html(count($records)); ?></span></h2></header>
+                    <?php if ($coreAudit): ?><div class="wpi-diagnostic-search" hidden><label for="wpi-diagnostic-filter"><?php esc_html_e('Find a check','wp-internals'); ?></label><input id="wpi-diagnostic-filter" type="search" autocomplete="off" placeholder="<?php esc_html_e('Find a check…','wp-internals'); ?>"><p id="wpi-diagnostic-no-match" class="wpi-muted" role="status" hidden><?php esc_html_e('No matching categories. Clear the search to see all checks.','wp-internals'); ?></p></div><?php endif; ?>
+                    <?php $area=''; foreach ($records as $i=>$finding): $nav=DiagnosticPresentation::nav($finding['check_id'],self::group($finding['check_id']));
+                        if ($nav[0]!==''&&$nav[0]!==$area) { $area=$nav[0]; ?><h3 class="wpi-diagnostic-area"><?php echo esc_html($area); ?></h3><?php } ?>
+                        <label class="wpi-diagnostic-item" data-area="<?php echo esc_html($nav[0]); ?>" for="wpi-diagnostic-select-<?php echo esc_html($i); ?>" id="wpi-diagnostic-label-<?php echo esc_html($i); ?>">
+                            <span class="wpi-diagnostic-tile"><?php self::icon($nav[1]); ?></span>
+                            <span class="wpi-diagnostic-item-copy"><strong><?php echo esc_html(self::title($finding)); ?></strong></span>
+                            <span class="wpi-diagnostic-nav-status"><?php if ($finding['status']==='information') { self::icon('arrow'); } else { self::status($finding['status']); } ?></span>
                         </label>
                     <?php endforeach; ?>
                 </div>
                 <div class="wpi-diagnostic-panes">
                     <?php foreach ($records as $i=>$finding):
-                        $rows=EvidenceText::rows($finding,true);
+                        $rows=DiagnosticPresentation::rows($finding);
                         $available=array_values(array_filter($rows,static function($row){return $row[3];}));
                         $unavailable=array_values(array_filter($rows,static function($row){return !$row[3];}));
                         $fact=self::diagnosticFact($finding,$rows);
                     ?>
                         <article class="wpi-result wpi-diagnostic-pane" id="wpi-diagnostic-pane-<?php echo esc_html($i); ?>" aria-labelledby="wpi-diagnostic-title-<?php echo esc_html($i); ?>">
                             <header class="panel wpi-diagnostic-selected">
-                                <div><p class="wpi-muted"><?php esc_html_e('Selected finding','wp-internals'); ?></p><h3 id="wpi-diagnostic-title-<?php echo esc_html($i); ?>"><?php echo esc_html(self::title($finding)); ?></h3><?php self::status($finding['status']); ?></div>
-                                <?php if ($fact!==null): ?><dl class="wpi-diagnostic-fact"><dt><?php echo esc_html($fact[0]); ?></dt><dd><?php echo esc_html($fact[1]); ?></dd></dl><?php endif; ?>
+                                <div class="wpi-diagnostic-heading-copy"><div class="wpi-diagnostic-heading-line"><?php self::icon(DiagnosticPresentation::nav($finding['check_id'],self::group($finding['check_id']))[1]); ?><h3 id="wpi-diagnostic-title-<?php echo esc_html($i); ?>"><?php echo esc_html(self::title($finding)); ?></h3><?php self::status($finding['status']); ?></div>
+                                    <p class="wpi-muted wpi-diagnostic-recorded"><?php echo esc_html(self::diagnosticScope($finding)); ?> · <?php echo esc_html($finding['measured_at']!==''?sprintf(__('Recorded %s UTC','wp-internals'),$finding['measured_at']):__('Not run yet','wp-internals')); ?><?php if ($finding['source']==='wordpress_site_health') echo ' · '.esc_html(__('WordPress Site Health','wp-internals')); ?></p>
+                                    <div class="wpi-diagnostic-context"><p><?php echo esc_html(self::explanation($finding)); ?></p>
+                                    <?php if ($finding['check_id']==='core.connectivity' && current_user_can('view_site_health_checks')): ?><a class="wpi-text-action" href="<?php echo self::link('health'); ?>"><?php esc_html_e('Open Site Health','wp-internals'); ?><?php self::icon('arrow'); ?></a><?php endif; ?>
+                                    </div>
+                                </div>
+                                <?php if ($fact!==null): ?><dl class="wpi-diagnostic-fact"><dt><?php echo esc_html($fact[0]); ?></dt><dd><?php echo esc_html($fact[1]); ?></dd><dt class="wpi-muted"><?php echo esc_html(sprintf(__('%d available · %d unavailable','wp-internals'),count($available),count($unavailable))); ?></dt></dl><?php endif; ?>
                             </header>
-                            <section class="panel wpi-diagnostic-context">
-                                <h3><?php esc_html_e('What this means','wp-internals'); ?></h3>
-                                <p><?php echo esc_html(self::explanation($finding)); ?></p>
-                                <?php if ($finding['check_id']==='core.connectivity' && current_user_can('view_site_health_checks')): ?><a class="wpi-text-action" href="<?php echo self::link('health'); ?>"><?php esc_html_e('Open Site Health','wp-internals'); ?><?php self::icon('arrow'); ?></a><?php endif; ?>
-                                <p class="wpi-muted wpi-diagnostic-recorded"><?php self::icon('clock'); ?><?php echo esc_html($finding['measured_at']!==''?sprintf(__('Recorded %s UTC','wp-internals'),$finding['measured_at']):__('Not run yet','wp-internals')); ?><?php if ($finding['source']==='wordpress_site_health') echo ' · '.esc_html(__('WordPress Site Health','wp-internals')); ?></p>
-                            </section>
-                            <section class="panel wpi-diagnostic-technical">
-                                <h3><?php esc_html_e('Technical evidence','wp-internals'); ?></h3>
-                                <p class="wpi-muted"><?php echo esc_html(sprintf(__('Measurements (%d available)','wp-internals'),count($available))); ?></p>
-                                <?php if ($available): self::diagnosticTable($available,$finding); else: ?><p class="wpi-muted"><?php esc_html_e('No available measurements are recorded for this result.','wp-internals'); ?></p><?php endif; ?>
+                            <section class="wpi-diagnostic-technical" aria-label="<?php esc_html_e('Measurements','wp-internals'); ?>">
+                                <header class="wpi-evidence-heading"><h3><?php esc_html_e('Measurements','wp-internals'); ?></h3><span class="wpi-muted"><?php echo esc_html(sprintf(__('%d available','wp-internals'),count($available))); ?><?php if ($unavailable) echo ' · '.esc_html(sprintf(__('%d unavailable','wp-internals'),count($unavailable))); ?></span></header>
+                                <?php if ($available): self::diagnosticCards($available,$finding); else: ?><div class="panel"><p class="wpi-muted"><?php esc_html_e('No measurements available for this result.','wp-internals'); ?></p></div><?php endif; ?>
+                                <div class="panel wpi-diagnostic-disclosures">
                                 <?php if ($unavailable): ?>
-                                    <details class="wpi-diagnostic-unavailable"><summary><?php echo esc_html(sprintf(__('Not available / not verified (%d)','wp-internals'),count($unavailable))); ?></summary><?php self::diagnosticTable($unavailable,$finding); ?></details>
+                                    <details class="wpi-diagnostic-unavailable"><summary><?php echo esc_html(sprintf(__('Not available / not verified (%d)','wp-internals'),count($unavailable))); ?></summary><?php self::diagnosticCards($unavailable,$finding); ?></details>
                                 <?php endif; ?>
                                 <details class="wpi-developer"><summary><?php esc_html_e('Developer details','wp-internals'); ?></summary>
                                     <dl><?php foreach (array('check_id'=>__('Check','wp-internals'),'code'=>__('Result code','wp-internals'),'source'=>__('Source','wp-internals'),'scope'=>__('Scope','wp-internals'),'confidence'=>__('Confidence','wp-internals'),'evidence'=>__('Raw evidence','wp-internals')) as $key=>$label): ?>
                                         <div><dt><?php echo esc_html($label); ?></dt><dd><?php echo esc_html($finding[$key]); ?></dd></div>
                                     <?php endforeach; ?></dl>
                                 </details>
-                                <p class="wpi-diagnostic-scope-note"><?php self::icon('info'); ?><span><?php esc_html_e('Scope describes the recorded check. Missing values are not interpreted as zero or healthy.','wp-internals'); ?></span></p>
                                 <?php if ($coreAudit) CoreAuditView::links($finding); ?>
+                                </div>
                             </section>
                         </article>
                     <?php endforeach; ?>
@@ -270,6 +284,7 @@ final class Dashboard
         require_once __DIR__ . '/DatabaseText.php';
         require_once __DIR__ . '/RuntimeText.php';
         require_once __DIR__ . '/EvidenceText.php';
+        require_once __DIR__ . '/DiagnosticPresentation.php';
         require_once __DIR__ . '/HealthText.php';
         $modules = array(
             'core' => array('title' => __('WordPress', 'wp-internals'), 'description' => __('Core configuration, updates and site functionality.', 'wp-internals'), 'action' => __('Run WordPress checks', 'wp-internals'), 'intro' => __('Review WordPress settings and observed configuration without changing your site.', 'wp-internals')),
@@ -361,8 +376,7 @@ final class Dashboard
                     <p class="wpi-muted"><?php esc_html_e('A native result is not a full-site assessment. No settings are changed by WP Internals and no third-party Site Health tests are run automatically.','wp-internals'); ?></p></section>
                     <?php self::diagnosticWorkspace($groups['health'],__('Native Site Health findings','wp-internals'),__('Choose a native check above to start.','wp-internals')); ?>
                 <?php elseif ($active === 'core') : require_once __DIR__.'/CoreAuditView.php'; $prepared=CoreAuditView::prepare($groups['core']); $auditState=$view['core_audit']??array(); ?>
-                    <section class="panel wpi-module-hero"><div class="wpi-module-intro"><span class="wpi-module-icon"><?php self::icon('core'); ?></span><div><h2><?php esc_html_e('WordPress Diagnostics','wp-internals'); ?></h2><p><?php esc_html_e('Installation, integrity, configuration, vulnerabilities and native functionality.','wp-internals'); ?></p></div></div></section>
-                    <?php CoreAuditView::controls($auditState); self::diagnosticSummary($prepared['actual']); self::diagnosticWorkspace($prepared['ordered'],__('WordPress diagnostic categories','wp-internals'),__('Run a check to collect evidence.','wp-internals'),true); CoreAuditView::details($auditState); CoreAuditView::legacy($prepared['legacy']); ?>
+                    <?php CoreAuditView::controls($auditState); self::diagnosticSummary($prepared['actual']); self::diagnosticWorkspace($prepared['ordered'],__('Diagnostics','wp-internals'),__('Run a check to collect evidence.','wp-internals'),true); CoreAuditView::details($auditState); CoreAuditView::legacy($prepared['legacy']); ?>
                     <?php if (current_user_can('view_site_health_checks')) : ?><a class="wpi-text-action" href="<?php echo self::link('health'); ?>"><?php esc_html_e('Run native connectivity checks in WP Internals', 'wp-internals'); ?><?php self::icon('arrow'); ?></a><?php endif; ?>
                 <?php elseif (isset($modules[$active])) : $module = $modules[$active]; ?>
                     <section class="panel wpi-module-hero"><div class="wpi-module-intro"><span class="wpi-module-icon"><?php self::icon($active); ?></span><div><h2><?php echo esc_html($module['title']); ?></h2><p><?php echo esc_html($module['intro']); ?></p></div></div><?php self::form($active === 'runtime' ? 'php' : $active, $module['action']); ?></section>
