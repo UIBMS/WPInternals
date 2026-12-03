@@ -24,7 +24,7 @@ final class CoreAuditView
     { return esc_url(admin_url('admin.php?'.http_build_query(array_merge(array('page'=>'wp-internals','wpi_view'=>'core'),$query),'','&',PHP_QUERY_RFC3986)).$anchor); }
     public static function phase(string $phase): string
     {
-        $phases=array('quick_a'=>__('Configuration and installation','wp-internals'),'quick_b'=>__('Scheduled tasks, URLs, functionality and roles','wp-internals'),'updates'=>__('WordPress update intelligence','wp-internals'),'manifest'=>__('Fetch official checksums','wp-internals'),'hash'=>__('Compare expected core files','wp-internals'),'inventory'=>__('Inventory unexpected core files','wp-internals'),'finalize'=>__('Save integrity report','wp-internals'),'vulnerabilities'=>__('WordPress core advisories','wp-internals'),'complete'=>__('Finished','wp-internals'),'cancelled'=>__('Cancelled','wp-internals'),'invalidated'=>__('Installation version or locale changed','wp-internals'));
+        $phases=array('quick_a'=>__('Configuration and installation','wp-internals'),'quick_b'=>__('Scheduled tasks, URLs, functionality and roles','wp-internals'),'updates'=>__('WordPress update intelligence','wp-internals'),'manifest'=>__('Fetch official checksums','wp-internals'),'hash'=>__('Compare expected core files','wp-internals'),'inventory'=>__('Inventory unexpected core files','wp-internals'),'finalize'=>__('Save integrity report','wp-internals'),'vulnerabilities'=>__('WPVulnerability core advisories','wp-internals'),'vulnerability_nvd'=>__('NVD core advisory lookup','wp-internals'),'complete'=>__('Finished','wp-internals'),'cancelled'=>__('Cancelled','wp-internals'),'invalidated'=>__('Installation version or locale changed','wp-internals'));
         return $phases[$phase]??__('Unknown scan state','wp-internals');
     }
     private static function startForm(string $id=''): void
@@ -38,60 +38,94 @@ final class CoreAuditView
     {
         echo '<button type="submit" name="wpi_group" value="'.esc_html($group).'"'.($primary?' class="primary"':'').($disabled?' disabled':'').'>'.esc_html($label).'</button>';
     }
+    private static function activePhase(string $phase): bool
+    {
+        return in_array($phase,array('quick_a','quick_b','updates','manifest','hash','inventory','finalize','vulnerabilities','vulnerability_nvd'),true);
+    }
+    private static function modeName(string $mode): string
+    {
+        $names=array('deep'=>__('Deep scan','wp-internals'),'quick'=>__('Quick check','wp-internals'),'updates'=>__('Update check','wp-internals'),'integrity'=>__('Core integrity','wp-internals'),'vulnerabilities'=>__('Vulnerability check','wp-internals'));
+        return $names[$mode]??__('Diagnostic scan','wp-internals');
+    }
     public static function controls(array $state): void
     {
-        $session=$state['session']??null;
-        $phase=is_array($session)&&is_string($session['phase']??null)?$session['phase']:'';
-        $active=in_array($phase,array('quick_a','quick_b','updates','manifest','hash','inventory','finalize','vulnerabilities'),true);
-        $network=CoreAudit::networkAccess();
+        $phase=$state['session']['phase']??'';$active=self::activePhase($phase);$network=CoreAudit::networkAccess();
         ?>
-        <section class="panel wpi-core-controls" aria-labelledby="wpi-core-controls-heading">
-            <header class="wpi-core-compact-head"><div><h2 id="wpi-core-controls-heading"><?php esc_html_e('WordPress Diagnostics','wp-internals'); ?></h2><p class="wpi-muted"><?php esc_html_e('Installation, integrity, configuration and native functionality. Results are saved locally.','wp-internals'); ?></p></div>
-                <div class="wpi-core-compact-actions">
-                    <?php self::startForm();self::button('core_audit_quick',__('Quick check','wp-internals'),true,$active);echo '</form>'; ?>
-                    <?php self::startForm();self::button('core_audit_deep',__('Deep scan','wp-internals'),false,$active||!$network);echo '</form>'; ?>
-                </div>
+        <section class="panel wpi-core-controls wpi-core-command" aria-labelledby="wpi-core-controls-heading">
+            <header class="wpi-core-compact-head">
+                <div><h2 id="wpi-core-controls-heading"><?php esc_html_e('WordPress Diagnostics','wp-internals'); ?></h2><p class="wpi-muted"><?php esc_html_e('Installation, integrity and configuration. Results are saved locally.','wp-internals'); ?></p></div>
+                <?php if ($active): ?><p class="wpi-muted"><?php esc_html_e('Resume or cancel the current scan to start another.','wp-internals'); ?></p>
+                <?php else: self::startForm(); ?>
+                    <label class="wpi-core-select-label" for="wpi-core-mode"><?php esc_html_e('Scan mode','wp-internals'); ?></label>
+                    <select id="wpi-core-mode" name="wpi_group">
+                        <option value="core_audit_quick"><?php esc_html_e('Quick check','wp-internals'); ?></option>
+                        <option value="core_audit_deep"<?php if(!$network)echo ' disabled'; ?>><?php esc_html_e('Deep scan','wp-internals'); ?></option>
+                        <option value="core_audit_custom"><?php esc_html_e('Custom check','wp-internals'); ?></option>
+                        <option value="core_audit_refresh"<?php if(!$network)echo ' disabled'; ?>><?php esc_html_e('Check for updates','wp-internals'); ?></option>
+                    </select>
+                    <label class="wpi-core-select-label" for="wpi-core-choice" data-core-custom><?php esc_html_e('Category','wp-internals'); ?></label>
+                    <select id="wpi-core-choice" name="wpi_choice" data-core-custom><?php foreach (CoreAudit::CATEGORIES as $id): ?><option value="<?php echo esc_html($id); ?>"<?php if(!$network&&in_array($id,array('core.audit_integrity','core.audit_vulnerabilities'),true))echo ' disabled'; ?>><?php echo esc_html(CoreText::title($id)); ?></option><?php endforeach; ?></select>
+                    <button class="primary" type="submit" id="wpi-core-start"><?php esc_html_e('Run check','wp-internals'); ?></button>
+                    </form>
+                <?php endif; ?>
             </header>
-            <div class="wpi-core-compact-tools">
-                <?php self::startForm(); ?>
-                    <label class="wpi-core-select-label" for="wpi-core-choice"><?php esc_html_e('Custom check','wp-internals'); ?></label>
-                    <select id="wpi-core-choice" name="wpi_choice"><?php foreach (CoreAudit::CATEGORIES as $id): ?><option value="<?php echo esc_html($id); ?>"><?php echo esc_html(CoreText::title($id)); ?></option><?php endforeach; ?></select>
-                    <?php self::button('core_audit_custom',__('Run selected check','wp-internals'),false,$active);echo '</form>'; ?>
-                <?php self::startForm();self::button('core_audit_refresh',__('Check for updates','wp-internals'),false,$active||!$network);echo '</form>'; ?>
-            </div>
-            <p class="wpi-muted wpi-core-privacy-note"><?php esc_html_e('Deep scan, update and integrity checks use WordPress.org; vulnerability checks use WPVulnerability. Requests send core version and applicable locale/PHP version, not site content or credentials. Destinations can see server network metadata.','wp-internals'); ?></p>
+            <p class="wpi-muted wpi-core-command-note" id="wpi-core-external-note"><?php esc_html_e('External scans use WordPress.org, WPVulnerability and NVD; see privacy below.','wp-internals'); ?></p>
             <details class="wpi-core-mode-help"><summary><?php esc_html_e('Scan modes and privacy','wp-internals'); ?></summary>
-                <p><?php esc_html_e('Quick check: eleven local categories in two bounded stages; no explicit external requests or recursive file scan. Deep scan: local checks, update query, scoped core checksums, file inventory and core advisories. Continue in bounded steps; leaving this page pauses the scan. Custom check: choose one category. Integrity and vulnerability choices make an explicit external request. No checks run just by opening this page.','wp-internals'); ?></p>
+                <div class="wpi-core-detailbody wpi-core-help-grid">
+                    <div><strong><?php esc_html_e('Quick check','wp-internals'); ?></strong><p><?php esc_html_e('Eleven local categories in two bounded groups. No explicit external requests or recursive file scan.','wp-internals'); ?></p></div>
+                    <div><strong><?php esc_html_e('Deep scan','wp-internals'); ?></strong><p><?php esc_html_e('Local checks, updates, scoped core checksums, file inventory and core advisories. Resume in bounded steps; leaving pauses continuation.','wp-internals'); ?></p></div>
+                    <div><strong><?php esc_html_e('Custom check','wp-internals'); ?></strong><p><?php esc_html_e('Select a category. Integrity and vulnerability checks contact external services.','wp-internals'); ?></p></div>
+                    <div><strong><?php esc_html_e('Privacy','wp-internals'); ?></strong><p><?php esc_html_e('WordPress.org receives core version and locale (PHP version for updates). WPVulnerability and NVD receive only the core version/product identifier. Destinations see network metadata. No site content or credentials are sent. Opening the page runs no checks.','wp-internals'); ?></p></div>
+                </div>
             </details>
             <?php if (!$network): ?><p class="wpi-muted"><?php esc_html_e('Installation-wide scans require a multisite super administrator. Site-level checks remain available.','wp-internals'); ?></p><?php endif; ?>
         </section>
-        <?php if ($phase!==''): ?>
-            <section id="wpi-core-session" class="panel wpi-core-session" aria-labelledby="wpi-core-session-heading" data-active="<?php echo $active?'1':'0'; ?>">
-                <h2 id="wpi-core-session-heading"><?php esc_html_e('Last scan session','wp-internals'); ?></h2>
-                <p class="wpi-core-phase"><strong><?php echo esc_html(self::phase($phase)); ?></strong></p>
-                <dl class="wpi-core-progress-facts">
-                    <?php foreach (array('mode'=>__('Mode','wp-internals'),'version'=>__('WordPress version','wp-internals'),'started_at'=>__('Started (UTC)','wp-internals'),'updated_at'=>__('Last saved (UTC)','wp-internals'),'completed_stages'=>__('Stages completed','wp-internals'),'unavailable_stages'=>__('Unavailable stages','wp-internals'),'inventory_entries'=>__('Inventory entries visited','wp-internals')) as $key=>$label): ?>
-                        <div><dt><?php echo esc_html($label); ?></dt><dd data-core-field="<?php echo esc_html($key); ?>"><?php echo esc_html(isset($session[$key])&&is_scalar($session[$key])?$session[$key]:__('Not available','wp-internals')); ?></dd></div>
-                    <?php endforeach; ?>
-                </dl>
-                <?php $expected=max(0,(int)($session['expected']??0));$processed=max(0,min($expected,(int)($session['processed']??0))); ?>
-                <div class="wpi-core-progress" <?php if ($expected===0) echo 'hidden'; ?>>
-                    <label for="wpi-core-progress-bar"><?php esc_html_e('Expected files processed','wp-internals'); ?> <span id="wpi-core-progress-label"><?php echo esc_html($processed.' / '.$expected); ?></span></label>
-                    <progress id="wpi-core-progress-bar" max="<?php echo esc_html(max(1,$expected)); ?>" value="<?php echo esc_html($processed); ?>"><?php echo esc_html($processed.' / '.$expected); ?></progress>
+        <?php
+    }
+    public static function session(array $state): void
+    {
+        $session=$state['session']??null;$phase=$session['phase']??'';if($phase==='')return;
+        $active=self::activePhase($phase);$network=CoreAudit::networkAccess();
+        $label=$active?__('Awaiting continuation','wp-internals'):($phase==='complete'?__('Finished','wp-internals'):($phase==='cancelled'?__('Cancelled','wp-internals'):__('Invalidated','wp-internals')));
+        $expected=max(0,(int)($session['expected']??0));$processed=max(0,min($expected,(int)($session['processed']??0)));
+        ?>
+        <section id="wpi-core-session" class="panel wpi-core-session wpi-core-session-compact" aria-labelledby="wpi-core-session-heading" data-active="<?php echo $active?'1':'0'; ?>" data-phase="<?php echo esc_html($phase); ?>" data-saved="<?php echo esc_html($session['updated_at']??''); ?>" data-scan-id="<?php echo esc_html($session['scan_id']??''); ?>">
+            <div class="wpi-core-session-top">
+                <div class="wpi-core-session-main">
+                    <div class="wpi-core-session-title"><h2 id="wpi-core-session-heading"><?php echo esc_html(self::modeName((string)($session['mode']??''))); ?></h2><span id="wpi-core-state" class="wpi-core-state" data-running="<?php esc_html_e('Running','wp-internals'); ?>" data-paused="<?php esc_html_e('Awaiting continuation','wp-internals'); ?>"><?php echo esc_html($label); ?></span></div>
+                    <p class="wpi-core-phase"><strong><?php echo esc_html(self::phase($phase)); ?></strong></p>
+                    <div class="wpi-core-session-meta"><span><span data-core-field="completed_stages"><?php echo esc_html((int)($session['completed_stages']??0)); ?></span> <?php esc_html_e('completed stages','wp-internals'); ?></span><span><span data-core-field="unavailable_stages"><?php echo esc_html((int)($session['unavailable_stages']??0)); ?></span> <?php esc_html_e('unavailable','wp-internals'); ?></span><span><?php esc_html_e('Saved','wp-internals'); ?> <time data-core-field="updated_at"><?php echo esc_html($session['updated_at']??''); ?></time> UTC</span></div>
                 </div>
                 <?php if ($active&&$network&&is_string($session['scan_id']??null)): ?>
-                    <p class="wpi-muted"><?php esc_html_e('Progress is saved after every step. A finished scan may still contain unavailable or warning results. Cancelling leaves previous completed reports intact.','wp-internals'); ?></p>
-                    <div class="wpi-core-session-actions">
-                        <?php self::startForm($session['scan_id']);self::button('core_audit_continue',__('Continue next step','wp-internals'),true);echo '</form>'; ?>
+                    <div class="wpi-core-session-actions wpi-core-resume-actions">
+                        <button type="button" class="primary" id="wpi-core-auto" hidden><?php esc_html_e('Resume scan','wp-internals'); ?></button>
+                        <button type="button" id="wpi-core-pause" hidden><?php esc_html_e('Pause scan','wp-internals'); ?></button>
                         <?php self::startForm($session['scan_id']);self::button('core_audit_cancel',__('Cancel scan','wp-internals'));echo '</form>'; ?>
-                        <button type="button" id="wpi-core-auto" hidden><?php esc_html_e('Run remaining steps','wp-internals'); ?></button>
-                        <button type="button" id="wpi-core-pause" hidden><?php esc_html_e('Pause','wp-internals'); ?></button>
-                        <span id="wpi-core-auto-status" role="status" aria-live="polite" data-running="<?php esc_html_e('Running next bounded step…','wp-internals'); ?>" data-paused="<?php esc_html_e('Paused. Progress is saved after each completed step.','wp-internals'); ?>" data-error="<?php esc_html_e('The next step could not be confirmed. Refresh or continue manually.','wp-internals'); ?>"></span>
                     </div>
-                    <p class="wpi-muted"><?php esc_html_e('You can leave and return later, or continue one step at a time.','wp-internals'); ?></p>
-                <?php elseif ($phase==='invalidated'): ?><p class="wpi-muted"><?php esc_html_e('The installed version or locale changed during scanning. Start a new scan; older evidence remains dated.','wp-internals'); ?></p><?php endif; ?>
-            </section>
-        <?php endif;
+                <?php endif; ?>
+            </div>
+            <div class="wpi-core-progress"<?php if($expected===0)echo ' hidden'; ?>>
+                <label for="wpi-core-progress-bar"><?php esc_html_e('Expected files processed','wp-internals'); ?> <span id="wpi-core-progress-label"><?php echo esc_html($processed.' / '.$expected); ?></span></label>
+                <progress id="wpi-core-progress-bar" max="<?php echo esc_html(max(1,$expected)); ?>" value="<?php echo esc_html($processed); ?>"><?php echo esc_html($processed.' / '.$expected); ?></progress>
+            </div>
+            <?php if($active&&$network&&is_string($session['scan_id']??null)): ?>
+                <p id="wpi-core-auto-status" class="wpi-muted" role="status" aria-live="polite" data-running="<?php esc_html_e('Running next bounded step…','wp-internals'); ?>" data-paused="<?php esc_html_e('Paused. Completed steps are saved.','wp-internals'); ?>" data-error="<?php esc_html_e('The next step could not be confirmed. Refresh or continue manually.','wp-internals'); ?>"></p>
+            <?php endif; ?>
+            <details class="wpi-core-session-detail"><summary><?php esc_html_e('Session details','wp-internals'); ?></summary>
+                <div class="wpi-core-detailbody">
+                    <dl class="wpi-core-progress-facts">
+                    <?php foreach (array('mode'=>__('Mode','wp-internals'),'version'=>__('WordPress version','wp-internals'),'started_at'=>__('Started (UTC)','wp-internals'),'updated_at'=>__('Last saved (UTC)','wp-internals'),'completed_stages'=>__('Stages completed','wp-internals'),'unavailable_stages'=>__('Unavailable stages','wp-internals'),'inventory_entries'=>__('Inventory entries visited','wp-internals')) as $key=>$name): ?>
+                        <div><dt><?php echo esc_html($name); ?></dt><dd<?php if($key!=='mode')echo ' data-core-field="'.esc_html($key).'"'; ?>><?php echo esc_html($key==='mode'?self::modeName((string)($session[$key]??'')):(isset($session[$key])&&is_scalar($session[$key])?$session[$key]:__('Not available','wp-internals'))); ?></dd></div>
+                    <?php endforeach; ?>
+                    </dl>
+                    <?php if ($active&&$network&&is_string($session['scan_id']??null)): ?>
+                        <?php self::startForm($session['scan_id']);self::button('core_audit_continue',__('Continue one step','wp-internals'));echo '</form>'; ?>
+                        <p><?php esc_html_e('Progress is saved after every completed step. Cancelling leaves previous completed reports intact. A finished scan may contain unavailable results.','wp-internals'); ?></p>
+                    <?php elseif($phase==='invalidated'): ?><p><?php esc_html_e('The installed version or locale changed. Start another scan; previous evidence remains dated.','wp-internals'); ?></p><?php endif; ?>
+                </div>
+            </details>
+        </section>
+        <?php
     }
     public static function links(array $finding): void
     {

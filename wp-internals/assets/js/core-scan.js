@@ -1,3 +1,17 @@
+/* UI-021: native single command; JS hides only the irrelevant custom choice. */
+(() => {
+    'use strict';
+    const mode=document.querySelector('#wpi-core-mode'),choice=document.querySelector('#wpi-core-choice'),note=document.querySelector('#wpi-core-external-note');
+    if(!mode||!choice||!note)return;
+    const sync=()=>{
+        const custom=mode.value==='core_audit_custom';
+        for(const el of document.querySelectorAll('[data-core-custom]'))el.hidden=!custom;
+        choice.disabled=!custom;
+        note.hidden=!(mode.value==='core_audit_deep'||mode.value==='core_audit_refresh'||custom&&['core.audit_integrity','core.audit_vulnerabilities'].includes(choice.value));
+    };
+    mode.addEventListener('change',sync);choice.addEventListener('change',sync);sync();
+})();
+
 /* UI-020: optional local category search; no network or stored preferences. */
 (() => {
     'use strict';
@@ -48,8 +62,12 @@
     if (action.origin!==location.origin) return;
     let running=false,inFlight=false;
     const controls=()=>{
+        auto.hidden=running;
         auto.disabled=running||inFlight;
         pause.hidden=!running;
+        pause.disabled=!running;
+        const state=panel.querySelector('#wpi-core-state');
+        if(state){state.textContent=running?state.dataset.running:state.dataset.paused;state.dataset.state=running?'running':'paused';}
         submit.disabled=running||inFlight;
         cancel.disabled=running||inFlight;
     };
@@ -86,7 +104,7 @@
         }
         stop();
     };
-    auto.hidden=false;auto.addEventListener('click',run);pause.addEventListener('click',stop);
+    controls();auto.addEventListener('click',run);pause.addEventListener('click',stop);
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'&&running)stop();});
     window.addEventListener('pagehide',()=>{running=false;});
 })();
