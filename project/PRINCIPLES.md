@@ -115,7 +115,7 @@ Performance targets: median added execution time under 1 ms and added PHP memory
 | Repairs | Verified expired transients, selected revision deletion only with confirmation/recovery safeguards, restore optimization settings; previews, permissions, verification, audit history. |
 | Reports | Plain-language results with technical evidence and export; recent snapshots, no heavy real-time tracing. |
 
-Infrastructure/cache/Redis adapters, continuous performance sampling, advanced profiling, browser coverage, cloud and predictive intelligence are subsequent scope. No automatic server changes, unknown table deletion, blind plugin disabling, or source rewrites in the initial release.
+Owner-approved 2026-12-03 clarification — **INF-001: read-only infrastructure observability.** WP Internals observes and explains permitted hosting resources and services; never provides shell/SSH access, executes arbitrary system commands, requires root or mandatory provider credentials, changes host resource limits, installs/restarts services, or bypasses hosting restrictions. Scope and source accompany measurements; missing readings are not zero or healthy. On-demand default; optional bounded admin-visible live view with browser-only session samples. Native-only foundation moved into current demo, subject to all acceptance gates. Advanced provider/cache/Redis adapters, persistent performance history, advanced profiling, browser coverage, cloud and predictive intelligence remain subsequent scope. No automatic server changes, unknown table deletion, blind plugin disabling, or source rewrites in the initial release.
 
 ## Commercial direction (approved pricing; feature allocation deferred)
 

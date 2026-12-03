@@ -9,13 +9,17 @@ First public alpha target: 0.1.0; development begins at 0.0.1. Batch order follo
 | DIA-02 | Universal diagnostic and storage engine | Contracts, status/evidence, dedicated prefixed tables, migrations, retention, access controls | Completed; [PR #11](https://github.com/UIBMS/WPInternals/pull/11), [8/8 CI passed](https://github.com/UIBMS/WPInternals/actions/runs/46970461855) |
 | DIA-03 | WordPress Core Diagnostics | Reuse Site Health, bounded integrity/config/REST/cron checks, clear limitations | Completed; [PR #13](https://github.com/UIBMS/WPInternals/pull/13), [8/8 CI passed](https://github.com/UIBMS/WPInternals/actions/runs/46972255274) |
 | DIA-04 | MySQL/MariaDB Diagnostics | Metadata, autoload size, options, transients, revisions; bounded SQL, prefix and privilege safety | Completed; [PR #15](https://github.com/UIBMS/WPInternals/pull/15), corrected in [PR #16](https://github.com/UIBMS/WPInternals/pull/16), [8/8 CI passed](https://github.com/UIBMS/WPInternals/actions/runs/47057278379) |
-| DIA-05 | PHP Diagnostics and Upgrade Advisor | PHP/DB/WP version lifecycle, compatibility and staged upgrade guidance | In progress; demo v0.0.16 UI-017 validated and deployed, full main gates outstanding |
+| DIA-05 | PHP Diagnostics and Upgrade Advisor | PHP/DB/WP version lifecycle, compatibility and staged upgrade guidance | In progress; demo v0.0.17 UI-017 + INF-001 validated and deployed, full main gates outstanding |
 | DIA-06 | Theme and plugin diagnostics | Bounded file inventory, parent/child/block themes, update info, safe ownership attribution | Not started |
 | DIA-07 | Frontend diagnostics | Selected-page HTML/CSS/JS and dependencies, size and source scope; no global buffering | Not started |
 | DIA-08 | WordPress Optimizer | Opt-in native hooks, conflict detection, individual reversible controls and comparison tests | Not started |
 | DIA-09 | Safe remediation engine | Preview, permissions, authorization, safeguards, bounded execution, verify, audit | Not started |
 | DIA-10 | Diagnostic reports | Plain-language explanations, technical evidence, export and recent results | Not started |
 | DIA-11 | Public alpha validation | Full applicable CI, staging tests on shared hosting and VPS, security review, performance evidence, ZIP, documentation | Not started |
+
+## Owner-approved Infrastructure foundation (INF-001)
+
+Native-only read-only observability moved forward into the current demo for evaluation. All seven mockup sections and bounded native measurements are implemented in v0.0.17; full acceptance remains mandatory. This does not mark DIA-05 complete or alter the ten foundational decisions. Advanced provider/account quota and inode adapters, cache service verification, and persisted history are subsequent work.
 
 ## Batch acceptance
 
@@ -29,7 +33,7 @@ First public alpha target: 0.1.0; development begins at 0.0.1. Batch order follo
 
 ## Later milestones (proposed sequencing)
 
-- 0.2 infrastructure and existing cache diagnostics (Nginx, LiteSpeed, Redis, etc.).
+- 0.2 expanded infrastructure and existing cache diagnostics (provider/account limits and inodes, Nginx, LiteSpeed, Redis/Valkey/Memcached service adapters, etc.).
 - 0.3 historical monitoring and baselines; 0.4 sampled plugin/theme profiling.
 - 0.5 incident correlation and advanced remediation; 0.6 optional external intelligence.
 - 0.7 licensing/trial/billing; 1.0 validated Community/Professional. Ultimate ecosystem benchmarking and vulnerability intelligence later.
