@@ -16,15 +16,20 @@ $reports=new CoreReportStore($wpdb);
 $version=get_bloginfo('version');$locale=get_locale();
 $requests=0;
 $manifest=array();
-foreach(array('wp-settings.php','wp-admin/admin.php','wp-includes/version.php','wp-includes/load.php') as $path)$manifest[$path]=md5_file(ABSPATH.$path);
-$iterator=new RecursiveIteratorIterator(new RecursiveDirectoryIterator(ABSPATH.'wp-includes',FilesystemIterator::SKIP_DOTS));
-foreach($iterator as $file){
-    if(count($manifest)>=125)break;
-    if(!$file->isLink()&&$file->isFile()&&$file->getSize()<8388608){
-        $relative=str_replace(DIRECTORY_SEPARATOR,'/',substr($file->getPathname(),strlen(ABSPATH)));
-        if(UIBMS\WPInternals\Diagnostics\CoreIntegrityScan::safePath($relative))$manifest[$relative]=md5_file($file->getPathname());
+// Real complete scoped fixture, not a sample presented as a complete manifest.
+foreach(new FilesystemIterator(ABSPATH,FilesystemIterator::SKIP_DOTS) as $file){
+    if(!$file->isLink()&&$file->isFile()&&!in_array($file->getFilename(),UIBMS\WPInternals\Diagnostics\CoreIntegrityScan::ROOT_EXCLUDED,true)&&UIBMS\WPInternals\Diagnostics\CoreIntegrityScan::safePath($file->getFilename()))$manifest[$file->getFilename()]=md5_file($file->getPathname());
+}
+foreach(array('wp-admin','wp-includes') as $dir){
+    $iterator=new RecursiveIteratorIterator(new RecursiveDirectoryIterator(ABSPATH.$dir,FilesystemIterator::SKIP_DOTS));
+    foreach($iterator as $file){
+        if(!$file->isLink()&&$file->isFile()&&$file->getSize()<8388608){
+            $relative=str_replace(DIRECTORY_SEPARATOR,'/',substr($file->getPathname(),strlen(ABSPATH)));
+            if(UIBMS\WPInternals\Diagnostics\CoreIntegrityScan::safePath($relative))$manifest[$relative]=md5_file($file->getPathname());
+        }
     }
 }
+wpdi_expect(count($manifest)>125,'Complete fixture manifest contains the real core tree');
 $mock=static function($pre,$args,$url)use($version,$locale,$manifest,&$requests){
     if(($args['user-agent']??'')!=='WP Internals/0.0.24')return $pre;
     ++$requests;
@@ -52,13 +57,13 @@ wpdi_expect($reports->get('session')===$session,'Read-only pause retains exact s
 wpdi_expect(Service::run('core_audit_cancel','',$id)==='saved'&&$reports->get('session')['phase']==='cancelled','Cancel persists state');
 wpdi_expect(Service::run('core_audit_deep')==='saved','Restart after cancellation');
 $session=$reports->get('session');$id=$session['scan_id'];$steps=0;
-while(CoreWorkflow::active($session)&&$steps++<150){
+while(CoreWorkflow::active($session)&&$steps++<350){
     wpdi_expect(Service::run('core_audit_continue','',$id)==='saved','Advance '.$session['phase']);
     $session=$reports->get('session');
 }
 wpdi_expect($session['phase']==='complete'&&$steps>5,'Deep session completed in bounded stages');
 $ir=$reports->get('integrity');$vr=$reports->get('vulnerabilities');
-wpdi_expect(is_array($ir)&&$ir['expected_count']===count($manifest)&&$ir['counts']['matching']===count($manifest)&&$ir['inventory_complete'],'Persisted exact fixture manifest and real core inventory');
+wpdi_expect(is_array($ir)&&$ir['expected_count']===count($manifest)&&$ir['counts']['matching']===count($manifest)&&$ir['inventory_complete'],'Persisted exact fixture manifest and real core inventory: '.json_encode(array('expected'=>count($manifest),'observed'=>$ir['expected_count']??null,'counts'=>$ir['counts']??null,'inventory_complete'=>$ir['inventory_complete']??null,'inventory_unverified'=>$ir['inventory_unverified']??null,'unexpected_total'=>$ir['unexpected_total']??null)));
 wpdi_expect(is_array($vr)&&$vr['counts']['high']===1&&count($vr['advisories'])===1,'Persisted advisory detail');
 $rows=array_column(Service::read()['findings'],null,'check_id');
 foreach(CoreAudit::CATEGORIES as $check)wpdi_expect(isset($rows[$check]),'All thirteen latest stored '.$check);
