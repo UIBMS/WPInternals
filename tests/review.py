@@ -25,14 +25,24 @@ with sync_playwright() as p:
                 assert r['scroll']<=width+1 and r['rootScroll']<=r['rootWidth']+1,(view,mode,r)
                 assert r['radius']=='0px' and 'dark' not in r['scheme'] and r['globalRadius']=='' and r['shadow']!='none' and r['motion']=='0ms',r
                 assert r['active']==1 and r['links']==9 and r['validForms'] and r['bodyBg']=='rgb(29, 35, 39)',r
-                expected={'overview':['core'],'core':['core','integrity'],'database':['database'],'runtime':['php'],'health':['health_local','health_rest','health_loopback','health_dotorg'],'site_info':[''],'findings':[]}[view]
-                assert [a[0] for a in r['buttons']]==expected and all(a[1]>=44 for a in r['buttons']),r
-                counts={'overview':0,'core':2,'database':2,'runtime':7,'health':2,'site_info':0,'findings':13}
-                assert r['results']==(counts[view] if mode=='sample' else 0),r
+                expected={'overview':['core_audit_quick'],'core':['core_audit_quick','core_audit_deep','core_audit_custom','core_audit_refresh','core','integrity'],'database':['database'],'runtime':['php'],'health':['health_local','health_rest','health_loopback','health_dotorg'],'site_info':[''],'findings':[]}[view]
+                assert [a[0] for a in r['buttons']]==expected and all(a[1]>=44 for a in r['buttons'] if a[0] not in ('core','integrity')),r
+                counts={'overview':0,'core':13,'database':2,'runtime':7,'health':2,'site_info':0,'findings':13}
+                assert r['results']==(13 if view=='core' else counts[view] if mode=='sample' else 0),r
+                if view=='core':
+                    assert page.locator('#wpi-core-choice option').count()==13
+                    assert page.locator('.wpi-core-legacy').count()==1
+                    assert page.locator('.wpi-core-legacy').evaluate('(el)=>!el.open')
+                    page.locator('.wpi-core-legacy > summary').click()
+                    assert page.locator('.wpi-core-legacy button:visible').count()==2
+                    assert all(b.bounding_box()['height']>=44 for b in page.locator('.wpi-core-legacy button:visible').all())
+                    page.locator('.wpi-core-legacy > summary').click()
+                    if mode=='sample':
+                        assert page.get_by_text('Modified',exact=False).count()>0 or page.get_by_text('Files with different checksums',exact=True).count()>0
                 assert page.get_by_text('Not available in this build',exact=True).count()==0
                 if view in ('core','database','runtime','health'):
                     assert page.locator('.wpi-diagnostic-stats').count()==1
-                    if mode=='sample':
+                    if mode=='sample' or view=='core':
                         radios=page.locator('.wpi-diagnostic-choice')
                         panes=page.locator('.wpi-diagnostic-pane')
                         assert radios.count()==counts[view]==panes.count()

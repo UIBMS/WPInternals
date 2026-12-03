@@ -59,6 +59,12 @@ if($mode==='sample') {
  add_record('health.rest_availability','healthy','health_native_good',array('native_check'=>true,'active_network_test'=>true,'http_timeout_seconds'=>3,'http_requests'=>1,'native_status'=>1,'request_intercepted'=>false,'request_blocked'=>false));
  add_record('health.ssl_support','healthy','health_native_good',array('native_check'=>true,'active_network_test'=>false,'native_status'=>1));
  add_record('core.https','healthy','core_https_configured',array('configured_https'=>true));
+ if($_GET['wpi_view']==='core') {
+    add_record('core.audit_version','information','core_no_update_reported',array('major'=>7,'minor'=>1,'patch'=>5,'fresh_update_metadata'=>true));
+    add_record('core.audit_integrity','warning','core_audit_integrity_attention',array('expected_files'=>3200,'verified_files'=>3200,'matched'=>3198,'mismatched'=>1,'missing_files'=>1,'unverified'=>0,'unexpected_files'=>1,'inventory_complete'=>true));
+    add_record('core.audit_vulnerabilities','not_verified','core_audit_vulnerability_unavailable',array());
+    add_record('core.audit_cron','warning','core_audit_cron_attention',array('scheduled_events'=>18,'overdue_events'=>2,'cron_sample_complete'=>true));
+ }
  add_record('database.options','information','database_options_observed',array('sampled_rows'=>256,'autoload_bytes'=>187438,'largest_option_bytes'=>58037));
  add_record('database.transients','optimization','database_transients_observed',array('sampled_rows'=>256,'expired_markers'=>12));
  add_record('runtime.php_version','information','runtime_version_observed',array('php_version_id'=>80428));
