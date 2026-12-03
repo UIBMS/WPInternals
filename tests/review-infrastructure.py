@@ -83,6 +83,58 @@ with sync_playwright() as p:
                 assert gauges.first.get_by_text("Current cgroup",exact=True).is_visible()
                 assert gauges.nth(2).get_by_text("WordPress filesystem",exact=True).is_visible()
             page.close()
+    # INF-005: equal outer edges, intrinsic mobile flow, and honest high-usage scope.
+    for mode in ["sample","scope-high","scope-cgroup-high","empty","limited"]:
+        for width in [320,768,1280,1440]:
+            page=browser.new_page(viewport={"width":width,"height":1000},reduced_motion="reduce")
+            page.set_content(fixture(mode))
+            overview=page.locator("#wpi-infra-pane-overview")
+            pair=overview.locator("#wpi-infra-overview-context")
+            cards=pair.locator(":scope > .wpi-infra-list")
+            assert cards.count()==2
+            left,right=[cards.nth(i).bounding_box() for i in [0,1]]
+            if width>=1280:
+                assert right["x"]>left["x"] and abs(left["y"]-right["y"])<=1,(mode,width,left,right)
+                assert abs(left["y"]+left["height"]-right["y"]-right["height"])<=1,(mode,width,left,right)
+            elif abs(left["y"]-right["y"])<=1:
+                assert abs(left["height"]-right["height"])<=1
+            else:
+                assert right["y"]>=left["y"]+left["height"]-1
+            assert overview.locator(".wpi-infra-heading-fact").inner_text()=="Hosting account quotas\nNot collected"
+            disk=overview.locator('[data-infra-gauge="filesystem-capacity"]')
+            inode=overview.locator('[data-infra-gauge="account-inodes"]')
+            assert disk.get_by_text("WordPress filesystem",exact=True).is_visible()
+            assert disk.get_by_text("Unavailable / total bytes · not account quota",exact=True).is_visible()
+            assert inode.locator(".wpi-infra-ring-value").count()==0
+            assert inode.get_by_text("Not collected · provider source required",exact=True).is_visible()
+            warning=overview.locator("#wpi-infra-resource-scope")
+            if mode.startswith("scope-"):
+                assert "is-warning" in warning.get_attribute("class").split()
+                assert "Filesystem capacity unavailable (WordPress filesystem)" in warning.inner_text()
+                scope="Current cgroup" if mode=="scope-cgroup-high" else "Visible OS"
+                assert "CPU sample ("+scope+")" in warning.inner_text()
+                assert "Memory ("+scope+")" in warning.inner_text()
+                assert "not verified hosting-account quotas" in warning.inner_text()
+                assert disk.locator(".wpi-infra-ring-value").count()==1
+            else:
+                assert "is-warning" not in warning.get_attribute("class").split()
+            no_overflow(page)
+            if mode=="scope-high" and width in [320,1440]:
+                page.screenshot(path=str(output/f"wpi-infrastructure-scope-{width}.png"),full_page=True)
+            page.locator('label[for="wpi-infra-select-storage"]').click()
+            storage=page.locator("#wpi-infra-pane-storage")
+            assert storage.locator(".wpi-infra-heading-fact").inner_text()=="Account storage quotas\nNot collected"
+            inventory=storage.locator('[data-infra-detail="inode"]')
+            inventory.locator(":scope > summary").click()
+            missing=inventory.locator(".wpi-infra-missing")
+            missing.locator(":scope > summary").click()
+            assert missing.get_by_text("Account inode utilization",exact=True).is_visible()
+            assert missing.get_by_text("Filesystem inode utilization",exact=True).is_visible()
+            no_overflow(page)
+            page.locator('label[for="wpi-infra-select-limits"]').click()
+            limits=page.locator("#wpi-infra-pane-limits")
+            assert limits.locator(".wpi-infra-heading-fact").inner_text()=="Account resource limits\nNot collected"
+            no_overflow(page);page.close();passed+=1
     # Settings navigation and exact approved initial preferences at each viewport.
     for width in [320,768,1280,1440]:
         page=browser.new_page(viewport={"width":width,"height":1000},color_scheme="dark",reduced_motion="reduce")
@@ -197,6 +249,8 @@ with sync_playwright() as p:
     assert posts==["full","fast"],posts
     assert page.locator("#wpi-infra-snapshot").get_attribute("data-time").endswith("12:00:01 UTC")
     assert page.locator("#wpi-infra-pane-limits").is_visible()
+    assert page.locator('#wpi-infra-pane-overview [data-infra-gauge="cpu"] small').inner_text()=="Current cgroup"
+    assert page.locator('#wpi-infra-pane-overview [data-infra-gauge="filesystem-capacity"] .wpi-infra-gauge-context').inner_text()=="Unavailable / total bytes · not account quota"
     page.locator("#wpi-infra-live").uncheck()
     page.clock.run_for(3000);assert len(posts)==2
     # Manual survey works with live disabled, survives manual full refresh.

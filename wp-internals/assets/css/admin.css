@@ -494,10 +494,11 @@
 #wpi-dashboard .wpi-infra-metric.is-warning .wpi-infra-ring-value { stroke:#946000; }
 #wpi-dashboard .wpi-infra-metric.is-warning .wpi-infra-metric-value { color:#805600; }
 #wpi-dashboard .wpi-infra-attention { display:flex; align-items:flex-start; gap:calc(var(--wpi-space)*.75); margin-block-start:var(--wpi-space); padding-block-start:var(--wpi-space); border-block-start:var(--wpi-border) solid var(--wpi-line); font-size:.81rem; }
-#wpi-dashboard .wpi-infra-attention > .wpi-icon { color:#946000; margin-block-start:2px; }
+#wpi-dashboard .wpi-infra-attention > .wpi-icon { color:var(--wpi-muted); margin-block-start:2px; }
+#wpi-dashboard .wpi-infra-attention.is-warning > .wpi-icon { color:#946000; }
 #wpi-dashboard .wpi-infra-attention strong { font-weight:650; }
 #wpi-dashboard .wpi-infra-attention p { color:var(--wpi-muted); font-size:.8rem; }
-#wpi-dashboard .wpi-infra-split { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:var(--wpi-space); }
+#wpi-dashboard .wpi-infra-split { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; gap:var(--wpi-space); }
 #wpi-dashboard .wpi-infra-mini-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; gap:var(--wpi-space); padding:calc(var(--wpi-space)*.75) 0; border-block-end:var(--wpi-border) solid var(--wpi-line); font-size:.82rem; line-height:1.45; }
 #wpi-dashboard .wpi-infra-mini-row:last-child { border-block-end:0; }
 #wpi-dashboard .wpi-infra-mini-row dt,
@@ -788,3 +789,9 @@
 #wpi-dashboard #wpi-cache-select-opcache:checked ~ .wpi-cache-panes #wpi-cache-pane-opcache { display:grid; }
 #wpi-dashboard #wpi-cache-select-opcache:checked ~ .wpi-cache-switch label[for="wpi-cache-select-opcache"] { background:var(--wpi-subtle); box-shadow:inset 3px 0 0 var(--wpi-ink); }
 #wpi-dashboard #wpi-cache-select-opcache:focus-visible ~ .wpi-cache-switch label[for="wpi-cache-select-opcache"] { outline:2px solid var(--wpi-focus); outline-offset:3px; }
+
+
+/* INF-005 — intrinsic equal-height context panels; exact native/account scope. */
+#wpi-dashboard #wpi-infra-overview-context > .wpi-infra-list { display:flex; flex-direction:column; }
+#wpi-dashboard #wpi-infra-overview-context > .wpi-infra-list > dl { flex:1 1 auto; }
+#wpi-dashboard .wpi-infra-gauge-context { max-inline-size:24ch; overflow-wrap:anywhere; }

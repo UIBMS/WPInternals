@@ -19,8 +19,8 @@ use UIBMS\WPInternals\Admin\InfrastructureSettings as S;
 $format=$argv[3]??'page';
 $prefs=S::defaults();$prefs['live']=$format==='live';if($format==='missing-open')$prefs['missing_open']=true;
 $s=array();
-if(in_array($mode,array('sample','vps','limited','cache-unlimited','cache-zero'),true)){
-    $s=array('time'=>'2026-12-03 12:00:'.str_pad((string)($sample%60),2,'0',STR_PAD_LEFT).' UTC','os'=>'Linux','php'=>'8.4.28','web'=>'LiteSpeed','sapi'=>'litespeed','php_limit'=>'512M','php_peak'=>33554432,'cg_visible'=>$mode==='sample',
+if(in_array($mode,array('sample','vps','limited','cache-unlimited','cache-zero','scope-high','scope-cgroup-high'),true)){
+    $s=array('time'=>'2026-12-03 12:00:'.str_pad((string)($sample%60),2,'0',STR_PAD_LEFT).' UTC','os'=>'Linux','php'=>'8.4.28','web'=>'LiteSpeed','sapi'=>'litespeed','php_limit'=>'512M','php_peak'=>33554432,'cg_visible'=>in_array($mode,array('sample','scope-cgroup-high'),true),
         'cache'=>array('external'=>true,'dropin'=>true,'redis'=>true,'predis'=>false,'memcached'=>false,'memcache'=>false,'apcu'=>true,'opcache'=>true,'integration'=>array('Redis Object Cache'),'op_scripts'=>1240,'op_hits'=>97.2,'op_memory'=>C::metric('PHP OPcache instance','fixture',42*1048576,128*1048576,32.8125)));
     if(in_array($mode,array('sample','cache-unlimited','cache-zero'),true)){
         $s['cache']+=C::opcacheMeasurements(array('memory_usage'=>array('used_memory'=>40*1048576,'free_memory'=>86*1048576,'wasted_memory'=>2*1048576),'opcache_statistics'=>array('num_cached_scripts'=>1240,'num_cached_keys'=>1270,'max_cached_keys'=>16229,'hits'=>972,'misses'=>28,'oom_restarts'=>0,'hash_restarts'=>0,'manual_restarts'=>0),'restart_pending'=>false,'restart_in_progress'=>false,'cache_full'=>false,'jit'=>array('enabled'=>true,'on'=>false)));
@@ -43,6 +43,16 @@ if(in_array($mode,array('sample','vps','limited','cache-unlimited','cache-zero')
             $s['cg_memory']=C::metric('Current cgroup','fixture',410*1048576,2*1073741824,20.0);
             $s['cg_processes']=C::metric('Current cgroup','fixture',3,20,15.0);
             $s['io']=array(2.4*1048576,31.0);$s['throttles']=12;
+        }
+        if(in_array($mode,array('scope-high','scope-cgroup-high'),true)){
+            $s['cpu']=C::metric('Visible OS','fixture',null,null,88.0);
+            $s['memory']=C::metric('Visible OS','fixture',90*1073741824,100*1073741824,90.0);
+            $s['disk']=C::metric('WordPress filesystem','fixture',90*1073741824,100*1073741824,90.0);
+            $s['cores']=32;
+            if($mode==='scope-cgroup-high'){
+                $s['cg_cpu']=C::metric('Current cgroup','fixture',1.7,2,85.0);
+                $s['cg_memory']=C::metric('Current cgroup','fixture',.9*1073741824,1073741824,90.0);
+            }
         }
         if($format==='storage'||$format==='page') $s['survey']=array('files'=>142,'entries'=>200,'partial'=>true,'categories'=>array(
             'uploads'=>array('bytes'=>3.2*1073741824,'files'=>100,'state'=>'partial'),

@@ -13,10 +13,10 @@ final class Infrastructure
 {
     private static $missingOpen=false;
     const SECTIONS = array(
-        'overview'=>array('Overview','Resource snapshot','activity','Key resource measurements and available infrastructure.'),
+        'overview'=>array('Overview','Resource snapshot','activity','Native resource measurements and available infrastructure.'),
         'system'=>array('System resources','CPU, memory, swap','cpu','Processor, physical memory and workload information.'),
         'storage'=>array('Storage & inodes','Capacity and file usage','disk','Separate filesystem capacity, account quotas and WordPress file inventory.'),
-        'limits'=>array('Hosting limits','Allocations and faults','gauge','Reported allocations, process limits and resource-limit evidence.'),
+        'limits'=>array('Hosting limits','Allocations and faults','gauge','Local OS and cgroup measurements; provider account limits are not collected.'),
         'cache'=>array('Caching services','Integration and connectivity','database','Identify existing cache technology, integration and observable metrics.'),
         'network'=>array('Network & services','Observable environment','network','Read-only information about the visible environment and services.'),
         'history'=>array('Performance history','Optional monitoring','history','Session-only measurements while this dashboard is open.'),
@@ -127,22 +127,27 @@ final class Infrastructure
         </div></details><?php
     }
 
-    private static function gauge(array $s,string $title,?array $m,string $kind,string $fallback): void
+    private static function gauge(array $s,string $title,?array $m,string $kind,string $fallback,string $context=''): void
     {
         $p=$m['percent']??null;
         $valid=is_numeric($p)&&is_finite((float)$p)&&$p>=0;
         $label=$valid?self::num($p).'%':($m&&$m['state']==='not_configured'?self::t('Not configured'):self::missing($s));
         $circ=2*M_PI*44; $arc=$valid?min(100,max(0,$p))*$circ/100:0;
         $warn=$valid&&$p>=80;
-        ?><div data-infra-gauge="<?php self::e(strtolower(str_replace(' ','-',$title))); ?>" class="wpi-infra-metric<?php if($warn) echo ' is-warning'; ?>"><svg class="wpi-infra-ring" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><?php for($i=0;$i<24;++$i): ?><line x1="60" y1="4" x2="60" y2="9" class="wpi-infra-ring-tick" transform="rotate(<?php echo $i*15; ?> 60 60)"/><?php endfor; ?><circle cx="60" cy="60" r="44" class="wpi-infra-ring-track"/><?php if($valid&&$arc>0): ?><circle cx="60" cy="60" r="44" class="wpi-infra-ring-value" stroke-dasharray="<?php self::e(number_format($arc,4,'.','').' '.number_format($circ,4,'.','')); ?>" transform="rotate(-90 60 60)"/><?php endif; ?><text x="60" y="66" text-anchor="middle" class="wpi-infra-ring-text"><?php if($valid){self::e(self::num($p)); ?><tspan class="wpi-infra-ring-percent">%</tspan><?php }else{echo '&#8212;';} ?></text></svg><strong><?php self::e(self::t($title)); ?></strong><span class="wpi-infra-sr"><?php self::e($label); ?></span><span class="wpi-infra-metric-value"><?php self::e(self::metric($s,$m,$kind)); ?></span><small><?php self::e(self::scope($m,$fallback)); ?></small></div><?php
+        ?><div data-infra-gauge="<?php self::e(strtolower(str_replace(' ','-',$title))); ?>" class="wpi-infra-metric<?php if($warn) echo ' is-warning'; ?>"><svg class="wpi-infra-ring" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><?php for($i=0;$i<24;++$i): ?><line x1="60" y1="4" x2="60" y2="9" class="wpi-infra-ring-tick" transform="rotate(<?php echo $i*15; ?> 60 60)"/><?php endfor; ?><circle cx="60" cy="60" r="44" class="wpi-infra-ring-track"/><?php if($valid&&$arc>0): ?><circle cx="60" cy="60" r="44" class="wpi-infra-ring-value" stroke-dasharray="<?php self::e(number_format($arc,4,'.','').' '.number_format($circ,4,'.','')); ?>" transform="rotate(-90 60 60)"/><?php endif; ?><text x="60" y="66" text-anchor="middle" class="wpi-infra-ring-text"><?php if($valid){self::e(self::num($p)); ?><tspan class="wpi-infra-ring-percent">%</tspan><?php }else{echo '&#8212;';} ?></text></svg><strong><?php self::e(self::t($title)); ?></strong><span class="wpi-infra-sr"><?php self::e($label); ?></span><span class="wpi-infra-metric-value"><?php self::e(self::metric($s,$m,$kind)); ?></span><small><?php self::e(self::scope($m,$fallback)); ?></small><?php if($context!==''): ?><small class="wpi-infra-gauge-context"><?php self::e(self::t($context)); ?></small><?php endif; ?></div><?php
     }
 
     private static function gauges(array $s,string $title,string $subtitle,array $items,bool $attention=false): void
     {
-        ?><section class="panel wpi-infra-gauges-panel"><div class="wpi-infra-section-head"><h3><?php self::e(self::t($title)); ?></h3><p><?php self::e(self::t($subtitle)); ?></p></div><div class="wpi-infra-gauges<?php if(count($items)===2) echo ' is-two'; ?>"><?php foreach($items as $item) self::gauge($s,$item[0],$item[1],$item[2],$item[3]); ?></div>
-        <?php if($attention): $disk=$s['disk']['percent']??null; $mem=self::mem($s)['percent']??null; $cpu=self::cpu($s)['percent']??null;
-            $high=array(); if($disk!==null&&$disk>=80) $high[]=self::t('Disk capacity'); if($mem!==null&&$mem>=80) $high[]=self::t('Memory'); if($cpu!==null&&$cpu>=80) $high[]=self::t('CPU sample'); ?>
-            <div class="wpi-infra-attention"><?php self::icon($high?'alert':'info'); ?><div><strong><?php self::e(self::t($high?'Detailed snapshot · capacity attention':($s?'Measurement scope':'No snapshot loaded'))); ?></strong><p><?php self::e($high?implode(', ',$high).' — '.self::t('At or above 80% in the detailed snapshot. Review the measurement scope; this is not a diagnosis of sustained pressure.'):self::t($s?'Each reading shows its own scope. Account quotas and inode limits require a source from your host.':'Refresh information to collect a bounded, read-only snapshot.')); ?></p></div></div>
+        ?><section class="panel wpi-infra-gauges-panel"><div class="wpi-infra-section-head"><h3><?php self::e(self::t($title)); ?></h3><p><?php self::e(self::t($subtitle)); ?></p></div><div class="wpi-infra-gauges<?php if(count($items)===2) echo ' is-two'; ?>"><?php foreach($items as $item) self::gauge($s,$item[0],$item[1],$item[2],$item[3],$item[4]??''); ?></div>
+        <?php if($attention):
+            $high=array();
+            foreach(array(array('Filesystem capacity unavailable',$s['disk']??null,'WordPress filesystem'),
+                array('Memory',self::mem($s),'Visible OS / cgroup'),array('CPU sample',self::cpu($s),'Visible OS / cgroup')) as $r){
+                $percent=$r[1]['percent']??null;
+                if(is_numeric($percent)&&is_finite((float)$percent)&&$percent>=80)$high[]=self::t($r[0]).' ('.self::scope($r[1],$r[2]).')';
+            } ?>
+            <div class="wpi-infra-attention<?php if($high)echo ' is-warning'; ?>" id="wpi-infra-resource-scope"><?php self::icon($high?'alert':'info'); ?><div><strong><?php self::e(self::t($high?'Detailed snapshot · scoped resource attention':($s?'Native measurement scope':'No snapshot loaded'))); ?></strong><p><?php self::e($high?implode(', ',$high).' — '.self::t('At or above 80% in the detailed snapshot. These are not verified hosting-account quotas; a short sample does not establish sustained pressure.'):self::t($s?'Each reading shows its own scope. Visible OS, local cgroup and filesystem readings are not verified hosting-account quotas.':'Refresh information to collect a bounded, read-only snapshot.')); ?></p><p><?php self::e(self::t('Account disk quota, inodes and resource allowances are not collected in this version. They require a separate authoritative source.')); ?></p></div></div>
         <?php endif; ?></section><?php
     }
 
@@ -370,6 +375,8 @@ final class Infrastructure
         $redisService=$cache['services']['redis']??array();$memcachedService=$cache['services']['memcached']??array();
         $scope=$s?self::t('See individual readings'):$na;
         $cpuTxt=self::metric($s,$cpu,'cpu'); $memTxt=self::metric($s,$mem); $diskTxt=self::metric($s,$disk); $swapTxt=self::metric($s,$swap);
+        $allocationScope=isset($cgCpu['limit'])?'Current cgroup':'Visible OS';
+        $allocationLabel=isset($cgCpu['limit'])?'Local CPU quota':'Visible logical CPUs';
         $allocation=isset($cgCpu['limit'])?self::num($cgCpu['limit'],2).' '.self::t('cores (cgroup quota)'):(isset($s['cores'])?self::num($s['cores']).' '.self::t('visible logical CPUs'):$na);
         $load=isset($s['load'])?implode(' / ',array_map(static function($x){return self::num($x,2);},$s['load'])):$na;
         $php=self::text($s,$s['php_limit']??null);
@@ -383,13 +390,13 @@ final class Infrastructure
         $tx=isset($s['network'][1])?self::bytes($s['network'][1]).'/s':$na;
         $integration=!empty($cache['integration'])?implode(', ',$cache['integration']):$na;
         $platform=$s?self::text($s,$s['os']??null).(!empty($s['cg_visible'])?' / '.self::t('cgroup v2 visible'):''):$na;
-        $gauges=array(array('CPU',$cpu,'cpu','Visible OS / cgroup'),array('Memory',$mem,'bytes','Visible OS / cgroup'),array('Disk space',$disk,'bytes','WordPress filesystem'),array('Inodes',null,'count','Hosting account / filesystem'));
+        $gauges=array(array('CPU',$cpu,'cpu','Visible OS / cgroup'),array('Memory',$mem,'bytes','Visible OS / cgroup'),array('Filesystem capacity',$disk,'bytes','WordPress filesystem','Unavailable / total bytes · not account quota'),array('Account inodes',null,'count','Hosting account','Not collected · provider source required'));
         switch($id) {
         case 'overview':
-            self::head($id,'Measurement scope',$scope);
+            self::head($id,'Hosting account quotas',self::t('Not collected'));
             self::gauges($s,'Resource utilization','Live compute gauges · other values from detailed snapshot',$gauges,true);
-            ?><div class="wpi-infra-split"><?php
-            self::listPanel('Hosting environment','Observed context',array(array('Platform',$platform),array('CPU allocation',$allocation),array('PHP memory limit',$php,'Per PHP request'),array('System load',$load,'Visible OS · 1 / 5 / 15 min')));
+            ?><div class="wpi-infra-split" id="wpi-infra-overview-context"><?php
+            self::listPanel('Hosting environment','Visible runtime',array(array('Platform',$platform,'OS visible to PHP'),array($allocationLabel,$allocation,$allocationScope),array('PHP memory limit',$php,'Per PHP request'),array('System load',$load,'Visible OS · 1 / 5 / 15 min')),'Native environment readings do not establish the hosting type or purchased plan.');
             self::listPanel('Caching infrastructure','Existing services only',array(array('WordPress object cache',$ext),array('Redis / Valkey',self::cacheStatus($redisService)),array('Memcached',self::cacheStatus($memcachedService)),array('OPcache',$op,'PHP configuration / runtime')),'A loaded client does not prove that the cache server is connected.');
             ?></div><?php
             self::detail('other','Other resource indicators','gauge',array(array('Swap',$swapTxt),array('Entry processes',$na)),array(
@@ -397,7 +404,7 @@ final class Infrastructure
                 array('Entry processes',$na,'Requires a permitted provider-reported account limit.','Hosting account'),
                 array('Disk I/O',$io,'Short interval delta of reported cgroup device counters. Stacked devices may overlap.','Current cgroup'),
                 array('IOPS',$iops,'Operations per second; not a provider limit.','Current cgroup')));
-            self::foot('No resource changes or shell access. Measurements may refer to a host, VM or container, not your hosting account.');
+            self::foot('Read-only. No shell access. Native readings may refer to a host, VM or container; the hosting-account allocation is not verified.');
             break;
         case 'system':
             self::head($id,'Scope',$scope);
@@ -405,24 +412,24 @@ final class Infrastructure
             $up=isset($s['uptime'])?self::num($s['uptime']/3600,1).' '.self::t('hours'):$na;
             self::detail('processor','Processor and load','cpu',array(array('Allocation',$allocation),array('Load average',$load)),array(
                 array('CPU utilization',$cpuTxt,'Two short counter samples; not a load average.',self::scope($cpu,'Visible OS / cgroup')),
-                array('CPU allocation',$allocation,'Visible logical CPU count or local cgroup quota, not an account plan.','Visible OS / cgroup'),
+                array('CPU allocation',$allocation,'Visible logical CPU count or local cgroup quota, not an account plan.',$allocationScope),
                 array('Load average',$load,'System workload averages over 1, 5 and 15 minutes.','Visible OS'),
                 array('Uptime',$up,'Kernel-reported elapsed time, not website uptime.','Visible OS')),true);
             self::detail('memory','Memory and PHP','activity',array(array('Memory',$memTxt),array('PHP limit',$php)),array(
-                array('Physical memory',$memTxt,'OS total minus available memory or current cgroup usage.',self::scope($mem,'Visible OS / cgroup')),
+                array('Memory reading',$memTxt,'Visible OS total minus available memory, or current cgroup usage and local limit; not an account memory allowance.',self::scope($mem,'Visible OS / cgroup')),
                 array('Swap',$swapTxt,'Zero total means not configured, not an unknown measurement.','Visible OS'),
                 array('PHP memory limit',$php,'Maximum configured memory per request; -1 means no PHP limit.','PHP runtime'),
                 array('PHP peak memory',isset($s['php_peak'])?self::bytes($s['php_peak']):$na,'Peak allocator usage observed during this request, not the site total.','WordPress request')));
             break;
         case 'storage':
-            self::head($id,'Scope',$scope);
-            ?><div class="wpi-infra-split"><?php self::gauges($s,'Storage capacity','WordPress filesystem and inode availability',array($gauges[2],$gauges[3]));
-            self::listPanel('Capacity sources','Never substitute one scope for another',array(
-                array('Account disk quota',$na,'Hosting account'),array('Account inode quota',$na,'Hosting account'),
+            self::head($id,'Account storage quotas',self::t('Not collected'));
+            ?><div class="wpi-infra-split"><?php self::gauges($s,'Storage capacity','Separate filesystem and account scopes',array($gauges[2],$gauges[3]));
+            self::listPanel('Capacity sources','Native filesystem readings',array(
                 array('Filesystem capacity',isset($disk['limit'])?self::bytes($disk['limit']):$na,'Mounted filesystem'),
                 array('Available bytes',isset($disk['limit'],$disk['used'])?self::bytes($disk['limit']-$disk['used']):$na,'Reported available to PHP'),
                 array('Unavailable capacity',isset($disk['used'])?self::bytes($disk['used']):$na,'Capacity minus available bytes; may include reservations'),
-                array('Filesystem inode count',$na,'Mounted filesystem')));
+                array('Account disk quota',$na,'Hosting account · not collected'),array('Account inode quota',$na,'Hosting account · not collected'),
+                array('Filesystem inode count',$na,'Mounted filesystem · not collected')),'Filesystem capacity is not the storage allowance in your hosting plan.');
             ?></div><?php
             $survey=$s['survey']??null;
             $labels=array('uploads'=>'Media uploads','backups'=>'Recognized backups (Updraft)','plugins'=>'Plugins','cache'=>'File caches','themes'=>'Themes','logs'=>'Recognized debug log','core_admin'=>'WordPress admin files','core_includes'=>'WordPress includes');
@@ -437,14 +444,15 @@ final class Infrastructure
                 <p class="wpi-infra-note"><?php self::e(self::t('Logical file sizes only, not allocated disk blocks. No symlink traversal, file contents, or account-wide inode claims. Database storage is available separately in Database diagnostics. The survey is not repeated by live refresh.')); ?></p>
                 <?php if($s): ?><button type="submit" class="wpi-infra-secondary" form="wpi-infra-refresh" name="wpi_infra_action" value="storage"><?php self::e(self::t('Measure storage')); ?></button><?php endif; ?>
             </section><?php
-            self::detail('inode','Inode usage and limits','disk',array(array('Used / limit',$na),array('Source',self::t('Host-dependent'))),array(
-                array('Inode utilization',$na,'Requires reported filesystem or account inode counters.','Hosting account / filesystem'),
-                array('Usage limit',$na,'A full inode allowance can prevent updates even with free bytes.','Hosting account'),
+            self::detail('inode','Inode usage and limits','disk',array(array('Used / limit',$na),array('Source',self::t('Not collected'))),array(
+                array('Account inode utilization',$na,'Not collected; requires an authoritative account-level inode source.','Hosting account'),
+                array('Account inode limit',$na,'Not collected; a full account inode allowance can prevent updates even with free bytes.','Hosting account'),
+                array('Filesystem inode utilization',$na,'Not collected; filesystem inode counters would be separate from account inode limits.','Mounted filesystem'),
                 array('WordPress file inventory',$survey&&empty($survey['restricted'])?self::num($survey['files']).' '.self::t('files observed'):$na,'Last manual survey; a bounded file count is not an authoritative inode quota.','WordPress installation')));
             break;
         case 'limits':
-            self::head($id,'Adapter',self::t('Native only'));
-            self::detail('limits-cpu','CPU and physical memory','cpu',array(array('CPU allocation',$allocation),array('Memory',$memTxt)),array(
+            self::head($id,'Account resource limits',self::t('Not collected'));
+            self::detail('limits-cpu','Native CPU and memory','cpu',array(array($allocationLabel,$allocation),array(self::scope($mem,'Visible OS / cgroup').' memory',$memTxt)),array(
                 array('Logical CPUs',isset($s['cores'])?self::num($s['cores']):$na,'Logical processors visible to the runtime; not an account quota.','Visible OS'),
                 array('Physical memory',self::metric($s,$s['memory']??null),'Used versus total visible RAM.','Visible OS'),
                 array('Local CPU quota',isset($cgCpu['limit'])?self::num($cgCpu['limit'],2).' '.self::t('cores'):$na,'Reported cgroup quota; ancestor or provider constraints may be stricter.','Current cgroup'),
@@ -459,7 +467,7 @@ final class Infrastructure
                 array('Account I/O limits',$na,'Provider-reported limit requires an authorized source.','Hosting account')));
             self::detail('limits-faults','Resource-limit faults','alert',array(array('Period',$na),array('Faults',$na)),array(
                 array('Account faults',$na,'No provider fault history collected.','Hosting account')));
-            self::foot('Hosting limits are never modified by WP Internals.');
+            self::foot('Only visible native limits and counters are shown. Provider account CPU, memory, process and throughput allowances and fault history are not collected.');
             break;
         case 'cache':
             self::head($id,'Read-only service monitoring',self::t('Configured services'));

@@ -91,6 +91,25 @@ $_SERVER['REQUEST_METHOD']='GET';$_POST=array();
 $before=$calls;$fast=C::collect(true,true);expect($calls===$before&&isset($fast['time'])&&$fast['cache']===array()&&$fast['survey']===null&&$fast['disk']===null&&$fast['network']===null&&$fast['io']===null,'Fast compute collection skips cache, disk, network and survey');
 $payload=UI::payload($fast,'fast',S::defaults());expect(isset($payload['gauges']['cpu'],$payload['gauges']['memory'],$payload['gauges']['swap'])&&!isset($payload['markup']),'Fast fragment excludes full dashboard');
 $payload=UI::payload($data,'full',S::defaults());expect(strpos($payload['markup'],'class="wpi-infra-tech-table"')!==false&&strpos($payload['markup'],'Unavailable readings (')!==false,'Available-first technical table and disclosure');
+// Deterministic scope contract: a nearly full shared filesystem is not an account quota.
+$scoped=array('time'=>'2026-12-03 12:00:00 UTC','cores'=>32,
+    'cpu'=>C::metric('Visible OS','fixture',null,null,88.0),
+    'memory'=>C::metric('Visible OS','fixture',90,100,90.0),
+    'disk'=>C::metric('WordPress filesystem','fixture',90,100,90.0),
+    'survey'=>array('files'=>142,'entries'=>200,'partial'=>true,'categories'=>array()));
+$html=UI::payload($scoped,'full',S::defaults())['markup'];
+expect(strpos($html,'Hosting account quotas</small><strong>Not collected')!==false,'No inferred provider account allowance');
+expect(strpos($html,'Filesystem capacity unavailable (WordPress filesystem)')!==false&&strpos($html,'not verified hosting-account quotas')!==false,'Filesystem warning carries explicit scope');
+expect(strpos($html,'Memory (Visible OS)')!==false&&strpos($html,'CPU sample (Visible OS)')!==false,'OS warning scope preserved');
+expect(strpos($html,'Account inode utilization')!==false&&strpos($html,'Filesystem inode utilization')!==false&&strpos($html,'142 files observed')!==false,'Inode scopes distinct from manual file inventory');
+expect(strpos($html,'Unavailable / total bytes')!==false&&strpos($html,'Not collected')!==false,'Filesystem ratio semantics and missing account data explained');
+$scoped['cg_cpu']=C::metric('Current cgroup','fixture',1.7,2,85.0);
+$scoped['cg_memory']=C::metric('Current cgroup','fixture',90,100,90.0);
+$html=UI::payload($scoped,'full',S::defaults())['markup'];
+expect(strpos($html,'CPU sample (Current cgroup)')!==false&&strpos($html,'Memory (Current cgroup)')!==false,'Local cgroup warning scope preserved');
+expect(strpos($html,'Account resource limits</small><strong>Not collected')!==false,'Cgroup local limits not relabelled as account quotas');
+$fastScoped=UI::payload($scoped,'fast',S::defaults());
+expect($fastScoped['sample']['cpuScope']==='Current cgroup'&&$fastScoped['sample']['memoryScope']==='Current cgroup'&&count($fastScoped['gauges'])===3&&!isset($fastScoped['markup']),'Fast samples preserve exact scope and fragment shape');
 $allowed=false;try{UI::handleSample();expect(false,'Unauthorized endpoint');}catch(JsonResponse $e){expect(!$e->success&&$e->getCode()===403,'Denied sample endpoint');}$allowed=true;
 try{UI::handleSample();expect(false,'GET endpoint denied');}catch(JsonResponse $e){expect($e->getCode()===405,'Sample POST only');}
 $_SERVER['REQUEST_METHOD']='POST';$_POST=array('wpi_infra_sample'=>'fast');$nonceValid=false;
