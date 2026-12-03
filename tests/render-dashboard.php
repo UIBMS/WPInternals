@@ -2,7 +2,7 @@
 // Local browser fixture: uses actual plugin markup, approximates WP admin chrome.
 // Never distributed with the plugin.
 define('ABSPATH', dirname(__DIR__) . '/');
-function current_user_can($cap) { return $cap === 'manage_options'; }
+function current_user_can($cap) { return in_array($cap, array('manage_options', 'view_site_health_checks'), true); }
 function __($s, $domain) { return $s; }
 function esc_html($s) { return htmlspecialchars((string) $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function esc_html_e($s, $domain) { echo esc_html($s); }

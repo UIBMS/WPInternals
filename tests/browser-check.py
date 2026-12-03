@@ -42,7 +42,7 @@ with sync_playwright() as p:
             assert result["primaryRGB"] == result["profile"]["accent"] and result["primaryInk"] == result["profile"]["ink"], result
             assert result["secondaryRGB"] == result["profile"]["surface"], result
             assert result["primaryContrast"] >= 7, result
-            assert result["linkRGB"] is None or result["linkRGB"] == [0, 0, 0], result
+            assert result["linkRGB"] == [0, 0, 0], result
             assert result["shadowScale"] == "1" and result["shadow"] != "none", result
             assert result["borderIntensity"] == "28%" and result["subtleIntensity"] == "12%", result
             assert result["radius"] == "0px" and result["buttonRadius"] == "0px" and result["innerRadius"] == "0px", result
@@ -59,7 +59,12 @@ with sync_playwright() as p:
             page.keyboard.press("Space")
             page.wait_for_function("""()=>{const d=document.querySelector('#wpi-dashboard details'),p=d.closest('.panel');return d.open && [...d.querySelectorAll('dd')].every(e=>e.getBoundingClientRect().bottom<=p.getBoundingClientRect().bottom)}""",timeout=3000)
             assert page.evaluate("document.documentElement.scrollWidth") <= width + 1, result
-            page.emulate_media(contrast="more")
+            page.emulate_media(reduced_motion="no-preference")
+            assert page.evaluate("""() => {
+                const c=getComputedStyle(document.querySelector('#wpi-dashboard'));
+                return c.getPropertyValue('--signature-time').trim()==='100ms' && c.getPropertyValue('--explicit-time').trim()==='100ms' && c.scrollBehavior==='smooth';
+            }"""), "Normal motion profile"
+            page.emulate_media(reduced_motion="reduce", contrast="more")
             assert page.evaluate("""() => {
                 const c=getComputedStyle(document.querySelector('#wpi-dashboard'));
                 return c.getPropertyValue('--border-intensity').trim()==='100%' && c.getPropertyValue('--border-subtle-intensity').trim()==='100%';
