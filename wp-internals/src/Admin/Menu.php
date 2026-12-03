@@ -54,6 +54,9 @@ final class Menu
                 array('wp-internals-custom'),
                 self::VERSION
             );
+            if (($_GET['wpi_view']??'')==='core') {
+                wp_enqueue_script('wp-internals-core-scan',plugins_url('assets/js/core-scan.js',$pluginFile),array(),self::VERSION,true);
+            }
             if (($_GET['wpi_view']??'')==='infrastructure' && current_user_can('view_site_health_checks') && (!is_multisite() || is_super_admin())) {
                 wp_enqueue_script('wp-internals-infrastructure', plugins_url('assets/js/infrastructure.js',$pluginFile), array(),self::VERSION,true);
             }
@@ -101,7 +104,16 @@ final class Menu
         require_once dirname(__DIR__) . '/Diagnostics/Service.php';
         $choice=$_POST['wpi_choice']??'';$scanId=$_POST['wpi_scan_id']??'';
         if (!is_string($choice)||!is_string($scanId)) { wp_die(esc_html__('Invalid diagnostic selection.','wp-internals'),'',array('response'=>400));return; }
+        $async=($_POST['wpi_async']??'')==='1';
+        if ($async&&$group!=='core_audit_continue') { wp_die(esc_html__('Unsupported asynchronous action.','wp-internals'),'',array('response'=>400));return; }
         $outcome = \UIBMS\WPInternals\Diagnostics\Service::run($group,$choice,$scanId);
+        if ($async) {
+            require_once __DIR__.'/CoreAuditView.php';
+            $state=\UIBMS\WPInternals\Diagnostics\CoreWorkflow::read();
+            $session=$state['session']??null;
+            if ($outcome!=='saved'||!is_array($session)||($session['scan_id']??null)!==$scanId) { wp_send_json_error(array('outcome'=>$outcome),409);return; }
+            wp_send_json_success(array('session'=>$session,'phase_label'=>CoreAuditView::phase($session['phase']),'active'=>\UIBMS\WPInternals\Diagnostics\CoreWorkflow::active($session)));return;
+        }
         // Internal allowlisted codes only, not request-controlled redirect destinations.
         if (!in_array($outcome, array('saved', 'busy', 'restricted'), true)) {
             $outcome = 'restricted';

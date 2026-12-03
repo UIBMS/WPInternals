@@ -209,6 +209,13 @@ final class Storage
                  FROM \x60$this->diagnostics\x60 WHERE check_id=%s ORDER BY measured_at DESC,id DESC LIMIT %d",$id,self::HISTORY_LIMIT));
             $out=array();
             foreach ($rows as $row) { $out[]=Finding::fromRow($row)->data(); }
+            // Preserve visibility of the last usable observation even after many unsuccessful attempts.
+            $usable=$this->rows($this->db->prepare("SELECT check_id,status,code,source,scope,confidence,evidence,measured_at
+                FROM \x60$this->diagnostics\x60 WHERE check_id=%s AND status NOT IN ('restricted','not_verified') ORDER BY measured_at DESC,id DESC LIMIT 1",$id));
+            if ($usable) {
+                $saved=Finding::fromRow($usable[0])->data();
+                if (!in_array($saved,$out,true)) { if (count($out)>=self::HISTORY_LIMIT) array_pop($out); $out[]=$saved; }
+            }
             return $out;
         } catch (\Throwable $error) { return array(); }
         finally { $this->db->suppress_errors($previous); }

@@ -22,7 +22,7 @@ final class CoreAuditView
     }
     private static function url(array $query,string $anchor=''): string
     { return esc_url(admin_url('admin.php?'.http_build_query(array_merge(array('page'=>'wp-internals','wpi_view'=>'core'),$query),'','&',PHP_QUERY_RFC3986)).$anchor); }
-    private static function phase(string $phase): string
+    public static function phase(string $phase): string
     {
         $phases=array('quick_a'=>__('Configuration and installation','wp-internals'),'quick_b'=>__('Scheduled tasks, URLs, functionality and roles','wp-internals'),'updates'=>__('WordPress update intelligence','wp-internals'),'manifest'=>__('Fetch official checksums','wp-internals'),'hash'=>__('Compare expected core files','wp-internals'),'inventory'=>__('Inventory unexpected core files','wp-internals'),'finalize'=>__('Save integrity report','wp-internals'),'vulnerabilities'=>__('WordPress core advisories','wp-internals'),'complete'=>__('Finished','wp-internals'),'cancelled'=>__('Cancelled','wp-internals'),'invalidated'=>__('Installation version or locale changed','wp-internals'));
         return $phases[$phase]??__('Unknown scan state','wp-internals');
@@ -86,6 +86,9 @@ final class CoreAuditView
                     <div class="wpi-core-session-actions">
                         <?php self::startForm($session['scan_id']);self::button('core_audit_continue',__('Continue next step','wp-internals'),true);echo '</form>'; ?>
                         <?php self::startForm($session['scan_id']);self::button('core_audit_cancel',__('Cancel scan','wp-internals'));echo '</form>'; ?>
+                        <button type="button" id="wpi-core-auto" hidden><?php esc_html_e('Run remaining steps','wp-internals'); ?></button>
+                        <button type="button" id="wpi-core-pause" hidden><?php esc_html_e('Pause','wp-internals'); ?></button>
+                        <span id="wpi-core-auto-status" role="status" aria-live="polite" data-running="<?php esc_html_e('Running next bounded step…','wp-internals'); ?>" data-paused="<?php esc_html_e('Paused. Progress is saved after each completed step.','wp-internals'); ?>" data-error="<?php esc_html_e('The next step could not be confirmed. Refresh or continue manually.','wp-internals'); ?>"></span>
                     </div>
                     <p class="wpi-muted"><?php esc_html_e('You can leave and return later, or continue one step at a time.','wp-internals'); ?></p>
                 <?php elseif ($phase==='invalidated'): ?><p class="wpi-muted"><?php esc_html_e('The installed version or locale changed during scanning. Start a new scan; older evidence remains dated.','wp-internals'); ?></p><?php endif; ?>
@@ -132,11 +135,11 @@ final class CoreAuditView
         echo '<p>'.esc_html(sprintf(__('Expected files: %d; matching: %d; modified: %d; missing: %d; unverified: %d; unexpected observations: %d.','wp-internals'),$report['expected_count']??0,$report['counts']['matching']??0,$report['counts']['modified']??0,$report['counts']['missing']??0,$report['counts']['unverified']??0,$report['unexpected_total']??0)).'</p>';
         echo '<p class="wpi-muted">'.esc_html(__('Root and WordPress core directories only. Content, plugins, themes, configuration file contents and arbitrary external paths are excluded. Results are an incremental snapshot, not independent malware detection.','wp-internals')).'</p>';
         echo '<div class="wpi-core-links">';
-        foreach (array('issues'=>__('Nonmatching / unverified','wp-internals'),'all'=>__('All expected results','wp-internals'),'matching'=>__('Matching','wp-internals'),'unexpected'=>__('Unexpected entries','wp-internals')) as $f=>$label) echo '<a href="'.self::url(array('wpi_detail'=>$key,'wpi_category'=>$category,'wpi_filter'=>$f),'#wpi-core-report').'"'.($filter===$f?' aria-current="true"':'').'>'.esc_html($label).'</a>';
+        foreach (array('issues'=>__('Nonmatching / unverified / permissions','wp-internals'),'all'=>__('All expected results','wp-internals'),'matching'=>__('Matching','wp-internals'),'unexpected'=>__('Unexpected entries','wp-internals')) as $f=>$label) echo '<a href="'.self::url(array('wpi_detail'=>$key,'wpi_category'=>$category,'wpi_filter'=>$f),'#wpi-core-report').'"'.($filter===$f?' aria-current="true"':'').'>'.esc_html($label).'</a>';
         echo '</div>';
         $rows=array();
         if ($filter==='unexpected') $rows=is_array($report['unexpected']??null)?$report['unexpected']:array();
-        elseif (is_array($report['results']??null)) foreach ($report['results'] as $path=>$result) if ($filter==='all'||($filter==='matching'&&$result==='matching')||($filter==='issues'&&$result!=='matching')) $rows[$path]=$result;
+        elseif (is_array($report['results']??null)) { $flagged=array_fill_keys(is_array($report['world_writable']??null)?$report['world_writable']:array(),true); foreach ($report['results'] as $path=>$result) if ($filter==='all'||($filter==='matching'&&$result==='matching')||($filter==='issues'&&($result!=='matching'||isset($flagged[$path])))) $rows[$path]=$result; }
         $page=self::paginate($rows,$key,$category,$filter);
         self::tableStart(array(__('Relative core path','wp-internals'),__('Observation','wp-internals'),__('World writable','wp-internals')));
         $world=is_array($report['world_writable']??null)?array_fill_keys($report['world_writable'],true):array();

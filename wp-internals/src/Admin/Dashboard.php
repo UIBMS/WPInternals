@@ -151,6 +151,7 @@ final class Dashboard
             'core.memory'=>'php_limit_bytes','core.cron'=>'page_triggered_cron_disabled',
             'core.filesystem'=>'core_root_writable','core.dropins'=>'external_object_cache_active',
             'core.connectivity'=>'actual_connectivity','core.integrity'=>'matched',
+            'core.audit_version'=>'version','core.audit_integrity'=>'matched','core.audit_installation'=>'config_file_present','core.audit_configuration'=>'environment_code','core.audit_permissions'=>'world_writable_paths','core.audit_security'=>'default_role_privileged','core.audit_vulnerabilities'=>'vulnerability_count','core.audit_cron'=>'overdue_events','core.audit_maintenance'=>'core_update_policy','core.audit_urls'=>'both_urls_https','core.audit_functionality'=>'registered_image_sizes','core.audit_roles'=>'administrator_count','core.audit_multisite'=>'multisite_enabled',
             'database.version'=>'version','database.connection'=>'round_trip_ms',
             'database.tables'=>'estimated_data_index_bytes','database.options'=>'autoload_bytes',
             'database.transients'=>'expired_markers','database.revisions'=>'revisions',
