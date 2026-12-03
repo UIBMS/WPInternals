@@ -183,9 +183,9 @@ final class Dashboard
             <?php foreach ($rows as $row): ?>
                 <tr role="row">
                     <th scope="row" role="rowheader"><?php echo esc_html($row[0]); ?></th>
-                    <td role="cell"><span class="wpi-diagnostic-cell-label"><?php esc_html_e('Value','wp-internals'); ?></span><?php echo esc_html($row[1]); ?></td>
-                    <td role="cell"><span class="wpi-diagnostic-cell-label"><?php esc_html_e('Scope','wp-internals'); ?></span><?php echo esc_html(self::diagnosticScope($finding)); ?></td>
-                    <td role="cell"><span class="wpi-diagnostic-cell-label"><?php esc_html_e('Explanation','wp-internals'); ?></span><?php echo esc_html($row[2] !== '' ? $row[2] : __('Recorded evidence; see the finding explanation for context.','wp-internals')); ?></td>
+                    <td role="cell"><span class="wpi-diagnostic-cell-label" aria-hidden="true"><?php esc_html_e('Value','wp-internals'); ?></span><span class="wpi-diagnostic-value"><?php echo esc_html($row[1]); ?></span></td>
+                    <td role="cell"><span class="wpi-diagnostic-cell-label" aria-hidden="true"><?php esc_html_e('Scope','wp-internals'); ?></span><?php echo esc_html(self::diagnosticScope($finding)); ?></td>
+                    <td role="cell"><span class="wpi-diagnostic-cell-label" aria-hidden="true"><?php esc_html_e('Explanation','wp-internals'); ?></span><?php echo esc_html($row[2] !== '' ? $row[2] : __('Recorded evidence; see the finding explanation for context.','wp-internals')); ?></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>

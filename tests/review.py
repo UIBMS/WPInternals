@@ -65,7 +65,8 @@ with sync_playwright() as p:
                                 page.locator('label[for="'+parent.get_attribute('id').replace('pane','select')+'"]').click()
                                 assert not unavailable.first.evaluate('(el)=>el.open')
                                 unavailable.first.locator('summary').click()
-                                assert unavailable.first.get_by_text('Not tested by this check',exact=True).is_visible()
+                                value=unavailable.first.locator('.wpi-diagnostic-value').filter(has_text='Not tested by this check')
+                                assert value.is_visible() and value.inner_text()=='Not tested by this check'
                                 unavailable.first.locator('summary').click()
                         if width in (320,1440):
                             page.screenshot(path=str(output/f'wpi-diagnostic-workspace-{view}-{width}.png'),full_page=True)
