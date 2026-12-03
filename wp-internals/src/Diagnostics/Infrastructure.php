@@ -161,7 +161,9 @@ final class Infrastructure
                 if (is_plugin_active($file)) { $out['integration'][]=$name; }
             }
         }
-        // An active integration or client does not prove service identity or connectivity.
+        // Full samples only; no network activity until an administrator enables a supported service.
+        require_once __DIR__.'/CacheServices.php';
+        $out['services']=CacheServices::collect();
         return $out;
     }
 

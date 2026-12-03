@@ -5,6 +5,7 @@ if (!defined('ABSPATH')) { exit; }
 
 require_once dirname(__DIR__).'/Diagnostics/Infrastructure.php';
 use UIBMS\WPInternals\Diagnostics\Infrastructure as Collector;
+use UIBMS\WPInternals\Diagnostics\CacheServices;
 require_once __DIR__.'/InfrastructureSettings.php';
 
 /** Approved Infrastructure mockup: one workspace, seven categories, scoped data. */
@@ -148,12 +149,50 @@ final class Infrastructure
     private static function foot(string $text,string $icon='info'): void
     { ?><p class="wpi-infra-foot"><?php self::icon($icon); ?><span><?php self::e(self::t($text)); ?></span></p><?php }
 
+    private static function cacheStatus(array $result): string
+    { return self::t(CacheServices::label($result)); }
+
+    private static function serviceCard(array $s,string $id,string $title,array $result): void
+    {
+        $d=$result['stats']??array();$na=self::missing($s);$scope='Cache instance';
+        $count=static function(string $k)use($d,$na):string{return isset($d[$k])?self::num($d[$k]):$na;};
+        $bytes=static function(string $k)use($d,$na):string{return isset($d[$k])?self::bytes($d[$k]):$na;};
+        $status=self::cacheStatus($result);
+        $version=isset($d['version'])?self::t($d['engine']).' '.$d['version']:$na;
+        $limit=isset($d['limit'])?($d['limit']>0?self::bytes($d['limit']):self::t('No configured limit')):$na;
+        $headroom=isset($d['memory'],$d['limit'])&&$d['limit']>0?self::bytes(max(0,$d['limit']-$d['memory'])):$na;
+        $ratio=isset($d['hits'],$d['misses'])?Collector::percent($d['hits'],$d['hits']+$d['misses']):null;
+        $rows=array(
+            array('Connection',$status,'Independent diagnostic connection, not proof of the active WordPress backend.','Configured service',isset($result['status'])&&$result['status']!=='restricted'),
+            array('Server version',$version,'Server-reported version. Redis-compatible identity is not assumed to be Redis or Valkey without evidence.',$scope),
+            array('Round-trip time',isset($result['latency'])?self::num($result['latency'],2).' ms':$na,$id==='redis'?'PING command response time, excluding connect/authentication.':'Statistics request response time, excluding connection.',$scope),
+            array('Memory used',$bytes('memory'),'Reported instance memory; not website-specific.',$scope),
+            array('Memory limit',$limit,$id==='redis'?'Configured maxmemory; zero means no configured maxmemory.':'Configured item-storage limit.',$scope),
+            array('Nominal headroom',$headroom,'Limit minus reported memory, clamped to zero. Not OS free memory or guaranteed writable bytes.',$scope),
+            array('Cache hits',$count('hits'),'Cumulative server-reported hit count.',$scope),
+            array('Cache misses',$count('misses'),'Cumulative server-reported miss count.',$scope),
+            array('Hit ratio',$ratio!==null?self::num($ratio,1).'%':$na,'Hits divided by hits plus misses; no requests means unavailable.',$scope),
+            array($id==='redis'?'Keys':'Items',$count('items'),$id==='redis'?'Reported key counts across visible databases; no keys enumerated.':'Current reported item count.',$scope),
+            array('Evictions',$count('evictions'),'Cumulative reported eviction count.',$scope),
+            array('Connected clients',$count('clients'),'Instance connections, including other workloads and possibly this monitor.',$scope),
+            array('Uptime',isset($d['uptime'])?self::num($d['uptime']/3600,1).' h':$na,'Reported service uptime.',$scope),
+            array('Sample time',self::text($s,$result['time']??null),'Time of the latest connection attempt, not a stored history.','Diagnostic sample')
+        );
+        if($id==='redis'){
+            $rows[]=array('Peak allocated memory',$bytes('peak'),'Reported historical memory peak since service start.',$scope);
+            $rows[]=array('Expired keys',$count('expired'),'Cumulative expired key count.',$scope);
+            $rows[]=array('Keys with expiry',$count('with_expiry'),'Aggregate keys with a reported expiry.',$scope);
+        }else{$rows[]=array('Reclaimed items',$count('reclaimed'),'Expired entries reclaimed by storage operations; not all expirations.',$scope);}
+        self::detail($id,$title,'database',array(array('Connection',$status),array('Version',$version)),$rows);
+    }
+
     private static function pane(string $id,array $s): void
     {
         $na=self::missing($s);
         $cpu=self::cpu($s); $mem=self::mem($s); $disk=$s['disk']??null; $swap=$s['swap']??null;
         $cgCpu=$s['cg_cpu']??null; $cgMem=$s['cg_memory']??null; $pids=$s['cg_processes']??null;
         $cache=$s['cache']??array();
+        $redisService=$cache['services']['redis']??array();$memcachedService=$cache['services']['memcached']??array();
         $scope=$s?self::t('See individual readings'):$na;
         $cpuTxt=self::metric($s,$cpu,'cpu'); $memTxt=self::metric($s,$mem); $diskTxt=self::metric($s,$disk); $swapTxt=self::metric($s,$swap);
         $allocation=isset($cgCpu['limit'])?self::num($cgCpu['limit'],2).' '.self::t('cores (cgroup quota)'):(isset($s['cores'])?self::num($s['cores']).' '.self::t('visible logical CPUs'):$na);
@@ -176,7 +215,7 @@ final class Infrastructure
             self::gauges($s,'Resource utilization','Live compute gauges · other values from detailed snapshot',$gauges,true);
             ?><div class="wpi-infra-split"><?php
             self::listPanel('Hosting environment','Observed context',array(array('Platform',$platform),array('CPU allocation',$allocation),array('PHP memory limit',$php,'Per PHP request'),array('System load',$load,'Visible OS · 1 / 5 / 15 min')));
-            self::listPanel('Caching infrastructure','Existing services only',array(array('WordPress object cache',$ext),array('Backend',$backend),array('Connection',$backend),array('OPcache',$op,'PHP configuration / runtime')),'A loaded client does not prove that the cache server is connected.');
+            self::listPanel('Caching infrastructure','Existing services only',array(array('WordPress object cache',$ext),array('Redis / Valkey',self::cacheStatus($redisService)),array('Memcached',self::cacheStatus($memcachedService)),array('OPcache',$op,'PHP configuration / runtime')),'A loaded client does not prove that the cache server is connected.');
             ?></div><?php
             self::detail('other','Other resource indicators','gauge',array(array('Swap',$swapTxt),array('Entry processes',$na)),array(
                 array('Swap usage',$swapTxt,'Separate from physical memory.','Visible OS'),
@@ -248,31 +287,29 @@ final class Infrastructure
             self::foot('Hosting limits are never modified by WP Internals.');
             break;
         case 'cache':
-            self::head($id,'Connection status',$backend);
+            self::head($id,'Read-only service monitoring',self::t('Configured services'));
             self::detail('object-cache','WordPress object cache','database',array(array('External cache',$ext),array('Connection',$backend)),array(
                 array('External object cache',$ext,'WordPress reports an external cache integration, not connectivity.','WordPress'),
                 array('Object-cache drop-in',self::bool($s,$cache['dropin']??null,'Present','Not present'),'Presence does not prove a running service.','WordPress'),
                 array('PhpRedis extension',self::bool($s,$cache['redis']??null,'Loaded','Not loaded'),'Client availability does not establish server availability.','PHP runtime'),
                 array('Predis class',self::bool($s,$cache['predis']??null,'Loaded','Not loaded'),'A loaded client class is evidence of client availability only.','PHP runtime'),
                 array('Recognized active integrations',$integration,'Known active plugin identities are clues, not a verified cache backend.','WordPress'),
-                array('Service connection',$backend,'No service endpoint connection or credentials used in this build.','Configured service')),true);
-            self::detail('redis','Redis / Valkey service','database',array(array('Version',$backend),array('Memory',$backend)),array(
-                array('Server version',$backend,'Requires an authorized configured-service adapter.','Cache instance'),
-                array('Memory',$backend,'Requires service-reported used memory and limit.','Cache instance'),
-                array('Hit ratio',$backend,'Cache-instance statistics may include other sites.','Cache instance'),
-                array('Local installation',$backend,'A reachable endpoint may be remote; do not infer local installation.','Server')));
+                array('Service connection',$backend,'The service cards verify independent authorized connections; they do not prove which backend WordPress uses.','Configured service')),true);
+            self::serviceCard($s,'redis','Redis / Valkey service',$redisService);
+            self::serviceCard($s,'memcached','Memcached service',$memcachedService);
             self::detail('opcache','PHP OPcache','gauge',array(array('Runtime',$op),array('Memory',self::metric($s,$cache['op_memory']??null))),array(
                 array('Enabled',$op,'Configuration or reported runtime state.','PHP runtime'),
                 array('Memory',self::metric($s,$cache['op_memory']??null),'Occupied and wasted bytes versus reported total capacity.','PHP OPcache instance'),
                 array('Cached scripts',isset($cache['op_scripts'])?self::num($cache['op_scripts']):$na,'No cached script paths collected.','PHP OPcache instance'),
                 array('Hit ratio',isset($cache['op_hits'])?self::num($cache['op_hits'],1).'%':$na,'Cumulative reported hits divided by hits plus misses.','PHP OPcache instance')));
             self::detail('other-cache','Other cache technologies','database',array(array('Memcached',self::bool($s,$cache['memcached']??null,'Client loaded','Client not loaded')),array('APCu',self::bool($s,$cache['apcu']??null,'Loaded','Not loaded'))),array(
-                array('Memcached extension',self::bool($s,$cache['memcached']??null,'Loaded','Not loaded'),'No server connection verified.','PHP runtime'),
+                array('Memcached extension',self::bool($s,$cache['memcached']??null,'Loaded','Not loaded'),'Client extension only; see independent service card.','PHP runtime'),
                 array('Memcache extension',self::bool($s,$cache['memcache']??null,'Loaded','Not loaded'),'No server connection verified.','PHP runtime'),
                 array('APCu memory',self::metric($s,$cache['apcu_memory']??null),'Only permitted shared-memory statistics, no cache keys.','APCu instance'),
                 array('APCu entries',isset($cache['apcu_entries'])?self::num($cache['apcu_entries']):$na,'Reported count, not site-specific.','APCu instance'),
                 array('Page cache',$backend,'Integration and externally observed cache behavior require separate evidence.','Website')));
-            self::foot('No caching engine, cache flushing, service configuration or installation.','shield');
+            ?><p class="wpi-infra-foot"><a href="<?php echo esc_url(admin_url('admin.php?page=wp-internals&wpi_view=settings&wpi_settings_category=integrations')); ?>"><?php self::e(self::t('Configure connections in Settings → Integrations')); ?></a></p><?php
+            self::foot('Instance statistics may include other workloads. No caching engine, cache flushing, service configuration or installation.','shield');
             break;
         case 'network':
             self::head($id,'Scope',$scope);

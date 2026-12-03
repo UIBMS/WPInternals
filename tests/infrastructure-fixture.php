@@ -3,6 +3,9 @@
 $mode=$argv[1]??'empty';
 $sample=(int)($argv[2]??0);
 define('ABSPATH',dirname(__DIR__).'/');
+function current_user_can($cap){return true;}
+function is_multisite(){return false;}
+function is_super_admin(){return true;}
 function __($s,$d){return $s;}
 function esc_html($s){return htmlspecialchars((string)$s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function esc_url($s){return esc_html($s);}
@@ -19,6 +22,7 @@ $s=array();
 if(in_array($mode,array('sample','vps','limited'),true)){
     $s=array('time'=>'2026-12-03 12:00:'.str_pad((string)($sample%60),2,'0',STR_PAD_LEFT).' UTC','os'=>'Linux','php'=>'8.4.28','web'=>'LiteSpeed','sapi'=>'litespeed','php_limit'=>'512M','php_peak'=>33554432,'cg_visible'=>$mode==='sample',
         'cache'=>array('external'=>true,'dropin'=>true,'redis'=>true,'predis'=>false,'memcached'=>false,'memcache'=>false,'apcu'=>true,'opcache'=>true,'integration'=>array('Redis Object Cache'),'op_scripts'=>1240,'op_hits'=>97.2,'op_memory'=>C::metric('PHP OPcache instance','fixture',42*1048576,128*1048576,32.8125)));
+    if($mode==='sample')$s['cache']['services']=array('redis'=>array('status'=>'connected','time'=>$s['time'],'latency'=>0.42,'stats'=>array('engine'=>'Redis-compatible','version'=>'7.0.15','memory'=>18*1048576,'limit'=>256*1048576,'hits'=>972,'misses'=>28,'items'=>420,'evictions'=>0,'clients'=>3,'uptime'=>86400)),'memcached'=>array('status'=>'not_configured'));
     if($mode!=='limited'){
         $s['cpu']=C::metric('Visible OS','fixture',null,null,44.0+$sample);
         $s['memory']=C::metric('Visible OS','fixture',410*1048576,2*1073741824,20.0);

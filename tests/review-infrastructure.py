@@ -94,6 +94,11 @@ with sync_playwright() as p:
             page.locator('label[for="wpi-settings-select-'+sec+'"]').click()
             assert page.locator("#wpi-settings-pane-"+sec).is_visible()
             assert page.locator(".wpi-infra-settings-pane:visible").count()==1
+            if sec=="integrations":
+                assert page.locator("#wpi-cache-redis").is_visible() and page.locator("#wpi-cache-memcached").is_visible()
+                assert page.locator('[name="wpi_cache_redis_mode"][value="auto"]').is_checked()
+                assert not page.locator('[name="wpi_cache_redis_monitor"]').is_checked()
+                assert page.locator("#wpi-cache-save").is_visible()
             no_overflow(page);passed+=1
         page.locator('label[for="wpi-settings-select-monitoring"]').click()
         if width in [320,1440]:page.screenshot(path=str(output/f"wpi-infrastructure-settings-{width}.png"),full_page=True)

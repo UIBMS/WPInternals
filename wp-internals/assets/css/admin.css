@@ -726,3 +726,13 @@
 #wpi-dashboard #wpi-settings-select-integrations:checked ~ .wpi-infra-layout #wpi-settings-pane-integrations { display:grid; }
 #wpi-dashboard #wpi-settings-select-integrations:checked ~ .wpi-infra-layout label[for="wpi-settings-select-integrations"] { background:var(--wpi-subtle); box-shadow:inset 3px 0 0 var(--wpi-ink),var(--wpi-shadow); }
 #wpi-dashboard #wpi-settings-select-integrations:focus-visible ~ .wpi-infra-layout label[for="wpi-settings-select-integrations"] { outline:2px solid var(--wpi-focus); outline-offset:3px; }
+
+
+/* INF-002 — existing Settings geometry, no additional script or external assets. */
+#wpi-dashboard .wpi-cache-title { display:flex; align-items:center; gap:calc(var(--wpi-space)*.75); }
+#wpi-dashboard .wpi-cache-title .wpi-icon { color:var(--wpi-muted); }
+#wpi-dashboard .wpi-cache-card .wpi-infra-setting-row:last-of-type { border-block-end:0; }
+#wpi-dashboard .wpi-cache-result { display:grid; gap:4px; background:var(--wpi-subtle); padding:var(--wpi-space); margin-block-start:var(--wpi-space); border:var(--wpi-border) solid var(--wpi-line); }
+#wpi-dashboard .wpi-cache-result small,
+#wpi-dashboard .wpi-cache-actions small { color:var(--wpi-muted); font-size:.77rem; }
+#wpi-dashboard .wpi-cache-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--wpi-space); padding-block-start:var(--wpi-space); }

@@ -5,6 +5,8 @@ if (!defined('ABSPATH')) { exit; }
 
 require_once dirname(__DIR__).'/Diagnostics/Infrastructure.php';
 use UIBMS\WPInternals\Diagnostics\Infrastructure as Collector;
+require_once dirname(__DIR__).'/Diagnostics/CacheServices.php';
+use UIBMS\WPInternals\Diagnostics\CacheServices;
 
 /** Personal, site-scoped interface defaults; no diagnostic readings stored here. */
 final class InfrastructureSettings
@@ -16,7 +18,7 @@ final class InfrastructureSettings
         'monitoring'=>array('Monitoring','Refresh and session defaults'),
         'display'=>array('Information display','Layout and availability'),
         'privacy'=>array('Data & privacy','Read-only monitoring policy'),
-        'integrations'=>array('Integrations','Available collection sources'),
+        'integrations'=>array('Integrations','Cache service connectivity'),
     );
 
     private static function t(string $s): string { return __($s,'wp-internals'); }
@@ -107,10 +109,11 @@ final class InfrastructureSettings
     public static function render(): void
     {
         $allowed=Collector::permitted();$prefs=self::defaults();$notice='';
-        $section=$_POST['wpi_settings_category']??'monitoring';
+        $section=$_POST['wpi_settings_category']??($_GET['wpi_settings_category']??'monitoring');
+        $cachePrefs=CacheServices::defaults();$test=array();
         if (!is_string($section)||!isset(self::SECTIONS[$section])) $section='monitoring';
         if ($allowed) {
-            $prefs=self::read();
+            $prefs=self::read();$cachePrefs=CacheServices::preferences();
             $action=$_POST['wpi_settings_action']??'';
             if (($_SERVER['REQUEST_METHOD']??'')==='POST'&&in_array($action,array('save','restore'),true)) {
                 check_admin_referer('wpi_infrastructure_settings','wpi_settings_nonce');
@@ -122,11 +125,26 @@ final class InfrastructureSettings
                     $notice=$prefs===$new?($action==='restore'?'Default preferences restored.':'Preferences saved.'):'Preferences could not be saved.';
                 }
             }
+            if (($_SERVER['REQUEST_METHOD']??'')==='POST'&&in_array($action,array('save_cache','test_redis','test_memcached'),true)) {
+                check_admin_referer('wpi_infrastructure_settings','wpi_settings_nonce');
+                $section='integrations';
+                $new=CacheServices::parse($_POST);
+                if($new===null) {$notice='Invalid service preferences. Nothing was changed.';}
+                elseif($action==='save_cache'){
+                    if(function_exists('update_option'))update_option(CacheServices::OPTION,$new,false);
+                    $cachePrefs=CacheServices::preferences();
+                    $notice=$cachePrefs===$new?'Site-wide cache monitoring preferences saved.':'Cache monitoring preferences could not be saved.';
+                }else{
+                    $cachePrefs=$new;$service=$action==='test_redis'?'redis':'memcached';
+                    $test[$service]=CacheServices::probe($service,$new[$service]['mode']);
+                    $notice='Connection test completed. No preferences or cache data were changed.';
+                }
+            }
         }
-        self::workspace($prefs,$section,$allowed,$notice);
+        self::workspace($prefs,$section,$allowed,$notice,$cachePrefs,$test);
     }
 
-    public static function workspace(array $prefs,string $section='monitoring',bool $allowed=true,string $notice=''): void
+    public static function workspace(array $prefs,string $section='monitoring',bool $allowed=true,string $notice='',array $cachePrefs=array(),array $test=array()): void
     {
         $prefs=self::normalize($prefs);
         ?><section class="panel wpi-infra-header" aria-labelledby="wpi-settings-heading"><div class="wpi-infra-head-copy"><?php self::icon('settings'); ?><div><h2 id="wpi-settings-heading"><?php self::e(self::t('Infrastructure settings')); ?></h2><p class="wpi-muted"><?php self::e(self::t('Manage your monitoring and display preferences.')); ?></p></div></div><a class="wpi-infra-back" href="<?php echo esc_url(admin_url('admin.php?page=wp-internals&wpi_view=infrastructure')); ?>"><?php self::e(self::t('Back to Infrastructure')); ?> &rarr;</a></section>
@@ -166,18 +184,42 @@ final class InfrastructureSettings
                 array('Scope and source','Server, container and account resources are not equivalent.','Always displayed'),
                 array('Unavailable measurements','Missing data is not zero or healthy.','Never estimated'),
                 array('Preference storage','Only interface defaults, not collected readings.','Per administrator / site')
-            ),'No shell access, server configuration, cache mutations or external data transmission by collectors.'); ?>
+            ),'No shell access, server configuration or cache mutations. Only explicitly authorized cache endpoints receive fixed diagnostic protocol commands; no telemetry.'); ?>
         </section>
         <section class="wpi-infra-settings-pane" id="wpi-settings-pane-integrations">
-            <?php self::policies('Collection sources','Optional adapters may expand available information later.',array(
-                array('Native WordPress and PHP','Current collection foundation.','Supported'),
-                array('Permitted OS and cgroup readings','No privileged access.','Host-dependent'),
-                array('Account quotas and inodes','No account usage inferred from filesystem capacity.','Future adapter'),
-                array('Redis / Valkey / Memcached','Client detection does not prove connectivity.','Future service verification')
-            ),'No provider credentials or connection controls in this build.'); ?>
+            <?php self::integrationCard('redis','Redis / Valkey',$cachePrefs['redis']??CacheServices::defaults()['redis'],$test['redis']??array()); ?>
+            <?php self::integrationCard('memcached','Memcached',$cachePrefs['memcached']??CacheServices::defaults()['memcached'],$test['memcached']??array()); ?>
+            <section class="panel wpi-infra-settings-save"><p class="wpi-muted"><?php self::e(self::t('Integration preferences apply to this site, not just this administrator.')); ?></p><button id="wpi-cache-save" type="submit" class="primary" name="wpi_settings_action" value="save_cache"><?php self::e(self::t('Save integrations')); ?></button></section>
+            <?php self::policies('Collection sources','Native local caches need no connection settings.',array(
+                array('OPcache and APCu','Existing PHP runtime information.','Native'),
+                array('Redis / Valkey','Single-instance TCP, verified TLS or Unix socket.','Supported'),
+                array('Memcached','Single-instance text protocol, TCP, verified TLS or Unix socket.','Supported'),
+                array('Provider quotas and inodes','No account usage inferred from filesystem capacity.','Future adapter')
+            ),'No service installation, key access, cache flushes or credentials in the database. Complex Redis topologies, URL-only configuration, client-certificate TLS and Memcached SASL require future adapters.'); ?>
         </section>
         </div></div></fieldset>
         <section class="panel wpi-infra-settings-save"><p class="wpi-muted"><?php self::e(self::t('Defaults: live view enabled · 30 seconds')); ?></p><div class="wpi-infra-actions"><button type="submit" name="wpi_settings_action" value="restore" formnovalidate><?php self::e(self::t('Restore defaults')); ?></button><button type="submit" name="wpi_settings_action" value="save" class="primary"><?php self::e(self::t('Save preferences')); ?></button></div></section>
         </form><?php
     }
+    private static function integrationCard(string $id,string $name,array $prefs,array $result): void
+    {
+        $sources=CacheServices::availability($id);
+        $mode=$prefs['mode']??'auto';$monitor=!empty($prefs['monitor']);
+        $label=$sources['auto']?self::t('Existing configuration detected'):self::t('No supported automatic endpoint');
+        ?><section class="panel wpi-infra-settings-card wpi-cache-card" id="wpi-cache-<?php self::e($id); ?>">
+            <header class="wpi-infra-settings-section-head"><div class="wpi-cache-title"><?php self::icon('integrations'); ?><h3><?php self::e(self::t($name)); ?></h3></div><p class="wpi-muted"><?php self::e($label); ?></p></header>
+            <div class="wpi-infra-setting-row"><div><strong><?php self::e(self::t('Connection mode')); ?></strong><p><?php self::e(self::t('Select a supported existing configuration or a server-approved endpoint. No arbitrary host probing.')); ?></p></div><div class="wpi-infra-setting-control wpi-infra-radio-stack">
+                <?php foreach(array('auto'=>array('Automatic detection',$sources['auto']?'Supported configuration detected.':'No supported explicit configuration detected.'),
+                    'manual'=>array('Manual connection',$sources['manual']?'Server-approved profile available.':'Requires a WPI_CACHE_ENDPOINTS profile in secure server configuration.'),
+                    'disabled'=>array('Disabled','Do not connect to this service.')) as $value=>$row): ?>
+                    <label><input type="radio" name="<?php self::e('wpi_cache_'.$id.'_mode'); ?>" value="<?php self::e($value); ?>"<?php if($mode===$value)echo ' checked'; ?>><span><?php self::e(self::t($row[0])); ?><small><?php self::e(self::t($row[1])); ?></small></span></label>
+                <?php endforeach; ?>
+            </div></div>
+            <div class="wpi-infra-setting-row"><div><strong><?php self::e(self::t('Authentication and transport')); ?></strong><p><?php self::e(self::t('Use credentials and transport from the approved configuration. Passwords are never displayed or saved here. TLS certificates must be verified.')); ?></p></div><div class="wpi-infra-setting-control"><span><?php self::e(self::t($sources['manual']?'Server-approved profile available':'Server-approved profile not configured')); ?></span><small><?php self::e(self::t('Manual endpoints are defined by the site operator, not browser-submitted addresses.')); ?></small></div></div>
+            <div class="wpi-infra-setting-row"><div><strong><?php self::e(self::t('Enable service monitoring')); ?></strong><p><?php self::e(self::t('After saving, collect a short read-only sample during detailed Infrastructure refreshes. Never during one-second compute-only sampling.')); ?></p></div><div class="wpi-infra-setting-control"><label class="wpi-infra-check"><input type="checkbox" name="<?php self::e('wpi_cache_'.$id.'_monitor'); ?>" value="1"<?php if($monitor)echo ' checked'; ?>><?php self::e(self::t('Monitor this service')); ?></label><small><?php self::e(self::t('Disabled mode always takes precedence.')); ?></small></div></div>
+            <?php if($result): ?><div class="wpi-cache-result" role="status"><strong><?php self::e(self::t(CacheServices::label($result))); ?></strong><small><?php self::e($result['time']??''); ?><?php if(isset($result['latency'])): ?> · <?php self::e(number_format_i18n($result['latency'],2).' ms'); ?><?php endif; ?><?php if(isset($result['stats']['version'])): ?> · <?php self::e(self::t($result['stats']['engine']).' '.$result['stats']['version']); ?><?php endif; ?></small></div><?php endif; ?>
+            <div class="wpi-cache-actions"><button class="wpi-infra-plain-button" type="submit" name="wpi_settings_action" value="<?php self::e('test_'.$id); ?>"><?php self::e(self::t('Test connection')); ?></button><small><?php self::e(self::t('Tests the selected mode once. Does not save preferences.')); ?></small></div>
+        </section><?php
+    }
+
 }
