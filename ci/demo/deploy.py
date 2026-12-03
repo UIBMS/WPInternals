@@ -332,11 +332,11 @@ class Client:
             info = Page(self.request("/wp-admin/admin.php?page=wp-internals&wpi_view=site_info"))
             require("wpi-health-heading" in health.ids and "wpi-info-heading" in info.ids,
                     "New Site Health and Site Information screens not confirmed.")
-        if version in ("0.0.23","0.0.24","0.0.25"):
+        if version in ("0.0.23","0.0.24","0.0.25","0.0.26"):
             for view in ("core","database","runtime","health"):
                 diagnostic_html = self.request("/wp-admin/admin.php?page=wp-internals&wpi_view="+view)
                 diagnostics = Page(diagnostic_html)
-                if version == "0.0.25":
+                if version in ("0.0.25","0.0.26"):
                     require(b"Recorded evidence; see the finding explanation for context." not in diagnostic_html,
                             "Generic evidence filler is still present.")
                     require(b'class="wpi-diagnostic-table"' not in diagnostic_html,
@@ -344,14 +344,19 @@ class Client:
                     if view == "core":
                         require("wpi-diagnostic-filter" in diagnostics.ids and all("wpi-diagnostic-select-"+str(i) in diagnostics.ids for i in range(13)),
                                 "Grouped WordPress category navigation unavailable.")
-                        require(b'wpi-diagnostic-area' in diagnostic_html and b'wpi-core-compact-tools' in diagnostic_html,
+                        require(b'wpi-diagnostic-area' in diagnostic_html and (b'wpi-core-compact-tools' if version=='0.0.25' else b'wpi-core-split') in diagnostic_html,
                                 "Compact grouped diagnostics layout unavailable.")
                         print("PASS: grouped thirteen-category navigation, search and compact scan controls.",flush=True)
                 require("wpi-diagnostic-summary" in diagnostics.ids and "wpi-results-heading" in diagnostics.ids,
                         "Diagnostic workspace summary/results unavailable.")
                 require("wp-internals-infrastructure-js" not in diagnostics.ids, "Infrastructure script unexpectedly loaded on diagnostic page.")
-                if version in ("0.0.24","0.0.25") and view == "core":
-                    require(all(k in diagnostics.ids for k in ("wpi-core-controls-heading","wpi-core-choice","wpi-diagnostic-workspace")), "Comprehensive WordPress scan workspace unavailable.")
+                if version in ("0.0.24","0.0.25","0.0.26") and view == "core":
+                    require(all(k in diagnostics.ids for k in ("wpi-core-controls-heading","wpi-diagnostic-workspace")), "Comprehensive WordPress scan workspace unavailable.")
+                    if version == "0.0.26":
+                        require("wpi-core-mode" in diagnostics.ids or diagnostics.ids.get("wpi-core-session",{}).get("data-active")=="1","Scan command or saved active session unavailable.")
+                        require(all("wpi-provider-"+key in diagnostics.ids for key in ("wpvulnerability","nvd")),"Advisory verification controls unavailable.")
+                    else:
+                        require("wpi-core-choice" in diagnostics.ids,"Custom scan choice unavailable.")
                     core_script=url(diagnostics.ids.get("wp-internals-core-scan-js",{}).get("src",""))
                     require(urllib.parse.urlsplit(core_script).path=="/wp-content/plugins/wp-internals/assets/js/core-scan.js","Unexpected core scan script URL.")
                     require(hashlib.sha256(self.request(core_script)).hexdigest()==assets["core-scan.js"],"Core scan script differs from reviewed ZIP.")
@@ -380,7 +385,7 @@ class Client:
             fields={"wpi_infra_nonce":nonce,"wpi_infra_action":"refresh","wpi_infra_section":"overview"}
             snapshot=Page(self.request(action,urllib.parse.urlencode(fields).encode(),"application/x-www-form-urlencoded",referer=target,stage="Infrastructure read-only snapshot"))
             require(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC",snapshot.ids.get("wpi-infra-snapshot",{}).get("data-time","")) is not None, "Authorized infrastructure snapshot not confirmed.")
-            if version in ("0.0.18","0.0.19","0.0.20","0.0.21","0.0.22","0.0.23","0.0.24","0.0.25"):
+            if version in ("0.0.18","0.0.19","0.0.20","0.0.21","0.0.22","0.0.23","0.0.24","0.0.25","0.0.26"):
                 form = forms[0]["attrs"]
                 require("wpi-infra-interval" in infra.ids and "wpi-infra-live" in infra.ids and "wpi-infra-apply" in infra.ids, "Compact interval control unavailable.")
                 require(re.fullmatch(r"[0-9]{1,6}", form.get("data-interval","")) is not None, "Invalid saved refresh interval.")
@@ -400,18 +405,50 @@ class Client:
                         require("wpi-infra-tech-table" in packet["data"].get("markup","") and "wpi-infra-missing" in packet["data"].get("markup",""),"Available-first table not confirmed.")
                 settings=Page(self.request("/wp-admin/admin.php?page=wp-internals&wpi_view=settings"))
                 require("wpi-settings-heading" in settings.ids and "wpi-settings-duration-seconds" in settings.ids and "wpi-infra-settings" not in settings.ids and "wp-internals-infrastructure-js" not in settings.ids,"Settings workspace or isolation not confirmed.")
-                if version in ("0.0.19","0.0.20","0.0.21","0.0.22","0.0.23","0.0.24","0.0.25"):
+                if version in ("0.0.19","0.0.20","0.0.21","0.0.22","0.0.23","0.0.24","0.0.25","0.0.26"):
                     require(all(k in settings.ids for k in ("wpi-cache-redis","wpi-cache-memcached","wpi-cache-save")), "Cache integration settings unavailable.")
                     print("PASS: Redis/Valkey and Memcached integration controls; no live service configuration changed.",flush=True)
-                if version in ("0.0.21","0.0.22","0.0.23","0.0.24","0.0.25"):
+                if version in ("0.0.21","0.0.22","0.0.23","0.0.24","0.0.25","0.0.26"):
                     require(all("wpi-cache-pane-"+key in infra.ids for key in ("redis","memcached","opcache")), "Shared cache workspaces unavailable.")
                     print("PASS: shared Redis/Valkey, Memcached and OPcache workspaces.",flush=True)
-                if version in ("0.0.22","0.0.23","0.0.24","0.0.25"):
+                if version in ("0.0.22","0.0.23","0.0.24","0.0.25","0.0.26"):
                     require("wpi-infra-overview-context" in infra.ids and "wpi-infra-resource-scope" in infra.ids,"Scoped overview or context panels unavailable.")
                     print("PASS: scoped native overview and distinct account-quota placeholders.",flush=True)
                 print("PASS: compact controls, personal Settings GET, available-first tables and authorized full/fast samples.",flush=True)
             print("PASS: seven Infrastructure sections, inert GET, exact local script and authorized live-site read-only snapshot.", flush=True)
         print("PASS: public homepage, active dashboard and exact deployed CSS.", flush=True)
+
+    def verify_providers(self):
+        # Owner-authorized provider probes only. Never start, advance or cancel a scan.
+        target="/wp-admin/admin.php?page=wp-internals&wpi_view=core&wpi_category=core.audit_vulnerabilities"
+        def saved_session(page):
+            row=page.ids.get("wpi-core-session",{})
+            return tuple(row.get(k) for k in ("data-scan-id","data-phase","data-saved"))
+        allowed={"parsed","partial","stale","unreachable","http_error","rate_limited","invalid_response","unsupported_version"}
+        for provider in ("wpvulnerability","nvd"):
+            try:
+                before=Page(self.request(target))
+                key="wpi-provider-"+provider
+                require(key in before.ids,"Provider control unavailable.")
+                forms=[f for f in before.forms if f["fields"].get("wpi_choice",{}).get("value")==provider and f["fields"].get("action",{}).get("value")=="wpi_run_diagnostics"]
+                require(len(forms)==1 and forms[0]["attrs"].get("method","").lower()=="post","Provider form unavailable.")
+                action,query=endpoint(forms[0]["attrs"].get("action",""),"/wp-admin/admin-post.php",{})
+                require(not query,"Unexpected provider action.")
+                nonce=forms[0]["fields"].get("wpi_nonce",{}).get("value","")
+                require(re.fullmatch(r"[a-zA-Z0-9]{10}",nonce) is not None,"Provider nonce unavailable.")
+                fields={"action":"wpi_run_diagnostics","wpi_nonce":nonce,"wpi_group":"core_audit_provider_probe","wpi_choice":provider}
+                after=Page(self.request(action,urllib.parse.urlencode(fields).encode(),"application/x-www-form-urlencoded",referer=target,stage="explicit advisory provider verification"))
+                result=after.ids.get(key,{})
+                attempt=result.get("data-attempt","")
+                require(re.fullmatch(r"[a-f0-9]{32}",attempt) is not None and attempt!=before.ids[key].get("data-attempt"),"New provider response not recorded.")
+                require(result.get("data-state") in allowed,"Unknown provider status.")
+                unchanged=saved_session(before)==saved_session(after)
+                print("LIVE DEMO PROVIDER: "+provider+" "+result["data-state"]+"; "+("saved scan session unchanged" if unchanged else "concurrent session change; preservation not confirmed"),flush=True)
+            except Exception:
+                # A third-party outage or failed probe must not trigger plugin rollback.
+                # Never print credential-bearing request objects, HTML, or raw responses.
+                print("LIVE DEMO PROVIDER: "+provider+" verification_not_confirmed",flush=True)
+
 
 def main():
     parser = argparse.ArgumentParser()
@@ -481,6 +518,8 @@ def main():
                 print("Automatic recovery not confirmed. Inspect demo manually.", flush=True)
         raise
     print("DEPLOYMENT VERIFIED: btcy.eu WP Internals " + TARGET, flush=True)
+    if TARGET=="0.0.26":
+        c.verify_providers()
 
 if __name__ == "__main__":
     try:
