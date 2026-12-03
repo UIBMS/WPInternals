@@ -15,7 +15,23 @@ function wp_get_upload_dir(){return array('baseurl'=>'https://example.test/wp-co
 function get_theme_root(){return '/var/www/example/wp-content/themes';}
 function get_stylesheet_directory(){return '/var/www/example/wp-content/themes/example';}
 function wp_using_ext_object_cache(){return false;}
-$wpdb=(object)array('charset'=>'utf8mb4','collate'=>'utf8mb4_unicode_ci','dbuser'=>'SECRET_USER','dbhost'=>'SECRET_HOST','dbname'=>'SECRET_DB');
+class FixtureDatabase {
+    public $charset='utf8mb4', $collate='utf8mb4_unicode_ci', $dbuser='SECRET_USER', $dbhost='SECRET_HOST', $dbname='SECRET_DB', $reads=0, $suppressed=false, $fail=false;
+    public function suppress_errors($value){$old=$this->suppressed;$this->suppressed=$value;return $old;}
+    public function get_results($sql,$mode){
+        ++$this->reads;
+        expect($this->suppressed && $mode==='ARRAY_A' && $sql==="SHOW GLOBAL VARIABLES WHERE Variable_name IN ('".implode("','",array_keys(\UIBMS\WPInternals\Admin\InformationReference::DATABASE))."')",'Exactly one reviewed read-only database query');
+        if($this->fail){throw new RuntimeException('SECRET_DB_ERROR');}
+        return array(array('Variable_name'=>'max_connections','Value'=>'150'),array('Variable_name'=>'innodb_buffer_pool_size','Value'=>'268435456'),array('Variable_name'=>'slow_query_log','Value'=>'OFF'),array('Variable_name'=>'sql_mode','Value'=>''),array('Variable_name'=>'hostname','Value'=>'SECRET_HOST'),array('Variable_name'=>'wait_timeout','Value'=>'SECRET_TOKEN'),array('Variable_name'=>'long_query_time','Value'=>'2.000000'));
+    }
+}
+$wpdb=new FixtureDatabase();
+function get_plugins(){return array('example/plugin.php'=>array('Name'=>'Example plugin','Description'=>'<b>Creates sample content.</b>','PluginURI'=>'https://example.com/product/'),'directory/main.php'=>array('Name'=>'Directory plugin','Description'=>'Reads public metadata.','PluginURI'=>''),'fallback/main.php'=>array('Name'=>'Fallback plugin','Description'=>'Local utility.','PluginURI'=>'https://example.com/?token=SECRET_TOKEN'),'unsafe/main.php'=>array('Name'=>'Unsafe plugin','Description'=>'Local helper.','PluginURI'=>'javascript:alert(1)'),'duplicate/a.php'=>array('Name'=>'Plugin','Description'=>'First ambiguous plugin.','PluginURI'=>'https://example.com/a'),'duplicate/b.php'=>array('Name'=>'Plugin','Description'=>'Second ambiguous plugin.','PluginURI'=>'https://example.com/b'));}
+function is_plugin_active($file){return true;}
+function get_site_transient($key){if($key==='update_plugins'){return (object)array('no_update'=>array('directory/main.php'=>(object)array('slug'=>'directory-plugin','url'=>'https://wordpress.org/plugins/directory-plugin/')));}return false;}
+class FixtureTheme {public function get($key){return array('Name'=>'Example theme','Description'=>'A flexible theme.','ThemeURI'=>'https://example.com/theme/','Version'=>'1.2.0')[$key]??'';}}
+function wp_get_themes(){return array('example'=>new FixtureTheme());}
+
 function current_user_can($cap) { return $GLOBALS['allowed'] && in_array($cap,array('manage_options','view_site_health_checks'),true); }
 function get_transient($key){return $GLOBALS['cached']??false;}
 function __($s,$domain) { return $s; }
@@ -56,7 +72,7 @@ class WP_Debug_Data {
     public static function debug_data() {
         ++$GLOBALS['executed'];
         $guard=$GLOBALS['hooks']['pre_http_request'][0];expect($guard(false) instanceof WP_Error,'Info refresh blocks WP HTTP API');
-        return array('wp-core'=>array('fields'=>array('version'=>array('label'=>'Version','value'=>'7.1.5'),'site_language'=>array('label'=>'Language','value'=>'en_US'),'timezone'=>array('label'=>'Private value','value'=>'SECRET','private'=>true),'unexpected'=>array('label'=>'Credential','value'=>'SECRET'))),'wp-database'=>array('fields'=>array('server_version'=>array('label'=>'Database version','value'=>'10.11.20'),'database_user'=>array('label'=>'User','value'=>'SECRET'),'database_host'=>array('label'=>'Host','value'=>'SECRET'))),'third_party'=>array('fields'=>array('token'=>array('label'=>'Token','value'=>'SECRET'))),'wp-plugins-active'=>array('fields'=>array_fill(0,51,array('label'=>'Plugin','value'=>'Version 1.0'))));
+        return array('wp-core'=>array('fields'=>array('version'=>array('label'=>'Version','value'=>'7.1.5'),'site_language'=>array('label'=>'Language','value'=>'en_US'),'timezone'=>array('label'=>'Private value','value'=>'SECRET','private'=>true),'unexpected'=>array('label'=>'Credential','value'=>'SECRET'))),'wp-database'=>array('fields'=>array('server_version'=>array('label'=>'Database version','value'=>'10.11.20'),'database_user'=>array('label'=>'User','value'=>'SECRET'),'database_host'=>array('label'=>'Host','value'=>'SECRET'))),'third_party'=>array('fields'=>array('token'=>array('label'=>'Token','value'=>'SECRET'))),'wp-active-theme'=>array('fields'=>array('name'=>array('label'=>'Name','value'=>'Example theme (example)'))),'wp-plugins-active'=>array('fields'=>array_replace(array_fill(0,51,array('label'=>'Plugin','value'=>'Version 1.0')),array(array('label'=>'Example plugin','value'=>'Version 1.0'),array('label'=>'Directory plugin','value'=>'Version 1.0'),array('label'=>'Fallback plugin','value'=>'Version 1.0'),array('label'=>'Unsafe plugin','value'=>'Version 1.0')))));
     }
 }
 function expect($ok,$msg){if(!$ok){fwrite(STDERR,"FAIL: $msg\n");exit(1);}}
@@ -68,6 +84,7 @@ use UIBMS\WPInternals\Diagnostics\SiteHealthCheck;
 use UIBMS\WPInternals\Diagnostics\Registry;
 use UIBMS\WPInternals\Diagnostics\Runner;
 use UIBMS\WPInternals\Admin\SiteInformation;
+use UIBMS\WPInternals\Admin\InformationReference;
 use UIBMS\WPInternals\Admin\EvidenceText;
 foreach (SiteHealthCheck::METHODS as $id=>$method) {
  $f=(new SiteHealthCheck($id))->run()->data();
@@ -91,16 +108,32 @@ expect(array_column($index['wp-site-links']['rows'],1,2)['home_url']==='https://
 expect(array_column($index['wp-installation']['rows'],1,2)['wordpress_path']===ABSPATH,'Installation path is actual ABSPATH');
 expect(array_column($index['wp-php-runtime']['rows'],1,2)['php_version']===PHP_VERSION,'Actual local runtime version');
 expect(array_column($index['wp-db-encoding']['rows'],1,2)['charset']==='utf8mb4','Current site connection encoding');
+expect($wpdb->reads===1&&!$wpdb->suppressed,'One additional read; database error mode restored');
+$global=array_column($index['wp-db-global']['rows'],1,2);
+expect(count($global)===5&&$global['max_connections']==='150'&&$global['innodb_buffer_pool_size']==='256.0 MB'&&$global['slow_query_log']==='Disabled'&&$global['sql_mode']==='No SQL modes set'&&$global['long_query_time']==='2.000000 seconds','Typed, allowlisted database values');
+$plugins=$index['wp-plugins-active']['rows'];
+expect($plugins[0][4]===array('Developer description: Creates sample content.','https://example.com/product/','Developer website'),'Developer metadata priority and HTML stripping');
+expect($plugins[1][4][1]==='https://wordpress.org/plugins/directory-plugin/'&&$plugins[1][4][2]==='WordPress directory (cached listing)','Exact cached directory link');
+expect($plugins[2][4][1]==='https://wordpress.org/plugins/search/Fallback%20plugin/'&&$plugins[3][4][1]==='https://wordpress.org/plugins/search/Unsafe%20plugin/','Reject unsafe developer links; directory search fallback');
+expect($plugins[4][4][1]==='https://wordpress.org/plugins/search/Plugin/'&&strpos($plugins[4][4][0],'ambiguous')===false,'Ambiguous local metadata not attributed');
+expect($index['wp-active-theme']['rows'][0][4][1]==='https://example.com/theme/','Active theme metadata matches exact alias');
+$names=explode('|','bcmath|bz2|calendar|Core|ctype|curl|date|dba|dom|enchant|exif|fileinfo|filter|ftp|gd|gettext|gmp|hash|i360|iconv|imagick|imap|intl|ionCube Loader|json|ldap|libxml|litespeed|mbstring|monarxprotect|mysqli|mysqlnd|odbc|openssl|pcntl|pcre|PDO|pdo_mysql|PDO_ODBC|pdo_pgsql|pdo_sqlite|pgsql|Phar|posix|pspell|random|readline|Reflection|session|shmop|SimpleXML|snmp|soap|sockets|SPL|sqlite3|standard|sysvmsg|sysvsem|sysvshm|tidy|tokenizer|xml|xmlreader|xmlwriter|xsl|yaml|Zend OPcache|zip|zlib');
+foreach($names as $name){$ref=InformationReference::extension($name);expect(strlen($ref[0])>20&&strpos($ref[1],'https://')===0,'Reviewed extension: '.$name);}
+expect(InformationReference::extension('unknown-test-extension')[1]===null,'Unknown extension has no invented reference');
+foreach(SiteInformation::SECTIONS as $section=>$spec){if($spec[1]!==null){foreach($spec[1] as $key){expect(isset(InformationReference::FIELDS[$section][$key]),'Reviewed native field: '.$section.'/'.$key);}}}
+foreach($info as $section){foreach($section['rows'] as $row){$ref=InformationReference::describe($section['key'],$row);expect(is_string($ref[0])&&strlen($ref[0])>0,'Every displayed row explained');}}
+
 $groups=SiteInformation::groups($info);
 expect(array_column($groups,'id')===array('wordpress','themes','plugins','php','database','server','media','configuration','filesystem'),'Nine independent category ordering');
 expect($groups[2]['count']===50&&$groups[2]['sections'][0]['limited'],'Displayed count not total inventory');
 expect(array_sum(array_column($groups,'count'))===array_sum(array_map(static function($section){return count($section['rows']);},$info)),'All selected information retained in groups');
 expect(SiteInformation::groups(array())===array(),'No fabricated empty summary');
 expect(strpos(json_encode($groups),'SECRET')===false,'Presentation does not recover excluded fields');
-$multisite=true;$super=false;$info=SiteInformation::collect();$index=array_column($info,null,'key');
+$multisite=true;$super=false;$beforeReads=$wpdb->reads;$info=SiteInformation::collect();$index=array_column($info,null,'key');
+expect($wpdb->reads===$beforeReads&&!isset($index['wp-db-global']),'Ordinary multisite administrators cannot request server-wide defaults');
 expect(!isset($index['wp-installation'])&&!isset($index['wp-directories'])&&!isset($index['wp-php-files']),'Ordinary multisite administrators cannot see shared host paths');
 $super=true;$index=array_column(SiteInformation::collect(),null,'key');expect(isset($index['wp-installation'],$index['wp-directories']),'Super admin can see approved locations');
-$multisite=false;$super=false;$behavior='unsafe_url';$index=array_column(SiteInformation::collect(),null,'key');
+$multisite=false;$super=false;$wpdb->fail=true;$failed=array_column(SiteInformation::collect(),null,'key');expect(!isset($failed['wp-db-global'])&&isset($failed['wp-core'])&&!$wpdb->suppressed,'Database read failure is isolated, no invented values');$wpdb->fail=false;$behavior='unsafe_url';$index=array_column(SiteInformation::collect(),null,'key');
 expect(!isset(array_column($index['wp-site-links']['rows'],1,2)['rest_url'])&&strpos(json_encode($index),'SECRET_TOKEN')===false,'Reject URL query tokens');
 $behavior='plain_rest';$index=array_column(SiteInformation::collect(),null,'key');expect(array_column($index['wp-site-links']['rows'],1,2)['rest_url']==='https://example.test/?rest_route=/','Public REST routing query accepted');
 $behavior='good';
@@ -115,4 +148,4 @@ try{Runner::execute($r,array('health.ssl_support'),static function(){return 0;},
 expect(count(Runner::execute($r,array('health.rest_availability'),static function(){return 0;},false,true))===1,'One native network check allowed');
 $cached='{"good":"14","recommended":2,"critical":1}';expect(\UIBMS\WPInternals\Admin\HealthText::cachedSummary()===array('good'=>14,'recommended'=>2,'critical'=>1),'Cached summary counts');
 $cached='{"good":-1,"recommended":2,"critical":0}';expect(\UIBMS\WPInternals\Admin\HealthText::cachedSummary()===null,'Invalid cached summary unavailable');
-echo "PASS: native status mapping, privacy, permissions, same-origin HTTPS, timeout/response cap, request interception, scoped filters, info selection and evidence formatting.\n";
+echo "PASS: native status mapping, privacy, permissions, same-origin HTTPS, timeout/response cap, request interception, scoped filters, info selection, evidence formatting, supplied extension names, component link provenance, bounded database reads and privacy.\n";

@@ -41,6 +41,8 @@ with sync_playwright() as p:
                     assert 'PRIVATE_USERNAME' not in html
                     assert page.locator('.wpi-info-category').count()==9
                     assert page.locator('.wpi-info-pane:visible').count()==1
+                    assert page.locator('.wpi-info-rows > div').count()==page.locator('.wpi-info-explanation').count()
+                    assert page.locator('.wpi-info-explanation').evaluate_all('(items)=>items.every(el=>el.textContent.trim().length>0)')
                     assert page.locator('#wpi-info-pane-wordpress').is_visible()
                     assert page.locator('#wpi-info-pane-wordpress').get_by_text('7.1.5',exact=True).is_visible()
                     assert page.get_by_text('WordPress installation path',exact=True).is_visible()
@@ -58,7 +60,19 @@ with sync_playwright() as p:
                     assert page.get_by_text('OPcache and JIT',exact=True).is_visible()
                     assert page.get_by_text('PHP handler',exact=True).is_visible()
                     assert page.locator('#wpi-info-pane-php').locator('.wpi-info-rows > div').count()>=35
-                    if width==1440: page.screenshot(path=str(output/'wpi-workspace-php-desktop.png'),full_page=False)
+                    assert page.locator('#wpi-info-pane-php .wpi-info-reference').count()>30
+                    if width==1440:
+                        page.locator('#wpi-info-pane-php h4').filter(has_text='Loaded PHP extensions').scroll_into_view_if_needed()
+                        page.screenshot(path=str(output/'wpi-reference-php.png'),full_page=False)
+                    page.locator('label[for="wpi-info-select-database"]').click()
+                    assert page.get_by_text('InnoDB buffer pool',exact=True).is_visible()
+                    assert page.get_by_text('Global database server settings',exact=True).is_visible()
+                    if width==1440:
+                        page.locator('#wpi-info-pane-database').scroll_into_view_if_needed()
+                        page.screenshot(path=str(output/'wpi-reference-database.png'),full_page=False)
+                    page.locator('label[for="wpi-info-select-plugins"]').click()
+                    assert page.get_by_text('Developer description: Adds example content management tools.',exact=True).is_visible()
+                    assert page.get_by_role('link',name='Developer website: Example plugin').get_attribute('href')=='https://example.com/product/'
                     page.locator('label[for="wpi-info-select-wordpress"]').click()
                     if width==1440: page.screenshot(path=str(output/'wpi-workspace-wordpress-desktop.png'),full_page=True)
                     if width==320: page.screenshot(path=str(output/'wpi-workspace-wordpress-mobile.png'),full_page=True)

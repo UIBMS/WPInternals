@@ -15,7 +15,17 @@ function wp_get_upload_dir(){return array('baseurl'=>'https://example.invalid/wp
 function get_theme_root(){return '/var/www/example/wp-content/themes';}
 function get_stylesheet_directory(){return '/var/www/example/wp-content/themes/example';}
 function wp_using_ext_object_cache(){return true;}
-$wpdb=(object)array('charset'=>'utf8mb4','collate'=>'utf8mb4_unicode_ci','dbuser'=>'PRIVATE_USERNAME');
+class PreviewDatabase {
+ public $charset='utf8mb4',$collate='utf8mb4_unicode_ci',$dbuser='PRIVATE_USERNAME';
+ public function suppress_errors($v){return false;}
+ public function get_results($sql,$mode){return array(array('Variable_name'=>'max_connections','Value'=>'150'),array('Variable_name'=>'innodb_buffer_pool_size','Value'=>'268435456'),array('Variable_name'=>'slow_query_log','Value'=>'OFF'),array('Variable_name'=>'max_allowed_packet','Value'=>'67108864'));}
+}
+$wpdb=new PreviewDatabase();
+function get_plugins(){return array('example/plugin.php'=>array('Name'=>'Example plugin','Description'=>'Adds example content management tools.','PluginURI'=>'https://example.com/product/'));}
+function is_plugin_active($p){return true;}
+function get_site_transient($key){return false;}
+class PreviewTheme{public function get($key){return array('Name'=>'Example theme','Description'=>'A clean theme for publishing content.','ThemeURI'=>'https://example.com/theme/')[$key]??'';}}
+function wp_get_themes(){return array('example'=>new PreviewTheme());}
 function current_user_can($cap) { return in_array($cap, array('manage_options','view_site_health_checks'), true); }
 function __($s, $domain) { return $s; }
 function esc_html($s) { return htmlspecialchars((string) $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }

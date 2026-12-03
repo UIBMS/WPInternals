@@ -1,6 +1,7 @@
 <?php
 namespace UIBMS\WPInternals\Admin;
 if (!defined('ABSPATH')) { exit; }
+require_once __DIR__.'/InformationReference.php';
 
 /** An on-demand, read-only view of reviewed fields, not a phpinfo/debug dump. */
 final class SiteInformation
@@ -26,7 +27,7 @@ final class SiteInformation
         'themes'=>array('Themes','Active, parent and inactive themes',array('wp-active-theme','wp-parent-theme','wp-themes-inactive')),
         'plugins'=>array('Plugins','Active, inactive, must-use plugins and drop-ins',array('wp-plugins-active','wp-plugins-inactive','wp-mu-plugins','wp-dropins')),
         'php'=>array('PHP','Runtime, configuration, limits and extensions',array('wp-php-runtime','wp-php-limits','wp-php-opcache','wp-php-errors','wp-php-security','wp-php-session','wp-php-files','wp-php-native','wp-php-extensions')),
-        'database'=>array('MySQL / MariaDB','Database version, driver, character set and limits',array('wp-database','wp-db-encoding')),
+        'database'=>array('MySQL / MariaDB','Database version, driver, character set and limits',array('wp-database','wp-db-encoding','wp-db-global')),
         'server'=>array('Web server','Server software and environment',array('wp-server','wp-server-protocol')),
         'media'=>array('Media','Image processing and upload support',array('wp-media')),
         'configuration'=>array('Configuration','WordPress constants, maintenance and caching',array('wp-constants','wp-config-extra')),
@@ -124,6 +125,150 @@ final class SiteInformation
         }
         return $rows;
     }
+    /** One fixed, read-only query on the existing connection; no server identities. */
+    private static function databaseRows(): array
+    {
+        global $wpdb;
+        if (!self::hostAccess() || !is_object($wpdb) || !is_callable(array($wpdb,'get_results')) || !is_callable(array($wpdb,'suppress_errors'))) { return array(); }
+        $defs=InformationReference::DATABASE;
+        $sql="SHOW GLOBAL VARIABLES WHERE Variable_name IN ('".implode("','",array_keys($defs))."')";
+        $old=$wpdb->suppress_errors(true);
+        try { $results=$wpdb->get_results($sql,'ARRAY_A'); }
+        catch (\Throwable $error) { return array(); }
+        finally { $wpdb->suppress_errors($old); }
+        if (!is_array($results)) { return array(); }
+        $values=array();
+        foreach (array_slice($results,0,count($defs)*2) as $result) {
+            if (!is_array($result)||!is_string($result['Variable_name']??null)||!is_scalar($result['Value']??null)) { continue; }
+            $key=strtolower($result['Variable_name']);
+            if (!isset($defs[$key])||isset($values[$key])) { continue; }
+            $v=(string)$result['Value']; $type=$defs[$key][1];
+            if ($type==='bool') {
+                if (in_array(strtoupper($v),array('ON','1'),true)) { $v=__('Enabled','wp-internals'); }
+                elseif (in_array(strtoupper($v),array('OFF','0'),true)) { $v=__('Disabled','wp-internals'); }
+                else { continue; }
+            } elseif (in_array($type,array('number','bytes','seconds'),true)) {
+                if (!preg_match('/\A[0-9]{1,20}\z/D',$v)) { continue; }
+                if ($type==='bytes') {
+                    $formatted=function_exists('size_format')?size_format((float)$v,1):false;
+                    $v=$formatted&&((float)$v>0)?$formatted:$v.' '.__('bytes','wp-internals');
+                } elseif ($type==='seconds') { $v.=' '.__('seconds','wp-internals'); }
+            } elseif ($type==='seconds_decimal') {
+                if (!preg_match('/\A[0-9]{1,12}(?:\.[0-9]{1,9})?\z/D',$v)) { continue; }
+                $v.=' '.__('seconds','wp-internals');
+            } elseif ($type==='identifier') {
+                if (!preg_match('/\A[A-Za-z0-9_-]{1,64}\z/D',$v)) { continue; }
+            } elseif ($type==='sql_mode') {
+                if (!preg_match('/\A[A-Z0-9_,]{0,1024}\z/D',$v)) { continue; }
+                if ($v==='') { $v=__('No SQL modes set','wp-internals'); }
+            } else { continue; }
+            $values[$key]=$v;
+        }
+        $rows=array();
+        foreach ($defs as $key=>$def) {
+            if (isset($values[$key])) { self::field($rows,$key,$def[0],$values[$key]); }
+        }
+        return $rows;
+    }
+    /** Only ordinary HTTP(S) product URLs; no credentials, tokens or local paths. */
+    private static function productUrl($value): ?string
+    {
+        if (!is_string($value)||strlen($value)>1024||preg_match('~[\x00-\x20\x7f\\\\]~',$value)) { return null; }
+        $p=parse_url($value);
+        if (!is_array($p)||!in_array(strtolower($p['scheme']??''),array('http','https'),true)||!preg_match('/\A[A-Za-z0-9.-]+\.[A-Za-z]{2,63}\z/D',$p['host']??'')||isset($p['user'])||isset($p['pass'])||isset($p['query'])||isset($p['fragment'])||isset($p['port'])) { return null; }
+        return $value;
+    }
+    private static function description($value): ?string
+    {
+        if (!is_string($value)||strlen($value)>16384) { return null; }
+        $value=trim(preg_replace('/\s+/u',' ',wp_strip_all_tags($value,true))??'');
+        if (strlen($value)>600) {
+            $value=function_exists('mb_strcut')?mb_strcut($value,0,597,'UTF-8').'...':substr($value,0,597).'...';
+            if (!preg_match('//u',$value)) { return null; }
+        }
+        return self::clean($value);
+    }
+    private static function directoryLink($cache,string $file,string $kind): ?string
+    {
+        if (!is_object($cache)) { return null; }
+        foreach (array('response','no_update') as $bucket) {
+            $items=$cache->$bucket??null;
+            if (!is_array($items)||!isset($items[$file])) { continue; }
+            $item=(array)$items[$file]; $url=self::productUrl($item['url']??null);
+            if ($url!==null && preg_match('~\Ahttps://wordpress\.org/'.($kind==='theme'?'themes':'plugins').'/([a-z0-9][a-z0-9-]*)/?\z~D',$url,$match)) {
+                if (isset($item['slug'])&&$item['slug']!==$match[1]) { continue; }
+                return $url;
+            }
+        }
+        return null;
+    }
+    private static function componentReference(string $name,string $file,string $kind,$description,$website,$cache,string $default): array
+    {
+        $description=self::description($description);
+        $text=$description!==null?sprintf(__('Developer description: %s','wp-internals'),$description):$default;
+        $url=self::productUrl($website);
+        if ($url!==null) { return array($text,$url,__('Developer website','wp-internals')); }
+        $url=self::directoryLink($cache,$file,$kind);
+        if ($url!==null) { return array($text,$url,__('WordPress directory (cached listing)','wp-internals')); }
+        return array($text,'https://wordpress.org/'.($kind==='theme'?'themes':'plugins').'/search/'.rawurlencode($name).'/',__('Search WordPress directory','wp-internals'));
+    }
+    /** Match unique local names only; never guess a directory slug or fetch metadata remotely. */
+    private static function annotateComponents(array $sections): array
+    {
+        $plugins=array(); $themes=array();
+        $pluginCache=function_exists('get_site_transient')?get_site_transient('update_plugins'):false;
+        $themeCache=function_exists('get_site_transient')?get_site_transient('update_themes'):false;
+        foreach (array('get_plugins'=>'normal','get_mu_plugins'=>'mu','get_dropins'=>'dropin') as $fn=>$kind) {
+            if (!function_exists($fn)) { continue; }
+            $inventory=call_user_func($fn);
+            if (!is_array($inventory)) { continue; }
+            foreach (array_slice($inventory,0,1000,true) as $file=>$meta) {
+                if (!is_string($file)||!is_array($meta)) { continue; }
+                $name=self::clean($meta['Name']??null);
+                if (!$name) { continue; }
+                $group=$kind==='normal'?(function_exists('is_plugin_active')&&is_plugin_active($file)?'wp-plugins-active':'wp-plugins-inactive'):($kind==='mu'?'wp-mu-plugins':'wp-dropins');
+                if ($kind==='normal'&&!function_exists('is_plugin_active')) { continue; }
+                $plugins[$group][$name][]=array($file,$meta);
+            }
+        }
+        if (function_exists('wp_get_themes')) {
+            $inventory=wp_get_themes();
+            if (is_array($inventory)) {
+                foreach (array_slice($inventory,0,1000,true) as $file=>$theme) {
+                    if (!is_string($file)||!is_object($theme)||!is_callable(array($theme,'get'))) { continue; }
+                    $name=self::clean($theme->get('Name'));
+                    if (!$name) { continue; }
+                    foreach (array_unique(array($name,$name.' ('.$file.')')) as $alias) { $themes[$alias][]=array($file,$theme); }
+                }
+            }
+        }
+        foreach ($sections as &$section) {
+            $key=$section['key'];
+            foreach ($section['rows'] as &$row) {
+                $default=InformationReference::describe($key,$row)[0];
+                if (in_array($key,array('wp-plugins-active','wp-plugins-inactive','wp-mu-plugins','wp-dropins'),true)) {
+                    $matches=$plugins[$key][$row[0]]??array();
+                    if (count($matches)===1) {
+                        list($file,$meta)=$matches[0];
+                        $row[4]=self::componentReference($row[0],$file,'plugin',$meta['Description']??null,$meta['PluginURI']??null,$pluginCache,$default);
+                        if ($key==='wp-dropins'&&$row[4][2]===__('Search WordPress directory','wp-internals')) { $row[4]=array($row[4][0],null,null); }
+                    } elseif ($key!=='wp-dropins') {
+                        $row[4]=self::componentReference($row[0],'','plugin',null,null,false,$default);
+                    }
+                } elseif ($key==='wp-themes-inactive'||(in_array($key,array('wp-active-theme','wp-parent-theme'),true)&&$row[2]==='name')) {
+                    $name=$key==='wp-themes-inactive'?$row[0]:$row[1];
+                    $matches=$themes[$name]??array();
+                    if (count($matches)===1) {
+                        list($file,$theme)=$matches[0];
+                        $row[4]=self::componentReference(self::clean($theme->get('Name'))??$name,$file,'theme',$theme->get('Description'),$theme->get('ThemeURI'),$themeCache,$default);
+                    } else { $row[4]=self::componentReference($name,'','theme',null,null,false,$default); }
+                }
+            }
+            unset($row);
+        }
+        unset($section);
+        return $sections;
+    }
     private static function supplemental(array $out): array
     {
         $host=self::hostAccess();
@@ -195,6 +340,8 @@ final class SiteInformation
         }
         $rows=array(); $extensions=function_exists('get_loaded_extensions')?get_loaded_extensions():array();
         if (is_array($extensions)) {
+            $zend=function_exists('get_loaded_extensions')?get_loaded_extensions(true):array();
+            $extensions=array_values(array_unique(array_merge($extensions,is_array($zend)?$zend:array()),SORT_STRING));
             sort($extensions,SORT_NATURAL|SORT_FLAG_CASE);
             foreach (array_slice($extensions,0,160) as $extension) {
                 if (!is_string($extension)||!preg_match('/\A[A-Za-z0-9_. -]{1,64}\z/D',$extension)) { continue; }
@@ -213,6 +360,15 @@ final class SiteInformation
             }
         }
         self::section($out,'wp-db-encoding','WordPress database configuration',$rows);
+        $globalRows=self::databaseRows();
+        if ($globalRows) {
+            $reported=array_column($globalRows,2);
+            foreach ($out as &$section) {
+                if ($section['key']==='wp-database') { $section['rows']=array_values(array_filter($section['rows'],static function($row) use ($reported) { return !in_array($row[2],$reported,true); })); }
+            }
+            unset($section);
+            self::section($out,'wp-db-global','Global database server settings',$globalRows);
+        }
         $rows=array();
         self::field($rows,'os_family','Operating system family',PHP_OS_FAMILY);
         if (isset($_SERVER['SERVER_PROTOCOL'])&&is_string($_SERVER['SERVER_PROTOCOL'])&&preg_match('~\AHTTP/[0-9.]+\z~D',$_SERVER['SERVER_PROTOCOL'])) { self::field($rows,'http_protocol','Request protocol',$_SERVER['SERVER_PROTOCOL']); }
@@ -226,7 +382,7 @@ final class SiteInformation
         }
         if (function_exists('wp_using_ext_object_cache')) { self::field($rows,'object_cache','External object cache in use',wp_using_ext_object_cache()); }
         self::section($out,'wp-config-extra','Maintenance, security and cache settings',$rows);
-        return $out;
+        try { return self::annotateComponents($out); } catch (\Throwable $error) { return $out; }
     }
     public static function collect(): array
     {
@@ -300,8 +456,10 @@ final class SiteInformation
                             <section class="panel wpi-info-pane" id="wpi-info-pane-<?php echo esc_html($group['id']); ?>" data-info-pane="<?php echo esc_html($group['id']); ?>" aria-labelledby="wpi-info-title-<?php echo esc_html($group['id']); ?>">
                                 <header class="wpi-info-pane-heading"><?php self::icon($group['id']); ?><div><h3 id="wpi-info-title-<?php echo esc_html($group['id']); ?>"><?php echo esc_html($group['title']); ?></h3><p class="wpi-muted"><?php echo esc_html($group['description']); ?></p></div></header>
                                 <?php if (!$group['sections']): ?><p class="wpi-muted"><?php esc_html_e('No information was reported for this category.','wp-internals'); ?></p><?php endif; ?>
-                                <?php foreach ($group['sections'] as $section): ?><section class="wpi-info-subsection"><h4><?php echo esc_html($section['title']); ?></h4><dl class="wpi-info-rows">
-                                    <?php foreach ($section['rows'] as $row): ?><div><dt><?php echo esc_html($row[0]); ?><?php if (in_array($section['key'],array('wp-php-limits','wp-php-opcache','wp-php-errors','wp-php-security','wp-php-session'),true)): ?><small class="wpi-info-directive"><?php echo esc_html($row[2]); ?></small><?php endif; ?></dt><dd<?php if (($row[3]??'')==='path') echo ' class="wpi-info-path"'; ?>><?php if (($row[3]??'')==='url'): ?><a href="<?php echo esc_url($row[1]); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html($row[1]); ?></a><?php else: echo esc_html($row[1]); endif; ?></dd></div><?php endforeach; ?>
+                                <?php foreach ($group['sections'] as $section): ?><section class="wpi-info-subsection"><h4><?php echo esc_html($section['title']); ?></h4>
+                                    <?php if ($section['key']==='wp-db-global'): ?><p class="wpi-muted"><?php esc_html_e('Read-only server-wide defaults. The current connection and account can have different limits.','wp-internals'); ?> <a href="<?php echo esc_url(InformationReference::MYSQL_DOC); ?>" target="_blank" rel="noopener noreferrer">MySQL</a> · <a href="<?php echo esc_url(InformationReference::MARIA_DOC); ?>" target="_blank" rel="noopener noreferrer">MariaDB</a></p><?php elseif ($section['key']==='wp-php-extensions'): ?><p class="wpi-muted"><?php esc_html_e('Loaded in this PHP runtime; this does not establish that WordPress uses an extension or that a security or caching feature is active.','wp-internals'); ?></p><?php endif; ?>
+                                    <dl class="wpi-info-rows">
+                                    <?php foreach ($section['rows'] as $row): $reference=InformationReference::describe($section['key'],$row); ?><div><dt><span class="wpi-info-label"><?php echo esc_html($row[0]); ?></span><?php if (in_array($section['key'],array('wp-php-limits','wp-php-opcache','wp-php-errors','wp-php-security','wp-php-session','wp-db-global'),true)): ?><small class="wpi-info-directive"><?php echo esc_html($row[2]); ?></small><?php endif; ?><small class="wpi-info-explanation"><?php echo esc_html($reference[0]); ?></small><?php if ($reference[1]): ?><a class="wpi-info-reference" href="<?php echo esc_url($reference[1]); ?>" target="_blank" rel="noopener noreferrer" aria-label="<?php echo esc_html(sprintf(__('%1$s: %2$s','wp-internals'),$reference[2],$row[0])); ?>"><?php echo esc_html($reference[2]); ?> <span aria-hidden="true">&#8599;</span></a><?php endif; ?></dt><dd<?php if (($row[3]??'')==='path') echo ' class="wpi-info-path"'; ?>><?php if (($row[3]??'')==='url'): ?><a href="<?php echo esc_url($row[1]); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html($row[1]); ?></a><?php else: echo esc_html($row[1]); endif; ?></dd></div><?php endforeach; ?>
                                 </dl><?php if ($section['limited']): ?><p class="wpi-muted"><?php esc_html_e('This list is capped; additional entries may exist.','wp-internals'); ?></p><?php endif; ?></section><?php endforeach; ?>
                             </section>
                         <?php endforeach; ?>
@@ -309,7 +467,7 @@ final class SiteInformation
                 </div>
             </fieldset>
         <?php else: ?><section class="panel wpi-info-empty"><h3><?php esc_html_e(!$allowed?'Site information access is restricted':($requested?'Information unavailable':'No snapshot loaded'),'wp-internals'); ?></h3><p><?php esc_html_e(!$allowed?'The WordPress Site Health capability is required.':($requested?'WordPress did not return usable information. Try again or consult your host.':'Load a snapshot to explore your website and server configuration.'),'wp-internals'); ?></p></section><?php endif; ?>
-        <?php if ($allowed): ?><footer class="wpi-info-footer"><span><?php esc_html_e('On-demand snapshot · WordPress and PHP runtime · Not stored','wp-internals'); ?></span><details class="wpi-info-about"><summary><?php esc_html_e('About this snapshot','wp-internals'); ?></summary><p><?php esc_html_e('Only reviewed fields are displayed. Site URLs and permitted installation paths are visible to authorized administrators; passwords, salts, tokens, database identities and arbitrary environment or INI values are excluded. Shared host paths require super-admin access on multisite. The native collector can invoke installed-extension callbacks. WP Internals does not persist or export this snapshot or request directory-size scans.','wp-internals'); ?></p></details></footer><?php endif; ?>
+        <?php if ($allowed): ?><footer class="wpi-info-footer"><span><?php esc_html_e('On-demand snapshot · WordPress and PHP runtime · Not stored','wp-internals'); ?></span><details class="wpi-info-about"><summary><?php esc_html_e('About this snapshot','wp-internals'); ?></summary><p><?php esc_html_e('Only reviewed fields are displayed. Site URLs and permitted installation paths are visible to authorized administrators; passwords, salts, tokens, database identities and arbitrary environment or INI values are excluded. Shared host paths require super-admin access on multisite. The native collector can invoke installed-extension callbacks. Database defaults are read-only and may be restricted by your host. Component descriptions and links use local metadata and cached directory information, not live verification. WP Internals does not persist or export this snapshot or request directory-size scans.','wp-internals'); ?></p></details></footer><?php endif; ?>
         <?php
     }
 }
