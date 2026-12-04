@@ -1,6 +1,6 @@
 # WPDI-07 — Universal Scheduling and Notifications
 
-Date: 2026-12-04. Status: PROPOSED — detailed owner approval required before software implementation. Proposed development version: 0.0.36 (not a public release). This is one shared service for WP Internals, not a WordPress-only scheduler.
+Date: 2026-12-04. Status: COMPLETED — validated, merged and deployed as v0.0.36; see [completion handover](../project/handovers/WPDI-07-2026-12-04.md). APPROVED — owner approved the complete scope in [PR #75](https://github.com/UIBMS/WPInternals/pull/75), including implementation, disposable tests, validation, merge, opt-out-only demo deployment and handovers. Development version: 0.0.36 (not a public release). This is one shared service for WP Internals, not a WordPress-only scheduler.
 
 ## 1. Baseline and governing decisions
 
@@ -12,7 +12,7 @@ Source review of the v0.0.35 baseline:
 - [CoreAudit](../wp-internals/src/Diagnostics/CoreAudit.php), [Database](../wp-internals/src/Diagnostics/Database.php), and [Runtime](../wp-internals/src/Diagnostics/Runtime.php) provide reusable observations. [CoreAccess](../wp-internals/src/Diagnostics/CoreAccess.php) protects installation-wide and legacy evidence. [CoreWorkflow](../wp-internals/src/Diagnostics/CoreWorkflow.php) owns the manual scanner session; [CoreCronProbe](../wp-internals/src/Diagnostics/CoreCronProbe.php) owns an independent one-shot Cron test.
 - [Dashboard](../wp-internals/src/Admin/Dashboard.php) and [InfrastructureSettings](../wp-internals/src/Admin/InfrastructureSettings.php) have a shared visual vocabulary; Infrastructure live view is browser-session-only and must not become a background task.
 
-## 2. Recommended architecture and defaults (for approval)
+## 2. Approved architecture and defaults
 
 One internal scheduling service, one registry of explicitly schedule-safe profiles, one local notification service. Future modules can register reviewed profiles using the same contracts; no arbitrary hook names, callbacks, SQL, file paths, URLs, scripts, plugin-defined tasks or network-wide collection. No automatic repairs, updates or optimization. Normal manual diagnostics retain all present functionality and permissions.
 
@@ -53,7 +53,7 @@ Disabling or changing a schedule invalidates its generation before unscheduling 
 
 ## 4. WPDI-07B — storage and lifecycle
 
-Proposed explicit additive schema: two dedicated site-prefixed SQL tables using existing $wpdb, InnoDB, prepared SQL, actual validated prefixes, verified column/index contracts, independent versioned schema and bounded retention. Names proposed: <prefix>uibms_wpi_schedule and <prefix>uibms_wpi_alerts. Small essential settings/schema markers only in non-autoloaded WordPress options. Existing uibms_diagnostics, uibms_events, Core report/session and independent test schemas and contents remain untouched.
+Approved explicit additive schema: two dedicated site-prefixed SQL tables using existing $wpdb, InnoDB, prepared SQL, actual validated prefixes, verified column/index contracts, independent versioned schema and bounded retention. Names: <prefix>uibms_wpi_schedule and <prefix>uibms_wpi_alerts. Small essential settings/schema markers only in non-autoloaded WordPress options. Existing uibms_diagnostics, uibms_events, Core report/session and independent test schemas and contents remain untouched.
 
 - Schedule table: fixed profile/dispatcher configuration, generation/occurrence and authorizing account, interval, due/start/finish/outcome, bounded latest scheduled snapshot per profile, bounded notification suppression state. Maximum 8 registered profiles supported by the initial contract, only 3 implemented and available here. Maximum 16 KiB validated snapshot per profile (at most 8 normalized findings); no payloads in Cron args, no unbounded history.
 - Alert table: fixed allowed severity/code/profile/check ID, run reference, timestamps, state (unread/read/dismissed), bounded repeat/delivery metadata. At most 100 alert rows per site, maximum 30-day routine retention, bounded indexed pruning of up to 20 rows per scheduled/explicit management operation; no unbounded deletion. Suppression state remains bounded per registered check; storage exhaustion/failure must be explicit, not silent growth or loss of prior usable diagnostic evidence. No raw email, report body, visitor content, identities in evidence, exception strings or mail addresses in logs.
@@ -93,6 +93,6 @@ Add one Automation entry within the existing WP Internals navigation; two tabs u
 
 WPDI-08 historical comparison/trends, custom external webhooks, SMS/Slack/Telegram, external monitoring, high-frequency background sampling, full scheduled Quick/Deep scans, arbitrary Cron management, automatic repair/optimization, frontend diagnostics expansion, theme/plugin monitoring before DIA-06, arbitrary tasks, server Cron installation, billing, cloud, telemetry, network-wide scheduler or host-level monitoring. No promise of perfect timing, delivery, exhaustive coverage or universal hosting compatibility. Existing on-demand checks remain usable.
 
-## Approval
+## Approval and completion
 
-Approve the full WPDI-07A–D scope, proposed opt-in defaults, two bounded additive SQL tables, separate scheduled evidence, native mail digest, disposable schedule/notification tests and the normal validated merge/deploy/handover procedure. Approval of implementation is distinct from enabling automation, active live probes or mail transmission on the demo. This scope PR changes Markdown only; no software, schema, native events or live site has been changed.
+Owner approved the full WPDI-07A–D scope, opt-in defaults, two bounded additive SQL tables, separate scheduled evidence, native mail digest, disposable tests and normal validated merge/deploy/handover procedure. Approval of implementation remains distinct from enabling automation, active live probes or mail transmission on the demo. See the [completion handover](../project/handovers/WPDI-07-2026-12-04.md) for verified main and demo gates, actual measured fixture budgets and remaining limits.
