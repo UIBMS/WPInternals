@@ -4,6 +4,8 @@ Read these records alongside [the current status](../STATUS.md) and live GitHub 
 
 | Date | Batch | Record | Recorded state |
 |---|---|---|
+| 2026-12-04 | WPDI-02 / DIA-05 | [Core file survey and changes](WPDI-02-2026-12-04.md) | 0.0.28 candidate; 8/8 Foundation, 291 browser + 19 protocol/UI cases; promotion prepared |
+| 2026-12-04 | WPDI-01 / DIA-05 | [Provider reliability](../../docs/WPDI-01.md) | 0.0.27; merged and deployed; [live verification](https://github.com/UIBMS/WPInternals/actions/runs/47299245963) |
 | 2026-12-03 | UI-019 / DIA-05 | [Diagnostic workspace — Option B](UI-019-2026-12-03.md) | 0.0.23; 282 browser + 19 protocol/UI cases; demo verified; full CI pending |
 | 2026-12-03 | INF-005 / DIA-05 | [Dashboard polish and measurement scope](INF-005-2026-12-03.md) | 0.0.22; 282 browser + 19 protocol/UI cases; demo verified; full CI pending |
 | 2026-12-03 | INF-004 / DIA-05 | [Shared cache dashboards — Option B](INF-004-2026-12-03.md) | 0.0.21; 262 browser + 19 protocol/UI cases; demo verified; full CI pending |

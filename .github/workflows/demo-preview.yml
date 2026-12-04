@@ -32,6 +32,7 @@ jobs:
           python3 ci/demo/prepare-recovery-024.py
           python3 ci/demo/prepare-recovery-025.py
           python3 ci/demo/prepare-recovery-026.py
+          python3 ci/demo/prepare-recovery-027.py
           version="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["version"])')"
           expected="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["plugin_tree"])')"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -48,6 +49,7 @@ jobs:
           php tests/infrastructure.php
           php tests/cache-services.php
           php tests/core-audit.php
+          php tests/core-filesystem.php
           php tests/diagnostic-presentation.php
           python3 -m unittest discover -s ci/demo -p 'test_*.py'
           mkdir -p dist
