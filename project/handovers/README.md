@@ -4,6 +4,7 @@ Read these records alongside [the current status](../STATUS.md) and live GitHub 
 
 | Date | Batch | Record | Recorded state |
 |---|---|---|---|
+| 2026-12-04 | Core final acceptance | [Core completion and polishing review](CORE-final-acceptance-2026-12-04.md) | Owner approved priority; source review and correction checklist recorded; software and final acceptance pending |
 | 2026-12-04 | DIA-05 complete | [Main consolidation](DIA-05-consolidation-2026-12-04.md) | v0.0.33; main merged, 9/9 jobs, PHP/Site Health, prior main upgrade, 305 browser/19 protocol and native GD; demo unchanged |
 | 2026-12-04 | DIA-05 refocus | [Return to original roadmap](DIA-05-refocus-2026-12-04.md) | Owner approved; WPDI-06 deferred; DIA-05 consolidation next, main and live plugin unchanged |
 | 2026-12-04 | WPDI-05 / DIA-05 | [Internal WordPress function tests](WPDI-05-2026-12-04.md) | v0.0.33; exact-head 8/8, 305 browser + 19 protocol/UI cases, positive native GD, recovery, live Quick 11/11, seven local tests and separate cache/media success |
