@@ -92,11 +92,57 @@ wpdi_expect($latest['core.audit_vulnerabilities']['status']==='not_verified'&&$r
 $history=(new Storage($wpdb))->history('core.audit_vulnerabilities');
 wpdi_expect(count($history)>=2&&in_array('warning',array_column($history,'status'),true),'Prior usable result accessible in history');
 remove_filter('pre_http_request',$offline,10);
+// WPDI-01 integration: persist each NVD page, wait without network, retain usable reports.
+$paginationRequests=0;$laterPageFails=false;
+$paginated=static function($pre,$args,$url)use($version,&$paginationRequests,&$laterPageFails){
+    if(($args['user-agent']??'')!=='WP Internals/0.0.24')return $pre;
+    ++$paginationRequests;
+    if($url==='https://www.wpvulnerability.net/core/'.$version.'/'){
+        $body=array('error'=>0,'updated'=>time(),'data'=>array('version'=>$version,'vulnerability'=>array()));
+    }elseif($url===UIBMS\WPInternals\Diagnostics\CoreIntelligence::nvdUrl($version,0)||$url===UIBMS\WPInternals\Diagnostics\CoreIntelligence::nvdUrl($version,50)){
+        $offset=$url===UIBMS\WPInternals\Diagnostics\CoreIntelligence::nvdUrl($version,0)?0:50;
+        if($offset===50&&$laterPageFails)return new WP_Error('wpdi_offline','Fixture later page unavailable');
+        $count=$offset===0?50:1;
+        $body=wpdi_nvd_fixture($version);$entry=$body['vulnerabilities'][0];
+        $body['startIndex']=$offset;$body['totalResults']=51;$body['resultsPerPage']=$count;$body['vulnerabilities']=array();
+        for($i=0;$i<$count;++$i){$entry['cve']['id']='CVE-2026-'.(20000+$offset+$i);$body['vulnerabilities'][]=$entry;}
+    }else return new WP_Error('wpdi_unexpected','Unexpected paginated request');
+    return array('headers'=>array(),'body'=>json_encode($body),'response'=>array('code'=>200,'message'=>'OK'),'cookies'=>array(),'filename'=>null);
+};
+add_filter('pre_http_request',$paginated,10,3);
+$previousNvd=$reports->get('vulnerabilities_nvd');
+$expireFixtureWait=static function()use($reports){
+    return $reports->exclusive(static function(CoreReportStore $store){
+        $work=$store->get('advisory_work');$s=$store->get('session');
+        // Fixture clock adjustment only, after validating real waiting behavior.
+        $work['nvd_next_at']=time()-1;$s['nvd_next_at']=time()-1;
+        $store->put('advisory_work',$work);$store->put('session',$s);return 'saved';
+    });
+};
+wpdi_expect(Service::run('core_audit_custom','core.audit_vulnerabilities')==='saved','Paginated scan begins');
+$session=$reports->get('session');$id=$session['scan_id'];
+wpdi_expect(Service::run('core_audit_continue','',$id)==='saved','First NVD page saved');
+$session=$reports->get('session');$work=$reports->get('advisory_work');
+wpdi_expect($session['phase']==='vulnerability_nvd'&&$session['nvd_pages']===1&&$work['nvd']['received']===50&&$work['nvd']['partial']&&$paginationRequests===2,'Persisted first page, one request per step');
+wpdi_expect($reports->get('vulnerabilities')===$vr&&$reports->get('vulnerabilities_nvd')===$previousNvd,'Incomplete in-flight scan leaves usable reports unchanged');
+wpdi_expect(CoreWorkflow::continuationDelay($session)>0&&Service::run('core_audit_continue','',$id)==='saved'&&$paginationRequests===2,'Cooldown prevents an early second request');
+wpdi_expect($expireFixtureWait()==='saved','Fixture clock advances');
+wpdi_expect(Service::run('core_audit_continue','',$id)==='saved','Second NVD page saved');
+$completedNvd=$reports->get('vulnerabilities_nvd');$completedCombined=$reports->get('vulnerabilities');
+wpdi_expect($reports->get('session')['phase']==='complete'&&$completedNvd['received']===51&&$completedNvd['pages']===2&&!$completedNvd['partial']&&count($completedCombined['advisories'])===51&&$paginationRequests===3,'Full 51-result report retained');
+$laterPageFails=true;
+wpdi_expect(Service::run('core_audit_custom','core.audit_vulnerabilities')==='saved','Second paginated scan begins');
+$id=$reports->get('session')['scan_id'];
+wpdi_expect(Service::run('core_audit_continue','',$id)==='saved'&&$expireFixtureWait()==='saved','First page persisted again');
+wpdi_expect(Service::run('core_audit_continue','',$id)==='saved','Later outage ends with partial coverage');
+$partialCombined=$reports->get('vulnerabilities');
+wpdi_expect($reports->get('session')['phase']==='complete'&&$partialCombined['partial']&&count($partialCombined['advisories'])===50&&$reports->get('vulnerabilities_previous')===$completedCombined&&$reports->get('vulnerabilities_nvd')===$completedNvd,'Partial report and previous usable reports both retained');
+remove_filter('pre_http_request',$paginated,10);
 $reader=get_user_by('login','wpi_ci_reader');wp_set_current_user($reader->ID);
 wpdi_expect(Service::run('core_audit_quick')==='restricted'&&CoreWorkflow::read('vulnerabilities')===array(),'Subscriber cannot read or run');
 wp_set_current_user(get_user_by('login','ci_admin')->ID);
 wpdi_expect((int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}uibms_diagnostics")===Storage::MAX_ROWS,'Original retention cap preserved');
 wpdi_expect((int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}uibms_core_reports")<=count(CoreReportStore::KEYS),'Bounded backward-compatible report slots');
 wpdi_expect((int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}uibms_core_advisory")<=count(CoreReportStore::ADVISORY_KEYS),'Bounded independent provider slots');
-wpdi_expect($reports->get('vulnerabilities_nvd')['counts']['high']===1,'Last usable NVD report survives outage');
+wpdi_expect($reports->get('vulnerabilities_nvd')['counts']['high']===51,'Last usable multi-page NVD report survives outage');
 WP_CLI::success('WPDI: real native categories, persistent scan sessions, reports, cancellation, privacy, advisory outage and cross-module retention.');

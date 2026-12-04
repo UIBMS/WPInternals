@@ -38,7 +38,7 @@ $rows=array_column(DiagnosticPresentation::rows($cases[1]),null,4);
 verify($rows['matched'][1]==='0'&&$rows['matched'][5]==='neutral','Zero is evidence not a health guarantee');
 verify($rows['mismatched'][5]==='attention','Measured differences flagged');
 $rows=array_column(DiagnosticPresentation::rows($cases[2]),null,4);
-verify($rows['vulnerability_count'][5]==='neutral'&&$rows['advisory_data_fresh'][1]==='Stale','No green for unverified advisory result');
+verify($rows['vulnerability_count'][5]==='neutral'&&$rows['advisory_data_fresh'][1]==='Incomplete or stale','No green for unverified advisory result');
 $rows=array_column(DiagnosticPresentation::rows($cases[6]),null,4);
 verify(!$rows['native_status'][3]&&$rows['native_status'][5]==='unavailable','Unknown native result remains unavailable');
 $rows=array_column(DiagnosticPresentation::rows($cases[7]),null,4);

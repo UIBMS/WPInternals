@@ -40,6 +40,7 @@ jobs:
           python3 tests/cache-protocol.py
           python3 -m unittest discover -s ci/demo -p 'test_*.py'
       - name: Live public advisory API probe
+        if: always() && !cancelled()
         run: python3 ci/demo/live-advisories.py
       - name: Set up Chromium fixture dependencies
         run: |

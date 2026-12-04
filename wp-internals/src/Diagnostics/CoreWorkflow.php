@@ -127,7 +127,13 @@ final class CoreWorkflow
                 $nvd=$work['nvd']??null;
                 if(empty($work['nvd_done'])){
                     $notBefore=(int)($work['nvd_next_at']??0);
-                    if($notBefore>time())return 'saved';
+                    if($notBefore>time()){
+                        if((int)($session['nvd_next_at']??0)!==$notBefore){
+                            $session['nvd_next_at']=$notBefore;$session['nvd_pages']=$nvd['pages']??0;$session['nvd_received']=$nvd['received']??0;$session['nvd_total']=$nvd['provider_total']??0;
+                            return self::commitSession($reports,$session,'vulnerability_nvd');
+                        }
+                        return 'saved';
+                    }
                     $offset=is_array($nvd)?(int)$nvd['next_index']:0;
                     list($attempt,$page)=CoreIntelligence::queryProvider('nvd',$version,$id,$offset);
                     if($page!==null)$nvd=CoreIntelligence::appendNvd($nvd,$page);
