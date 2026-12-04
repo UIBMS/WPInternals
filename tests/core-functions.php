@@ -38,4 +38,9 @@ foreach(array('ok'=>'function_test_observed','collision'=>'function_test_cache_u
     expect_f(CoreFunctionTests::validate('function_cache',$r)!==null,'Valid report '.$mode);
     $r['results'][0]['evidence']='{"private":1}';expect_f(CoreFunctionTests::validate('function_cache',$r)===null,'Unknown field rejected');
 }
-echo "PASS: fixed native fixtures, unavailable API, cache isolation, cleanup and exception privacy, strict report contract.".PHP_EOL;
+$fixture=ABSPATH.'wp-internals/assets/fixtures/function-probe.png';
+$size=getimagesize($fixture);expect_f(filesize($fixture)<=4096&&$size[0]===16&&$size[1]===16&&$size['mime']==='image/png','Bounded native PNG fixture');
+$registry=new \UIBMS\WPInternals\Diagnostics\Registry();foreach(array('function.json','function.serialization') as $id)$registry->add(new CoreFunctionCheck($id));
+$count=0;$result=\UIBMS\WPInternals\Diagnostics\Runner::execute($registry,array('function.json','function.serialization'),static function()use(&$count){$count+=21;return $count;});
+expect_f(count($result)===2&&$result[0]->data()['code']==='budget_exhausted'&&$result[1]->data()['code']==='budget_exhausted','Cooperative budget prevents further checks');
+echo "PASS: fixed native fixtures, unavailable API, cache isolation, cleanup and exception privacy, strict report contract and budget.".PHP_EOL;
