@@ -1,6 +1,6 @@
 # WPDI-07 — Universal Scheduling and Notifications
 
-Date: 2026-12-04. Status: APPROVED — owner approved the complete scope in [PR #75](https://github.com/UIBMS/WPInternals/pull/75), including implementation, disposable tests, validation, merge, opt-out-only demo deployment and handovers. Development version: 0.0.36 (not a public release). This is one shared service for WP Internals, not a WordPress-only scheduler.
+Date: 2026-12-04. Status: COMPLETED — validated, merged and deployed as v0.0.36; see [completion handover](../project/handovers/WPDI-07-2026-12-04.md). APPROVED — owner approved the complete scope in [PR #75](https://github.com/UIBMS/WPInternals/pull/75), including implementation, disposable tests, validation, merge, opt-out-only demo deployment and handovers. Development version: 0.0.36 (not a public release). This is one shared service for WP Internals, not a WordPress-only scheduler.
 
 ## 1. Baseline and governing decisions
 
@@ -93,6 +93,6 @@ Add one Automation entry within the existing WP Internals navigation; two tabs u
 
 WPDI-08 historical comparison/trends, custom external webhooks, SMS/Slack/Telegram, external monitoring, high-frequency background sampling, full scheduled Quick/Deep scans, arbitrary Cron management, automatic repair/optimization, frontend diagnostics expansion, theme/plugin monitoring before DIA-06, arbitrary tasks, server Cron installation, billing, cloud, telemetry, network-wide scheduler or host-level monitoring. No promise of perfect timing, delivery, exhaustive coverage or universal hosting compatibility. Existing on-demand checks remain usable.
 
-## Approval
+## Approval and completion
 
-Approve the full WPDI-07A–D scope, proposed opt-in defaults, two bounded additive SQL tables, separate scheduled evidence, native mail digest, disposable schedule/notification tests and the normal validated merge/deploy/handover procedure. Approval of implementation is distinct from enabling automation, active live probes or mail transmission on the demo. This scope PR changes Markdown only; no software, schema, native events or live site has been changed.
+Owner approved the full WPDI-07A–D scope, opt-in defaults, two bounded additive SQL tables, separate scheduled evidence, native mail digest, disposable tests and normal validated merge/deploy/handover procedure. Approval of implementation remains distinct from enabling automation, active live probes or mail transmission on the demo. See the [completion handover](../project/handovers/WPDI-07-2026-12-04.md) for verified main and demo gates, actual measured fixture budgets and remaining limits.

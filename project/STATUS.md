@@ -1,6 +1,6 @@
 # Current project status
 
-Snapshot: 2026-12-04 — DIA-00 through DIA-05 validated and merged on main (6/12 original batches). Focused WPDI-11/Core acceptance completed. WPDI-07 universal scheduling and notifications v0.0.36 accepted and merged on main, demo promotion merged; live verification pending. See [WPDI-07 handover](handovers/WPDI-07-2026-12-04.md). WPDI-06 remains deferred. Verify live GitHub state each session.
+Snapshot: 2026-12-04 — DIA-00 through DIA-05 validated and merged on main (6/12 original batches). Focused WPDI-11/Core acceptance completed. WPDI-07 universal scheduling and notifications v0.0.36 accepted, merged and deployed; live opt-out state verified. See [WPDI-07 handover](handovers/WPDI-07-2026-12-04.md). WPDI-06 remains deferred. Verify live GitHub state each session.
 
 | Item | Last verified state |
 |---|---|
@@ -14,15 +14,15 @@ Snapshot: 2026-12-04 — DIA-00 through DIA-05 validated and merged on main (6/1
 | Software merge commit | b06127d70f64c3f75a0966d1ff809270a2322cdf |
 | Application CI | [47383790159](https://github.com/UIBMS/WPInternals/actions/runs/47383790159), 9/9; demo [47384579226](https://github.com/UIBMS/WPInternals/actions/runs/47384579226), 8/8; [pinned review](https://github.com/UIBMS/WPInternals/actions/runs/47384225613) passed |
 | Image publication | [46947689002](https://github.com/UIBMS/WPInternals/actions/runs/46947689002), 7/7 |
-| Build | 0.0.36 main; [ZIP artifact](https://github.com/UIBMS/WPInternals/actions/runs/47383790159/artifacts/15865038823); demo live verification pending |
+| Build | 0.0.36 main; [ZIP artifact](https://github.com/UIBMS/WPInternals/actions/runs/47383790159/artifacts/15865038823); demo v0.0.36 |
 | Completed batches | 6 of 12 |
-| Current batch | WPDI-07 main and demo promotion merged; live verification pending |
+| Current batch | WPDI-07 completed; next proposed WPDI-08 scope approval |
 
 ## Demo history and verified checkpoint
 
-- WPDI-07 v0.0.36: [PR #76](https://github.com/UIBMS/WPInternals/pull/76) main 9/9, [PR #77](https://github.com/UIBMS/WPInternals/pull/77) demo 8/8 and pinned review, [deployment verification pending](https://github.com/UIBMS/WPInternals/actions/runs/47385119029). Three opt-in profiles, native one-shot scheduling, bounded alerts and separately authorized digest, 320 browser and 19 protocol/UI cases, real native WP-Cron/CLI single and multisite fixtures, intercepted email only, prior reports and frontend parity preserved. [Handover](handovers/WPDI-07-2026-12-04.md). No live enablement or email authorized.
+- Current demo v0.0.36 / WPDI-07: [PR #76](https://github.com/UIBMS/WPInternals/pull/76) main 9/9, [PR #77](https://github.com/UIBMS/WPInternals/pull/77) demo 8/8 and pinned review, [successful live deployment](https://github.com/UIBMS/WPInternals/actions/runs/47385119029). Three opt-in profiles, native one-shot scheduling, bounded alerts and separately authorized digest, 320 browser and 19 protocol/UI cases, real native WP-Cron/CLI single and multisite fixtures, intercepted email only, prior reports and frontend parity preserved. [Handover](handovers/WPDI-07-2026-12-04.md). All three schedules disabled, email consent unchecked, empty local inbox verified via GET; no live enablement or email transmission.
 
-- Last verified demo v0.0.35 / WPDI-11: [PR #69](https://github.com/UIBMS/WPInternals/pull/69) 9/9 main, [PR #71](https://github.com/UIBMS/WPInternals/pull/71) 8/8 demo and pinned review, [successful live deployment](https://github.com/UIBMS/WPInternals/actions/runs/47377426596). Real disposable subdirectory and subdomain multisite tests across four integrations, 308 browser and 19 protocol/UI cases, retained reports and isolation, frontend parity. Installed and active, existing scanner session preserved, no new active live probes. [Completion handover](handovers/WPDI-11-2026-12-04.md).
+- Previous demo v0.0.35 / WPDI-11: [PR #69](https://github.com/UIBMS/WPInternals/pull/69) 9/9 main, [PR #71](https://github.com/UIBMS/WPInternals/pull/71) 8/8 demo and pinned review, [successful live deployment](https://github.com/UIBMS/WPInternals/actions/runs/47377426596). Real disposable subdirectory and subdomain multisite tests across four integrations, 308 browser and 19 protocol/UI cases, retained reports and isolation, frontend parity. Installed and active, existing scanner session preserved, no new active live probes. [Completion handover](handovers/WPDI-11-2026-12-04.md).
 
 - Previous demo v0.0.34: [PR #66](https://github.com/UIBMS/WPInternals/pull/66), [successful deployment and bounded local Core acceptance](https://github.com/UIBMS/WPInternals/actions/runs/47355939306). Obsolete v0.0.7 main trigger retired via [PR #68](https://github.com/UIBMS/WPInternals/pull/68), [9/9 exact-head CI](https://github.com/UIBMS/WPInternals/actions/runs/47363777123). [WPDI-11A handover](handovers/WPDI-11A-2026-12-04.md).
 
@@ -63,4 +63,4 @@ Original PR #15 was merged before CI finished; its first run failed seven runtim
 - Branch protection settings and measured CI billing savings remain to be verified. CI artifact expires after seven days; not a public release. Public distribution, license, naming clearance and support claims are not finalized. Do not modify production sites.
 
 ## Next action
-Complete WPDI-07 live opt-out verification and synchronized handovers, then prepare detailed WPDI-08 shared historical comparison scope for separate owner approval; original DIA sequence follows. No new active live tests, schedule enablement, email transmission or public release without authorization. WPDI-06 remains deferred.
+WPDI-07 completed, including verified live opt-out state. Prepare detailed WPDI-08 shared historical comparison scope for separate owner approval; original DIA sequence follows. No new active live tests, schedule enablement, email transmission or public release without authorization. WPDI-06 remains deferred.
