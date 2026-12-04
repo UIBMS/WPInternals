@@ -12,6 +12,7 @@ final class CoreReportStore
     const RUN_KEYS=array('quick_latest');
     const SECURITY_KEYS=array('security_latest','security_usable');
     const CRON_KEYS=array('cron_test');
+    const FUNCTION_KEYS=array('function_latest','function_usable','function_cache','function_media');
     const MAX_BYTES=2097152;
     private $db;
     private $table;
@@ -25,15 +26,19 @@ final class CoreReportStore
     private $securityReady=false;
     private $cronTable;
     private $cronOnly;
+    private $functionOnly;
+    private $functionTable;
     private $lock;
     private $locked=false;
-    public function __construct($db,bool $cronOnly=false)
+    public function __construct($db,bool $cronOnly=false,bool $functionOnly=false)
     {
         $prefix=$db->prefix;
         if (!is_string($prefix)||!preg_match('/\A[A-Za-z0-9_]+\z/D',$prefix)||strlen($prefix.'uibms_core_advisory')>64) { throw new \RuntimeException('Unsupported prefix'); }
         $this->db=$db; $this->table=$prefix.'uibms_core_reports'; $this->advisoryTable=$prefix.'uibms_core_advisory';$this->fileTable=$prefix.'uibms_core_files';$this->runTable=$prefix.'uibms_core_runs';$this->securityTable=$prefix.'uibms_core_security';
+        if($cronOnly&&$functionOnly)throw new \InvalidArgumentException('Conflicting report scope');
         $this->cronOnly=$cronOnly;$this->cronTable=$prefix.'uibms_core_cron';
-        $this->lock=($cronOnly?'wpt:':'wpc:').substr(hash('sha256',DB_NAME.':'.$prefix),0,60);
+        $this->functionOnly=$functionOnly;$this->functionTable=$prefix.'uibms_core_function';
+        $this->lock=($functionOnly?'wpf:':($cronOnly?'wpt:':'wpc:')).substr(hash('sha256',DB_NAME.':'.$prefix),0,60);
     }
     private function query(string $sql)
     {
@@ -54,9 +59,9 @@ final class CoreReportStore
         return $r;
     }
     private function validKey(string $key): void
-    { if (!in_array($key,$this->cronOnly?self::CRON_KEYS:array_merge(self::KEYS,self::ADVISORY_KEYS,self::FILE_KEYS,self::RUN_KEYS,self::SECURITY_KEYS),true)) { throw new \InvalidArgumentException('Unknown report slot'); } }
+    { if (!in_array($key,$this->functionOnly?self::FUNCTION_KEYS:($this->cronOnly?self::CRON_KEYS:array_merge(self::KEYS,self::ADVISORY_KEYS,self::FILE_KEYS,self::RUN_KEYS,self::SECURITY_KEYS)),true)) { throw new \InvalidArgumentException('Unknown report slot'); } }
     private function tableFor(string $key): string
-    { if($this->cronOnly)return $this->cronTable;return in_array($key,self::SECURITY_KEYS,true)?$this->securityTable:(in_array($key,self::RUN_KEYS,true)?$this->runTable:(in_array($key,self::FILE_KEYS,true)?$this->fileTable:(in_array($key,self::ADVISORY_KEYS,true)?$this->advisoryTable:$this->table))); }
+    { if($this->functionOnly)return $this->functionTable;if($this->cronOnly)return $this->cronTable;return in_array($key,self::SECURITY_KEYS,true)?$this->securityTable:(in_array($key,self::RUN_KEYS,true)?$this->runTable:(in_array($key,self::FILE_KEYS,true)?$this->fileTable:(in_array($key,self::ADVISORY_KEYS,true)?$this->advisoryTable:$this->table))); }
     private function ensureTable(string $name,array $keys): void
     {
         $table="\x60$name\x60";
@@ -78,7 +83,8 @@ final class CoreReportStore
             $locked=$this->scalar($this->db->prepare('SELECT GET_LOCK(%s,0)',$this->lock));
             if ((string)$locked!=='1') return (string)$locked==='0'?'busy':'restricted';
             $this->locked=true;
-            $this->ensureTable($this->cronOnly?$this->cronTable:$this->table,$this->cronOnly?self::CRON_KEYS:self::KEYS);
+            if($this->functionOnly)$this->ensureTable($this->functionTable,self::FUNCTION_KEYS);
+            else $this->ensureTable($this->cronOnly?$this->cronTable:$this->table,$this->cronOnly?self::CRON_KEYS:self::KEYS);
             $this->advisoryReady=false;$this->fileReady=false;$this->runReady=false;$this->securityReady=false;
             return $work($this);
         } catch (\Throwable $e) { return 'restricted'; }
@@ -94,8 +100,8 @@ final class CoreReportStore
         $table=$this->tableFor($key);
         $previous=$this->db->suppress_errors(true);
         try {
-            $payload=$this->scalar($this->db->prepare("SELECT payload FROM \x60$table\x60 WHERE report_key=%s AND OCTET_LENGTH(payload)<=%d",$key,$this->cronOnly?1024:self::MAX_BYTES));
-            if (!is_string($payload)||strlen($payload)>($this->cronOnly?1024:self::MAX_BYTES)) return null;
+            $payload=$this->scalar($this->db->prepare("SELECT payload FROM \x60$table\x60 WHERE report_key=%s AND OCTET_LENGTH(payload)<=%d",$key,$this->functionOnly?16384:($this->cronOnly?1024:self::MAX_BYTES)));
+            if (!is_string($payload)||strlen($payload)>($this->functionOnly?16384:($this->cronOnly?1024:self::MAX_BYTES))) return null;
             $data=json_decode($payload,true,16);
             return is_array($data)&&json_last_error()===JSON_ERROR_NONE?$data:null;
         } catch (\Throwable $e) { return null; }
@@ -117,7 +123,7 @@ final class CoreReportStore
         if($table===$this->runTable&&!$this->runReady){$this->ensureTable($table,self::RUN_KEYS);$this->runReady=true;}
         if($table===$this->securityTable&&!$this->securityReady){$this->ensureTable($table,self::SECURITY_KEYS);$this->securityReady=true;}
         $payload=json_encode($data,JSON_UNESCAPED_SLASHES|JSON_PRESERVE_ZERO_FRACTION);
-        if (!is_string($payload)||strlen($payload)>($this->cronOnly?1024:self::MAX_BYTES)) throw new \RuntimeException('Report size limit reached');
+        if (!is_string($payload)||strlen($payload)>($this->functionOnly?16384:($this->cronOnly?1024:self::MAX_BYTES))) throw new \RuntimeException('Report size limit reached');
         $sql=$this->db->prepare("INSERT INTO \x60$table\x60 (report_key,payload,updated_at)
             SELECT %s,%s,%s WHERE IS_USED_LOCK(%s)=CONNECTION_ID()
             ON DUPLICATE KEY UPDATE payload=VALUES(payload),updated_at=VALUES(updated_at)",
