@@ -191,11 +191,14 @@ final class Scheduler
                     if(!State::snapshot($snapshot,$id))return 'failed';
                     $complete=true;
                     foreach($rows as $row)if(in_array($row['status'],array('restricted','not_verified'),true))$complete=false;
+                    $retained=$s['profiles'][$id]['snapshot'];
+                    if(!State::fitsSnapshots($complete||$retained===null?$snapshot:$retained,$complete||$retained===null?null:$snapshot))return 'failed';
                     // Snapshot + deduplication + notifications are committed together.
                     $store->atomic(static function()use($store,&$s,$id,$snapshot,$complete,$grant,$owned){
                         if(!$owned()||!Grant::valid($grant))throw new \RuntimeException('Grant or lock lost');
                         $p=&$s['profiles'][$id];
-                        if($complete||$p['snapshot']===null)$p['snapshot']=$snapshot;
+                        if($complete||$p['snapshot']===null){$p['snapshot']=$snapshot;$p['attempt']=null;}
+                        else $p['attempt']=$snapshot;
                         $p['finished']=time();$p['outcome']=$complete?'saved':'partial';
                         unset($p);
                         Notifications::record($store,$s,$id,$snapshot,$complete);
