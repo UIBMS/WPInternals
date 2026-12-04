@@ -165,7 +165,12 @@ status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/wpdi.headers
 [[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/wpdi.headers" || { echo 'FAIL: quick group not saved'; exit 1; }
 wp_test eval-file "$root/tests/core-audit-wordpress.php"
 curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core&wpi_detail=vulnerabilities&wpi_category=core.audit_vulnerabilities" -o "$work/wpdi-report.html"
-grep -Fq 'Synthetic core advisory' "$work/wpdi-report.html"
+grep -Fq '50 advisory records reported' "$work/wpdi-report.html"
+grep -Fq 'A later NVD page was unavailable' "$work/wpdi-report.html"
+grep -Eq 'CVE-2026-200[0-4][0-9]' "$work/wpdi-report.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core&wpi_detail=vulnerabilities_previous&wpi_category=core.audit_vulnerabilities" -o "$work/wpdi-previous.html"
+grep -Fq '51 advisory records reported' "$work/wpdi-previous.html"
+grep -Fq 'Recorded response complete within its scope.' "$work/wpdi-previous.html"
 grep -Fq 'wpi-core-report' "$work/wpdi-report.html"
 grep -Fq 'core.audit_vulnerabilities' "$work/wpdi-report.html"
 sample initialized
