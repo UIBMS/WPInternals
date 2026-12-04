@@ -1,6 +1,6 @@
-# WPDI-05 — Internal WordPress function tests (proposed scope)
+# WPDI-05 — Internal WordPress function tests (approved scope)
 
-Status: proposal for explicit owner approval, not implementation authorization. Date: 2026-12-04.
+Status: owner approved the complete scope on 2026-12-04, including both separately authorized isolated probes and live demo verification. Date: 2026-12-04.
 Baseline: verified WPDI-04 demo v0.0.32; candidate target v0.0.33. Main and the formal DIA-05 checkpoint remain unchanged.
 Sources: [principles](../project/PRINCIPLES.md), [roadmap](../project/ROADMAP.md), [WPDI-04 completion](../project/handovers/WPDI-04-2026-12-04.md), [CI policy](../project/CI-POLICY.md).
 
@@ -8,7 +8,7 @@ Sources: [principles](../project/PRINCIPLES.md), [roadmap](../project/ROADMAP.md
 
 Distinguish a function's existence/configuration from an observed successful, bounded native operation in the current site context. Reuse existing database connectivity and native Site Health REST, loopback and WordPress.org tests; link their saved results with original timestamps and scope, do not duplicate them or run them automatically. Preserve the existing 13 categories, Quick 11 checks, Deep eight stages and legacy session plans. Ordinary Quick/Deep only observe configuration. No new active test on GET or page visit.
 
-## Proposed local suite
+## Approved local suite
 
 Within the existing Internal functionality category, an explicitly selected Custom check or dedicated native POST button performs a fixed allowlist of local tests using synthetic, small, non-user-derived fixtures:
 
@@ -20,14 +20,14 @@ Within the existing Internal functionality category, an explicitly selected Cust
 
 Use the existing diagnostic result contract and cooperative local budgets (500 ms / 20 diagnostic queries / 1 MiB added memory target per invocation; caps between checks, not a hard interruption guarantee). Fixed test IDs, typed results, compact durations where observed, scope, source, timestamp, prerequisites, and actionable explanations. No arbitrary function names, user-defined code or external URLs. Isolate exceptions and unavailable prerequisites; do not make a misleading global health score or general WordPress functionality claim.
 
-## Proposed separately authorized tests
+## Approved separately authorized tests
 
 These are not part of Quick, Deep, or the default local suite. Each has a separate explicit POST, capability/nonce, fixed scope, bounded execution, and independently saved result.
 
 - Native object cache round-trip: add a random collision-resistant synthetic key in a dedicated non-global WP Internals group, read and compare, delete only the exact owned key in cleanup, with a short expiry requested (60 seconds; actual backend expiry support not assumed). Never overwrite application keys, enumerate cache contents, change configuration or flush caches. Report cleanup failure explicitly. Same-request observation proves only the tested API path, not cross-request persistence or the health of Redis/Memcached.
 - Native media editor: decode and resize one small fixed image shipped as a read-only test fixture via the native image-editor API. No upload, media attachment, output file save, regeneration or user media access. Respect missing editor/format support and cooperative resource limits; do not treat lack of optional support as failure. A successful in-memory transform does not prove uploads, filesystem writes, all formats or large-image handling.
 
-The owner may approve the local suite alone or both isolated tests as well. If the isolated tests are not approved, do not implement or execute them.
+The owner explicitly approved the local suite and both isolated tests; each probe remains individually triggered by an authorized POST.
 
 ## UI, storage and safety
 
