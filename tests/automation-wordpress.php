@@ -1,7 +1,7 @@
 <?php
 /** Native disposable test phases. Never run on a live installation. */
 if(getenv('WPI_DISPOSABLE_TEST_SITE')!=='yes'||!defined('WP_CLI')||!WP_CLI||!defined('WPI_AUTOMATION_FIXTURE')||!WPI_AUTOMATION_FIXTURE||is_multisite())throw new RuntimeException('Disposable single site required');
-global $wpdb;
+global $wpdb,$reports,$store;
 if($wpdb->prefix!=='wpi_auto_')throw new RuntimeException('Unexpected fixture prefix');
 $phase=$args[0]??'';
 $root=WP_PLUGIN_DIR.'/wp-internals/src/';
