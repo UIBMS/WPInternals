@@ -14,7 +14,7 @@ final class CoreAccess
 
     public static function network(): bool
     {
-        return !is_multisite() || is_super_admin();
+        return !is_multisite() || (is_super_admin() && current_user_can('manage_network'));
     }
 
     public static function visible(array $row): bool
