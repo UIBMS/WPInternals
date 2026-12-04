@@ -33,6 +33,7 @@ jobs:
           python3 ci/demo/prepare-recovery-025.py
           python3 ci/demo/prepare-recovery-026.py
           python3 ci/demo/prepare-recovery-027.py
+          python3 ci/demo/prepare-recovery-028.py
           version="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["version"])')"
           expected="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["plugin_tree"])')"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -71,3 +72,10 @@ jobs:
         run: |
           set -euo pipefail
           python3 ci/demo/deploy.py --target "$TARGET_PATH" --target-sha "$TARGET_SHA" --recovery-dir ci/demo/recovery
+      - name: Verify corrected live Quick check and manual/automatic continuation
+        if: steps.package.outputs.path == 'dist/wp-internals-0.0.29.zip'
+        env:
+          WP_LOGIN_USER: ${{ secrets.USER_NAME }}
+          WP_LOGIN_PASSWORD: ${{ secrets.USER_PASSWORD }}
+          WP_LOGIN_EMAIL: ${{ secrets.USER_EMAIL }}
+        run: python3 ci/demo/verify-scan-controller.py
