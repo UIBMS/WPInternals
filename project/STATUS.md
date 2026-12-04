@@ -1,6 +1,6 @@
 # Current project status
 
-Snapshot: 2026-12-04 — DIA-00 through DIA-05 validated and merged on main. v0.0.34 Core polishing is now merged and validated on main; the verified demo now runs v0.0.34. See [Core polishing validation](handovers/CORE-polish-validation-2026-12-04.md). [PR #58](https://github.com/UIBMS/WPInternals/pull/58), [exact-head 9/9 CI](https://github.com/UIBMS/WPInternals/actions/runs/47347967423) passed, including real PHP/Site Health integration and prior main upgrade. Owner-approved original roadmap restored; WPDI-06 deferred. Verify live GitHub state each session. See [completion handover](handovers/DIA-05-consolidation-2026-12-04.md).
+Snapshot: 2026-12-04 — DIA-00 through DIA-05 validated and merged on main (6/12 original batches). Focused WPDI-11/Core acceptance completed: main and verified demo v0.0.35. See [completion handover](handovers/WPDI-11-2026-12-04.md). WPDI-06 remains deferred. Verify live GitHub state each session.
 
 | Item | Last verified state |
 |---|---|
@@ -9,18 +9,20 @@ Snapshot: 2026-12-04 — DIA-00 through DIA-05 validated and merged on main. v0.
 | Repository | UIBMS/WPInternals (private) |
 | Target branch | main |
 | Completed batch | DIA-05 — PHP Diagnostics and Upgrade Advisor |
-| Software pull requests | [PR #62](https://github.com/UIBMS/WPInternals/pull/62) Core polishing; [PR #58](https://github.com/UIBMS/WPInternals/pull/58) DIA-05 consolidation; refocus [#57](https://github.com/UIBMS/WPInternals/pull/57) |
-| Tested head | b9edd6d081327715785534eb8eb277b2ff52ab13 |
-| Software merge commit | 6d93d1a080bd727ecccc7c77a652d4986992eb4f |
-| Application CI | [47351671770](https://github.com/UIBMS/WPInternals/actions/runs/47351671770), 9/9 jobs passed (8 standard + extended review) |
+| Software pull requests | [PR #69](https://github.com/UIBMS/WPInternals/pull/69) WPDI-11; [PR #71](https://github.com/UIBMS/WPInternals/pull/71) demo promotion |
+| Tested head | d1ae82a2381da19b3bac5a24abc0e2ef0ffb0f74 |
+| Software merge commit | 50ba93cb8360e2890a88a792f73e5c35559b3ad4 |
+| Application CI | [47376613222](https://github.com/UIBMS/WPInternals/actions/runs/47376613222), 9/9; demo [47376789898](https://github.com/UIBMS/WPInternals/actions/runs/47376789898), 8/8; pinned review passed |
 | Image publication | [46947689002](https://github.com/UIBMS/WPInternals/actions/runs/46947689002), 7/7 |
-| Build | 0.0.34 main; [ZIP artifact](https://github.com/UIBMS/WPInternals/actions/runs/47351671770/artifacts/15850732560); demo v0.0.34 |
+| Build | 0.0.35 main; [ZIP artifact](https://github.com/UIBMS/WPInternals/actions/runs/47376613222/artifacts/15860973170); demo v0.0.35 |
 | Completed batches | 6 of 12 |
-| Current batch | WPDI-11 — approved scope; deployment safety completed; v0.0.35 candidate under validation |
+| Current batch | WPDI-11 completed; next proposed WPDI-07 scope approval |
 
 ## Demo history and verified checkpoint
 
-- Current demo v0.0.34: [PR #66](https://github.com/UIBMS/WPInternals/pull/66), [successful deployment and bounded local Core acceptance](https://github.com/UIBMS/WPInternals/actions/runs/47355939306). Obsolete v0.0.7 main trigger retired via [PR #68](https://github.com/UIBMS/WPInternals/pull/68), [9/9 exact-head CI](https://github.com/UIBMS/WPInternals/actions/runs/47363777123). [WPDI-11A handover](handovers/WPDI-11A-2026-12-04.md). Candidate v0.0.35 [PR #69](https://github.com/UIBMS/WPInternals/pull/69) is not yet accepted or deployed.
+- Current demo v0.0.35 / WPDI-11: [PR #69](https://github.com/UIBMS/WPInternals/pull/69) 9/9 main, [PR #71](https://github.com/UIBMS/WPInternals/pull/71) 8/8 demo and pinned review, [successful live deployment](https://github.com/UIBMS/WPInternals/actions/runs/47377426596). Real disposable subdirectory and subdomain multisite tests across four integrations, 308 browser and 19 protocol/UI cases, retained reports and isolation, frontend parity. Installed and active, existing scanner session preserved, no new active live probes. [Completion handover](handovers/WPDI-11-2026-12-04.md).
+
+- Previous demo v0.0.34: [PR #66](https://github.com/UIBMS/WPInternals/pull/66), [successful deployment and bounded local Core acceptance](https://github.com/UIBMS/WPInternals/actions/runs/47355939306). Obsolete v0.0.7 main trigger retired via [PR #68](https://github.com/UIBMS/WPInternals/pull/68), [9/9 exact-head CI](https://github.com/UIBMS/WPInternals/actions/runs/47363777123). [WPDI-11A handover](handovers/WPDI-11A-2026-12-04.md).
 
 - Previous demo v0.0.33 / WPDI-05: [PR #54](https://github.com/UIBMS/WPInternals/pull/54), [Foundation 8/8](https://github.com/UIBMS/WPInternals/actions/runs/47335024528), [305 browser + 19 protocol/UI cases, actual native GD and recovery](https://github.com/UIBMS/WPInternals/actions/runs/47335015978), [successful live deployment and acceptance](https://github.com/UIBMS/WPInternals/actions/runs/47335533370). Quick 11/11 and existing scanner session preserved; seven local tests (six observed successes, one observed information), independently authorized cache round-trip/cleanup and media resize all recorded. See [handover](handovers/WPDI-05-2026-12-04.md).
 - Previous demo v0.0.32 / WPDI-04: [PR #51](https://github.com/UIBMS/WPInternals/pull/51), [Foundation 8/8](https://github.com/UIBMS/WPInternals/actions/runs/47324222945), [302 browser + 19 protocol/UI cases and recovery](https://github.com/UIBMS/WPInternals/actions/runs/47324215111), [successful live deployment](https://github.com/UIBMS/WPInternals/actions/runs/47324740520). Native Cron scheduling/lock/backlog observations, one explicit one-shot test, independent bounded slot; live Quick 11/11, existing scanner state preserved, callback observed without forcing other jobs. See [handover](handovers/WPDI-04-2026-12-04.md).
@@ -55,8 +57,8 @@ Original PR #15 was merged before CI finished; its first run failed seven runtim
 - Database group uses up to six explicit diagnostic reads. Metadata covers ten exact site core tables, excluding shared user/network/plugin tables; sizes are estimates. Option/transient/revision queries sample up to 256 newest primary-key rows per query. No global totals, heap measurement, connection establishment time or actual disk usage claim. Expired markers do not establish that a corresponding value exists. No option names or values persisted; no cleanup or repair.
 - Provisional local check limits unchanged (8 checks, 500 ms, 20 extra queries, 1 MiB retained check memory). Explicit integrity only: 3 s requested HTTP timeout, 1 MiB response cap, six 256 KiB files, 4 s/8 MiB cooperative runner budget. No hard interruption guarantees for slow I/O, DNS, SQL or third-party hooks.
 - Storage defaults remain 500 diagnostic rows/site, 30 days, up to 50 expired-row deletions and 8 capacity evictions/run, 10 displayed findings. First-use schema requires InnoDB and advisory locks; expired records are pruned on later authorized runs. No event writes, automatic scans, optimizer, repair or background tasks.
-- Actual multisite and restricted shared-hosting behavior, full real-admin browser/assistive technology testing and production performance/security/release gates remain open. Local fixtures and isolated/early-request probes do not certify these.
+- Representative actual multisite fixtures passed; real-host wildcard DNS, domain mapping, multiple networks and production multisite behavior, restricted shared hosting, full assistive technology testing and production performance/security/release gates remain open. No universal certification.
 - Branch protection settings and measured CI billing savings remain to be verified. CI artifact expires after seven days; not a public release. Public distribution, license, naming clearance and support claims are not finalized. Do not modify production sites.
 
 ## Next action
-Complete [approved WPDI-11 scope](../docs/WPDI-11-scope.md). Recheck [implementation PR #69](https://github.com/UIBMS/WPInternals/pull/69), review actual exact-head CI, correct failures, validate and promote only the exact candidate with recovery. Record live installation/activation and permitted read-only verification; no new active live diagnostic tests without authorization. Reconcile both branches and handovers before considering WPDI-07 universal scheduling scope. See [WPDI-11A](handovers/WPDI-11A-2026-12-04.md).
+WPDI-11 is complete, including normal verified demo deployment. Prepare detailed WPDI-07 universal scheduling/notifications scope for separate owner approval; no implementation approval inferred. Then WPDI-08 shared history and original DIA sequence subject to distinct scope approvals. Follow approved batch completion policy in CI-POLICY.md; no new active live tests without authorization.
