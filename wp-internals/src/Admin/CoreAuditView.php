@@ -3,6 +3,7 @@ namespace UIBMS\WPInternals\Admin;
 
 if (!defined('ABSPATH')) { exit; }
 require_once dirname(__DIR__).'/Diagnostics/CoreAudit.php';
+require_once dirname(__DIR__).'/Diagnostics/CoreIntegrityScan.php';
 use UIBMS\WPInternals\Diagnostics\CoreAudit;
 
 final class CoreAuditView
@@ -32,7 +33,11 @@ final class CoreAuditView
         echo '<form class="wpi-action wpi-core-action" method="post" action="'.esc_url(admin_url('admin-post.php')).'">';
         echo '<input type="hidden" name="action" value="wpi_run_diagnostics">';
         wp_nonce_field('wpi_run_diagnostics','wpi_nonce',false);
-        if ($id!=='') echo '<input type="hidden" name="wpi_scan_id" value="'.esc_html($id).'">';
+        if ($id!=='') {
+            echo '<input type="hidden" name="wpi_scan_id" value="'.esc_html($id).'">';
+            $choice=$_GET['wpi_category']??'';
+            if(is_string($choice)&&in_array($choice,CoreAudit::CATEGORIES,true))echo '<input type="hidden" name="wpi_choice" value="'.esc_html($choice).'">';
+        }
     }
     private static function button(string $group,string $label,bool $primary=false,bool $disabled=false): void
     {
@@ -144,7 +149,7 @@ final class CoreAuditView
                     <?php endforeach; ?>
                     </dl>
                     <?php if ($active&&$network&&is_string($session['scan_id']??null)): ?>
-                        <p><?php esc_html_e('Next step advances one bounded request, not an entire stage. Saved step counts from older releases were not recorded. Cancelling leaves previous completed reports intact. A finished scan may contain unavailable results.','wp-internals'); ?></p>
+                        <p><?php esc_html_e('Next step advances one bounded request, not an entire stage. Saved step counts from older releases were not recorded. Cancelling leaves previous completed reports intact. A finished scan may contain incomplete or unavailable results. The unavailable count includes incomplete observations even when a warning was recorded.','wp-internals'); ?></p>
                     <?php elseif($phase==='invalidated'): ?><p><?php esc_html_e('The installed version or locale changed. Start another scan; previous evidence remains dated.','wp-internals'); ?></p><?php endif; ?>
                 </div>
             </details>
@@ -227,14 +232,14 @@ final class CoreAuditView
         ?>
         <div class="wpi-core-links">
             <a href="<?php echo self::url(array('wpi_history'=>$id,'wpi_category'=>$id),'#wpi-core-history'); ?>"><?php esc_html_e('Saved check history','wp-internals'); ?></a>
-            <?php if (isset(self::REPORTS[$id])): $key=self::REPORTS[$id]; ?>
+            <?php if (isset(self::REPORTS[$id])&&($id==='core.audit_cron'||CoreAudit::networkAccess())): $key=self::REPORTS[$id]; ?>
                 <a href="<?php echo self::url(array('wpi_detail'=>$key,'wpi_category'=>$id),'#wpi-core-report'); ?>"><?php esc_html_e('Open saved detailed report','wp-internals'); ?></a>
             <?php endif; ?>
             <?php if(in_array($id,array('core.audit_integrity','core.audit_permissions'),true)&&CoreAudit::networkAccess()): ?><a href="<?php echo self::url(array('wpi_detail'=>'file_latest','wpi_category'=>$id),'#wpi-core-report'); ?>"><?php esc_html_e('File changes and recursive permissions','wp-internals'); ?></a><?php endif; ?>
             <?php if(in_array($id,array('core.audit_security','core.audit_roles'),true)&&CoreAudit::networkAccess()&&current_user_can('list_users')): ?><a href="<?php echo self::url(array('wpi_detail'=>'security_latest','wpi_category'=>$id),'#wpi-core-report'); ?>"><?php esc_html_e('Advanced security and account privileges','wp-internals'); ?></a><?php endif; ?>
             <?php if ($id==='core.audit_vulnerabilities'): ?><a href="https://www.wpvulnerability.com/" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Advisory source: WPVulnerability','wp-internals'); ?></a><?php endif; ?>
             <?php if($id==='core.audit_functionality'&&CoreAudit::networkAccess()): ?><a href="<?php echo self::url(array('wpi_detail'=>'functions','wpi_category'=>$id),'#wpi-core-report'); ?>"><?php esc_html_e('Open internal function tests','wp-internals'); ?></a><?php endif; ?>
-            <?php if ($id==='core.audit_cron'||$id==='core.audit_functionality'): ?><a href="<?php echo esc_url(admin_url('admin.php?page=wp-internals&wpi_view=health')); ?>"><?php esc_html_e('Related native Site Health tests','wp-internals'); ?></a><?php endif; ?>
+            <?php if (in_array($id,array('core.audit_cron','core.audit_functionality','core.audit_urls'),true)&&current_user_can('view_site_health_checks')): ?><a href="<?php echo esc_url(admin_url('admin.php?page=wp-internals&wpi_view=health')); ?>"><?php esc_html_e('Related native Site Health tests','wp-internals'); ?></a><?php endif; ?>
         </div>
         <?php
     }
@@ -261,6 +266,8 @@ final class CoreAuditView
         $filter=$_GET['wpi_filter']??'issues';
         if (!is_string($filter)||!in_array($filter,array('issues','all','matching','unexpected'),true)) $filter='issues';
         echo '<p>'.esc_html(sprintf(__('Expected files: %d; matching: %d; modified: %d; missing: %d; unverified: %d; unexpected observations: %d.','wp-internals'),$report['expected_count']??0,$report['counts']['matching']??0,$report['counts']['modified']??0,$report['counts']['missing']??0,$report['counts']['unverified']??0,$report['unexpected_total']??0)).'</p>';
+        $complete=\UIBMS\WPInternals\Diagnostics\CoreIntegrityScan::complete($report);
+        echo '<p class="wpi-muted" data-integrity-coverage="'.($complete?'complete':'partial').'">'.esc_html($complete?__('Checksum and inventory coverage complete within the bounded scope.','wp-internals'):__('Incomplete coverage: an observed warning can coexist with unverified files or inventory. Do not treat omitted observations as clean results.','wp-internals')).'</p>';
         echo '<p class="wpi-muted">'.esc_html(__('Root and WordPress core directories only. Content, plugins, themes, configuration file contents and arbitrary external paths are excluded. Results are an incremental snapshot, not independent malware detection.','wp-internals')).'</p>';
         echo '<div class="wpi-core-links">';
         foreach (array('issues'=>__('Nonmatching / unverified / permissions','wp-internals'),'all'=>__('All expected results','wp-internals'),'matching'=>__('Matching','wp-internals'),'unexpected'=>__('Unexpected entries','wp-internals')) as $f=>$label) echo '<a href="'.self::url(array('wpi_detail'=>$key,'wpi_category'=>$category,'wpi_filter'=>$f),'#wpi-core-report').'"'.($filter===$f?' aria-current="true"':'').'>'.esc_html($label).'</a>';

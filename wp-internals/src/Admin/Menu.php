@@ -10,7 +10,7 @@ final class Menu
 {
     const CAPABILITY = 'manage_options';
     const SLUG = 'wp-internals';
-    const VERSION = '0.0.33';
+    const VERSION = '0.0.34';
 
     public static function register($pluginFile)
     {
@@ -120,6 +120,8 @@ final class Menu
         }
         $view = strpos($group, 'health_') === 0 ? 'health' : ($group === 'integrity' || strpos($group,'core_audit_')===0 ? 'core' : ($group === 'php' ? 'runtime' : $group));
         $category=$group==='core_audit_provider_probe'?'&wpi_category=core.audit_vulnerabilities':'';
+        if(in_array($group,array('core_audit_custom','core_audit_continue','core_audit_cancel'),true)&&in_array($choice,\UIBMS\WPInternals\Diagnostics\CoreAudit::CATEGORIES,true))$category='&wpi_category='.rawurlencode($choice);
+        if($group==='core_audit_refresh')$category='&wpi_category=core.audit_version';
         if(in_array($group,array('core_audit_cron_test_start','core_audit_cron_test_cancel'),true))$category='&wpi_category=core.audit_cron&wpi_detail=cron';
         if(in_array($group,array('core_audit_function_tests','core_audit_cache_test','core_audit_media_test'),true))$category='&wpi_category=core.audit_functionality&wpi_detail=functions';
         $extra='';

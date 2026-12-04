@@ -146,7 +146,7 @@ final class CoreIntegrityScan
             catch (\Throwable $e) { ++$work['inventory_unverified'];$work['inventory_complete']=false;++$work['dir_index'];$work['dir_offset']=0;continue; }
             for ($skip=0;$skip<$work['dir_offset']&&$iterator->valid();++$skip) $iterator->next();
             while ($iterator->valid()&&$processed<250&&$work['inventory_count']<self::MAX_INVENTORY&&(hrtime(true)-$start)/1000000<self::MAX_SLICE_MS) {
-                if ($work['dir_offset']>=self::MAX_DIR_ENTRIES) { $work['inventory_complete']=false;++$work['inventory_unverified'];break; }
+                if ($work['dir_offset']>=self::MAX_DIR_ENTRIES) break;
                 $name=$iterator->getFilename();$rel=$dir===''?$name:$dir.'/'.$name;
                 ++$processed;++$work['inventory_count'];++$work['dir_offset'];
                 if (!self::safePath($rel)) { ++$work['inventory_unverified'];$work['inventory_complete']=false;$iterator->next();continue; }
@@ -164,6 +164,12 @@ final class CoreIntegrityScan
                 } elseif ($isLink&&(isset($work['expected_dirs'][$rel]))) { ++$work['inventory_unverified'];$work['inventory_complete']=false; }
                 $iterator->next();
             }
+            // The slice can end on exactly the directory limit. If another
+            // entry exists, record truncation before advancing the directory.
+            if ($iterator->valid()&&$work['dir_offset']>=self::MAX_DIR_ENTRIES) {
+                $work['inventory_complete']=false;
+                ++$work['inventory_unverified'];
+            }
             if (!$iterator->valid()||$work['dir_offset']>=self::MAX_DIR_ENTRIES) { ++$work['dir_index'];$work['dir_offset']=0; }
             unset($iterator);
         }
@@ -176,12 +182,17 @@ final class CoreIntegrityScan
             'expected_count'=>count($work['expected']),'excluded'=>$work['excluded'],'counts'=>$work['counts'],'results'=>$work['results'],'world_writable'=>$work['world_writable'],'bytes'=>$work['bytes'],
             'unexpected'=>$work['unexpected'],'unexpected_total'=>$work['unexpected_total'],'inventory_count'=>$work['inventory_count'],'inventory_unverified'=>$work['inventory_unverified'],'inventory_complete'=>$work['inventory_complete']&&$work['phase']==='complete');
     }
+    public static function complete(array $report): bool
+    {
+        return !empty($report['inventory_complete'])&&isset($report['expected_count'],$report['counts'])&&is_array($report['counts'])
+            &&array_sum($report['counts'])===$report['expected_count']&&($report['counts']['unverified']??1)===0;
+    }
     public static function finding(array $report): Finding
     {
         $c=$report['counts'];$done=array_sum($c);
         $e=array('expected_files'=>$report['expected_count'],'verified_files'=>$done,'matched'=>$c['matching'],'mismatched'=>$c['modified'],'missing_files'=>$c['missing'],'unverified'=>$c['unverified'],'unexpected_files'=>$report['unexpected_total'],'excluded_files'=>$report['excluded'],'world_writable_paths'=>count($report['world_writable']),'inventory_entries'=>$report['inventory_count'],'inventory_unverified'=>$report['inventory_unverified'],'inventory_complete'=>$report['inventory_complete'],'scanned_bytes'=>$report['bytes']);
         $warning=$c['modified']>0||$c['missing']>0||$e['world_writable_paths']>0;
-        $complete=$done===$report['expected_count']&&$c['unverified']===0&&$report['inventory_complete'];
+        $complete=self::complete($report);
         return new Finding('core.audit_integrity',$warning?'warning':($complete?'information':'not_verified'),$warning?'core_audit_integrity_attention':($complete?'core_audit_integrity_complete':'core_audit_integrity_partial'),'wordpress_checksums','site','limited',$e);
     }
 }
