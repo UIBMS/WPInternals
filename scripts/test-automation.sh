@@ -67,10 +67,24 @@ login(){
 }
 login ciadmin disposable-ci-password-123 "$work/admin.cookies"
 login cireader disposable-ci-reader-password-123 "$work/reader.cookies"
-dashboard="$url/wp-admin/admin.php?page=wp-internals&wpi_view=automation"
+dashboard="$url/wp-admin/admin.php?page=wp-internals&wpi_view=settings&wpi_settings_category=automation"
+legacy="$url/wp-admin/admin.php?page=wp-internals&wpi_view=automation"
 post="$url/wp-admin/admin-post.php"
 request -fsS -b "$work/admin.cookies" "$dashboard" -o "$work/schedule.html"
 grep -Fq 'id="wpi-automation"' "$work/schedule.html"
+grep -Fq 'id="wpi-settings-heading"' "$work/schedule.html"
+grep -Fq 'wpi_settings_category=automation' "$work/schedule.html"
+! grep -Fq 'wpi_settings_nonce' "$work/schedule.html"
+request -fsS -b "$work/admin.cookies" "$legacy" -o "$work/legacy-schedule.html"
+grep -Fq 'id="wpi-automation"' "$work/legacy-schedule.html"
+grep -Fq 'id="wpi-settings-heading"' "$work/legacy-schedule.html"
+request -fsS -b "$work/admin.cookies" "$legacy&wpi_tab=notifications" -o "$work/legacy-notifications.html"
+grep -Fq 'Local inbox' "$work/legacy-notifications.html"
+request -fsS -b "$work/admin.cookies" "$url/wp-admin/admin.php?page=wp-internals&wpi_view=settings" -o "$work/settings.html"
+grep -Fq 'wpi_settings_category=automation' "$work/settings.html"
+! grep -Fq 'id="wpi-automation"' "$work/settings.html"
+status="$(request -sS -b "$work/reader.cookies" -o /dev/null -w '%{http_code}' "$dashboard")"
+[[ "$status" == 403 ]]
 grep -Fq 'Nothing runs until you explicitly enable it.' "$work/schedule.html"
 ! grep -Eq 'name="wpi_enabled" value="1" checked' "$work/schedule.html"
 nonce="$(sed -nE 's/.*name="wpi_action" value="save_profile".*name="wpi_nonce" value="([^"]+)".*/\1/p' "$work/schedule.html" | head -n 1)"
@@ -82,10 +96,10 @@ status="$(request -sS -b "$work/reader.cookies" -o /dev/null -w '%{http_code}' -
 status="$(request -sS -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' --data "action=wpi_automation&wpi_action=save_profile&wpi_nonce=invalid" "$post")"
 [[ "$status" == 403 ]]
 status="$(request -sS -b "$work/admin.cookies" -D "$work/invalid.headers" -o /dev/null -w '%{http_code}' --data "action=wpi_automation&wpi_action=save_profile&wpi_nonce=$nonce&wpi_profile=wordpress&wpi_enabled=1&wpi_hours=0" "$post")"
-[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_auto_result=restricted' "$work/invalid.headers"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_view=settings&wpi_settings_category=automation&wpi_tab=schedules&wpi_auto_result=restricted' "$work/invalid.headers"
 phase inert
 status="$(request -sS -b "$work/admin.cookies" -D "$work/enable.headers" -o /dev/null -w '%{http_code}' --data "action=wpi_automation&wpi_action=save_profile&wpi_nonce=$nonce&wpi_profile=wordpress&wpi_enabled=1&wpi_hours=1&blog_id=999" "$post")"
-[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_auto_result=saved' "$work/enable.headers"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_view=settings&wpi_settings_category=automation&wpi_tab=schedules&wpi_auto_result=saved' "$work/enable.headers"
 phase setup
 sample enabled
 cmp "$work/baseline.count" "$work/enabled.count"

@@ -119,6 +119,20 @@ for mode in directory subdomain; do
     wp_test config set WPI_AUTOMATION_FIXTURE true --raw --type=constant
     cp "$root/tests/automation-mu.php" "$site/wp-content/mu-plugins/wpi-ci-automation.php"
     wp_test eval '_set_cron_array(array());'
+    # Site-admin automation is independent of the shared-host Infrastructure gate.
+    settings="http://$host/wp-admin/admin.php?page=wp-internals&wpi_view=settings"
+    request -fsS -b "$work/admin.cookies" "$settings" -o "$work/settings-restricted.html"
+    grep -Fq 'Infrastructure settings are restricted' "$work/settings-restricted.html"
+    grep -Fq 'wpi_settings_category=automation' "$work/settings-restricted.html"
+    request -fsS -b "$work/admin.cookies" "$settings&wpi_settings_category=automation" -o "$work/automation-settings.html"
+    grep -Fq 'id="wpi-automation"' "$work/automation-settings.html"
+    grep -Fq 'id="wpi-settings-heading"' "$work/automation-settings.html"
+    ! grep -Fq 'wpi_settings_nonce' "$work/automation-settings.html"
+    ! grep -Fq 'wpi_settings_category=integrations' "$work/automation-settings.html"
+    request -fsS -b "$work/super.cookies" "$settings&wpi_settings_category=automation" -o "$work/super-automation-settings.html"
+    grep -Fq 'wpi_settings_category=integrations' "$work/super-automation-settings.html"
+    status="$(request -sS -b "$work/reader.cookies" -o /dev/null -w '%{http_code}' "$settings&wpi_settings_category=automation")"
+    [[ "$status" == 403 ]]
     sample automation_disabled
     wp_test eval-file "$root/tests/automation-multisite.php" setup
     sample automation || { grep -i '^x-wpi-' "$work/automation.headers"; exit 1; }

@@ -1,0 +1,49 @@
+name: Automation in Settings demo promotion review
+on:
+  push:
+    branches: ['demo/settings-automation-038']
+permissions:
+  contents: read
+concurrency:
+  group: settings-automation-promotion
+  cancel-in-progress: true
+jobs:
+  review:
+    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/demo/settings-automation-038'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Review exact product tree and deterministic ZIP
+        run: |
+          set -euo pipefail
+          source_commit=c321ba40ef6d42b8453022bb61c3e827824398fa
+          candidate_main=c321ba40ef6d42b8453022bb61c3e827824398fa
+          tree="$(git rev-parse "$source_commit:wp-internals")"
+          test "$(git rev-parse "$candidate_main:wp-internals")" = "$tree"
+          test "$(git rev-parse HEAD:wp-internals)" = "$tree"
+          test "$(bash scripts/version.sh)" = "0.0.38"
+          mkdir -p dist
+          git archive --format=zip --output=dist/wp-internals-0.0.38.zip "$source_commit" wp-internals
+          unzip -tq dist/wp-internals-0.0.38.zip
+          python3 ci/demo/verify-preview.py dist/wp-internals-0.0.38.zip
+          echo "PRODUCT_TREE=$tree"
+          sha256sum dist/wp-internals-0.0.38.zip
+          for recovery in ci/demo/prepare-recovery-*.py; do python3 "$recovery"; done
+          version="$(python3 -c 'import json; print(json.load(open("ci/demo/preview-release.json"))["target"]["version"])')"
+          if [[ "$version" == 0.0.38 ]]; then
+              python3 -c 'import json,sys; r=json.load(open("ci/demo/preview-release.json")); assert r["target"]["source_commit"]==sys.argv[1] and r["target"]["plugin_tree"]==sys.argv[2] and "0.0.37" in r["recovery"]' "$source_commit" "$tree"
+              python3 ci/demo/verify-release.py dist/wp-internals-0.0.38.zip
+          else
+              echo 'PREFLIGHT ONLY: source tree and previous recovery validated; no deployment or promotion approval until target digest is pinned.'
+          fi
+      - name: Isolated product and deployment contracts
+        run: |
+          set -euo pipefail
+          bash scripts/test-php.sh
+          python3 tests/cache-protocol.py
+          python3 -m unittest discover -s ci/demo -p 'test_*.py'
+          python3 -m py_compile ci/demo/deploy.py
