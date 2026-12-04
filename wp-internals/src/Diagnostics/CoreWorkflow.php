@@ -306,7 +306,7 @@ final class CoreWorkflow
                     $reports->put('quick_latest',$quick);
                     return $out;
                 }
-                if (self::active($session)) return 'busy';
+                if (CoreAccess::network() && self::active($session)) return 'busy';
                 if($action==='core_audit_custom'&&in_array($choice,array('core.audit_security','core.audit_roles'),true)&&CoreSecurityAudit::allowed())return self::security($reports);
                 if ($action==='core_audit_custom'&&!in_array($choice,array('core.audit_integrity','core.audit_permissions','core.audit_vulnerabilities'),true)) return self::collect(array($choice),$reports);
                 if (!CoreAudit::networkAccess()) return 'restricted';
