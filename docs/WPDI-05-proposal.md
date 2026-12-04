@@ -1,7 +1,7 @@
 # WPDI-05 — Internal WordPress function tests (approved scope)
 
 Status: owner approved the complete scope on 2026-12-04, including both separately authorized isolated probes and live demo verification. Date: 2026-12-04.
-Baseline: verified WPDI-04 demo v0.0.32; candidate target v0.0.33. Main and the formal DIA-05 checkpoint remain unchanged.
+Baseline: verified WPDI-04 demo v0.0.32; candidate target v0.0.33. Completed on the demo 2026-12-04; main and the formal DIA-05 checkpoint remain unchanged.
 Sources: [principles](../project/PRINCIPLES.md), [roadmap](../project/ROADMAP.md), [WPDI-04 completion](../project/handovers/WPDI-04-2026-12-04.md), [CI policy](../project/CI-POLICY.md).
 
 ## Purpose
@@ -38,3 +38,7 @@ Exclude actual email delivery, uploads/attachment creation, live content mutatio
 ## Validation and release
 
 Only begin software work after specific scope approval. Mandatory exact-head Foundation eight-job matrix (including WordPress 6.4 / PHP 7.4 and supported modern PHP/WP and both database families), disposable WordPress integration tests, targeted Chromium/real admin route review, preservation of prior scanner regressions, negative authorization/nonce/method tests, fixture size and privacy checks, unavailable/exception/partial-budget cases, stable bounded report storage and public bootstrap isolation. For approved cache/media probes, verify isolated operations and non-interference in disposable CI first; live demo probes require explicit authorization within this approved scope. Validate exact release ZIP/tree and v0.0.32 recovery, then merge demo only, verify deployment, update all handovers. Do not equate fixture results with full runtime/hosting coverage. No public release or main merge authorized.
+
+## Deployment completion — 2026-12-04
+
+Approved scope [PR #53](https://github.com/UIBMS/WPInternals/pull/53); implemented and merged in [PR #54](https://github.com/UIBMS/WPInternals/pull/54). Exact promotion [Foundation 8/8](https://github.com/UIBMS/WPInternals/actions/runs/47335024528) and [305 browser + 19 protocol/UI cases, positive native GD and recovery review](https://github.com/UIBMS/WPInternals/actions/runs/47335015978) passed. [Demo deployment and live acceptance](https://github.com/UIBMS/WPInternals/actions/runs/47335533370) concluded success, active v0.0.33 verified at 12:35:59Z; Quick 11/11 and scanner fingerprint preserved, seven local operations (six successful and one informational), cache round-trip with exact-key cleanup and external cache active, media resize observed at 12:36:19Z. All probe report slots complete. This proves only bounded native operations in the observed context, not persistent cache health, upload or full media capability. No production/main release authorized. See [handover](../project/handovers/WPDI-05-2026-12-04.md).
