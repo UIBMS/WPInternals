@@ -16,4 +16,7 @@ php "$root/tests/cache-services.php"
 php "$root/tests/core-audit.php"
 php "$root/tests/core-filesystem.php"
 php "$root/tests/core-security.php"
+php "$root/tests/core-cron.php"
+php "$root/tests/cron-bootstrap.php" cron
+php "$root/tests/cron-bootstrap.php" cli
 php "$root/tests/diagnostic-presentation.php"

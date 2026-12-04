@@ -383,6 +383,47 @@ final class CoreAuditView
         self::tableEnd();
         echo '<p class="wpi-muted">'.esc_html(__('Filter presence, mode bits and stored grants are observations, not proof of effective policy or external exposure. No login, password-strength, REST, XML-RPC or session validity test was performed. No repairs were made.','wp-internals')).'</p>';
     }
+    private static function cronContext(array $r): void
+    {
+        $c=$r['execution_context']??null;
+        echo '<h3>'.esc_html(__('Scheduler and execution context','wp-internals')).'</h3>';
+        if(!is_array($c)){echo '<p>'.esc_html(__('Run a new Scheduled tasks check to collect execution context.','wp-internals')).'</p>';return;}
+        $scheduler=array('external_required'=>'Page-triggered Cron disabled; an external scheduler is required but not verified','alternate'=>'Alternate WP-Cron configured; execution not established','page_triggered'=>'Page-triggered WP-Cron not disabled; execution not established');
+        $lock=array('unavailable'=>'Not verified','not_observed'=>'No lock observed','observed'=>'Lock observed; timeout not verified','recent'=>'Recent lock observed','possibly_stale'=>'Potentially stale lock; not proof of failure','future_timestamp'=>'Future timestamp; clock or lock anomaly');
+        self::tableStart(array(__('Observation','wp-internals'),__('Recorded value','wp-internals')));
+        self::row(array(__('Scheduler configuration','wp-internals'),__($scheduler[$c['scheduler']??'']??'Not verified','wp-internals')));
+        self::row(array(__('Cron lock','wp-internals'),__($lock[$c['lock_state']??'']??'Not verified','wp-internals')));
+        $sources=array('option'=>'Native option snapshot','object_cache'=>'External object-cache snapshot','unavailable'=>'Not verified');
+        self::row(array(__('Lock observation source','wp-internals'),__($sources[$c['lock_source']??'']??'Not verified','wp-internals')));
+        foreach(array('lock_age_seconds'=>'Lock age (seconds)','lock_timeout_seconds'=>'Lock timeout (seconds)','due_events'=>'Due sampled events','overdue_recurring'=>'Overdue recurring sampled events','oldest_overdue_seconds'=>'Oldest sampled overdue delay (seconds)','invalid_intervals'=>'Invalid or missing recurring intervals') as $k=>$label)
+            self::row(array(__($label,'wp-internals'),$c[$k]??__('Not available','wp-internals')));
+        foreach(array('unregistered_schedules'=>'Recurring schedules not visible in admin','interval_mismatches'=>'Differences from current registered interval') as $k=>$label)
+            self::row(array(__($label,'wp-internals'),!empty($c['schedule_reference_available'])?($c[$k]??__('Not available','wp-internals')):__('Not verified','wp-internals')));
+        self::tableEnd();
+        echo '<p class="wpi-muted">'.esc_html(__('Snapshot only. Counts describe the visited sample, not execution history. A lock may belong to a legitimate running task. Schedule definitions and callback visibility may differ in Cron context. Do not infer a broken scheduler or clear a lock from these observations.','wp-internals')).'</p>';
+    }
+    private static function cronProbe(?array $r): void
+    {
+        if(!CoreAudit::networkAccess())return;
+        $status=$r['status']??'not_verified';
+        $labels=array('not_verified'=>'No readable test record','pending'=>'Awaiting execution','not_observed'=>'Execution not observed within the test window','observed'=>'Test callback observed','observed_late'=>'Test callback observed after the test window','cancelled'=>'Test cancelled','schedule_failed'=>'Test scheduling not verified');
+        echo '<section id="wpi-cron-test"><h3>'.esc_html(__('Isolated Cron execution test','wp-internals')).'</h3><p class="wpi-muted">'.esc_html(__('Explicitly schedules one WP Internals callback, due in 15 seconds. The normal WordPress or external scheduler must execute it; WP Internals does not trigger other jobs or run Cron itself. The test window is ten minutes after the due time. One record is retained, and this is not continuous monitoring.','wp-internals')).'</p>';
+        echo '<p id="wpi-cron-test-status" role="status" data-state="'.esc_html($status).'">'.esc_html(__($labels[$status]??'Not verified','wp-internals')).'</p>';
+        if(is_array($r)){
+            self::tableStart(array(__('Test observation','wp-internals'),__('Value','wp-internals')));
+            foreach(array('requested_at'=>'Requested (UTC)','scheduled_at'=>'Due (UTC)','deadline'=>'Observation deadline (UTC)','executed_at'=>'Callback observed (UTC)') as $k=>$label)
+                self::row(array(__($label,'wp-internals'),isset($r[$k])&&is_int($r[$k])?gmdate('Y-m-d H:i:s',$r[$k]):__('Not observed','wp-internals')));
+            if(isset($r['executed_at'],$r['scheduled_at']))self::row(array(__('Execution delay (seconds)','wp-internals'),max(0,$r['executed_at']-$r['scheduled_at'])));
+            self::tableEnd();
+        }
+        echo '<p class="wpi-muted">'.esc_html(__('Refresh this report to read the saved result. A missing observation does not identify the cause; an observed test does not certify other jobs, frequency, duration or external scheduler identity.','wp-internals')).'</p>';
+        if($status!=='pending'){self::startForm();self::button('core_audit_cron_test_start',__('Schedule isolated test','wp-internals'));echo '</form>';}
+        if(in_array($status,array('pending','not_observed'),true)&&isset($r['id'])){
+            self::startForm();echo '<input type="hidden" name="wpi_choice" value="'.esc_html($r['id']).'">';
+            self::button('core_audit_cron_test_cancel',__('Cancel this test','wp-internals'));echo '</form>';
+        }
+        echo '</section>';
+    }
     public static function details(array $state): void
     {
         $key=$state['detail_key']??'';
@@ -405,6 +446,7 @@ final class CoreAuditView
                 elseif (in_array($key,array('file_latest','file_usable'),true)) self::fileSurvey($r,$key);
                 elseif (in_array($key,array('security_latest','security_usable'),true)) self::securityReport($r,$key);
                 elseif ($key==='cron') {
+                    self::cronContext($r);
                     echo '<p class="wpi-muted">'.esc_html(__('Up to 100 recognized WordPress core events are retained from the bounded inventory. Custom events are counted only; arguments and custom names are not stored. Lateness is not proof of failure.','wp-internals')).'</p>';
                     self::tableStart(array(__('Core hook','wp-internals'),__('Scheduled (UTC)','wp-internals'),__('Recurrence (seconds)','wp-internals'),__('Overdue observation','wp-internals')));
                     foreach (is_array($r['events']??null)?$r['events']:array() as $event) self::row(array($event['hook']??'',isset($event['scheduled_at'])?gmdate('Y-m-d H:i:s',(int)$event['scheduled_at']):'', $event['interval']??__('Single / unknown','wp-internals'),!empty($event['overdue'])?__('Yes','wp-internals'):__('No','wp-internals')));
@@ -415,6 +457,7 @@ final class CoreAuditView
                     self::tableEnd();
                 }
             }
+            if($key==='cron')self::cronProbe($state['cron_probe']??null);
             echo '</section>';
         }
         if (isset($state['history_key'])&&in_array($state['history_key'],CoreAudit::CATEGORIES,true)) {

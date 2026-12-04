@@ -13,7 +13,7 @@ require_once __DIR__.'/Storage.php';
 /** One explicit, resumable site-local scan; each POST advances one bounded stage. */
 final class CoreWorkflow
 {
-    const ACTIONS=array('core_audit_quick','core_audit_custom','core_audit_deep','core_audit_continue','core_audit_cancel','core_audit_refresh','core_audit_provider_probe');
+    const ACTIONS=array('core_audit_quick','core_audit_custom','core_audit_deep','core_audit_continue','core_audit_cancel','core_audit_refresh','core_audit_provider_probe','core_audit_cron_test_start','core_audit_cron_test_cancel');
     const ACTIVE=array('quick_a','quick_b','security_audit','updates','manifest','hash','inventory','finalize','file_survey','file_finalize','vulnerabilities','vulnerability_nvd');
     private static $reason='storage_unavailable';
     public static function reason(): string { return self::$reason; }
@@ -44,7 +44,7 @@ final class CoreWorkflow
             foreach ($results as $finding) {
                 $d=$finding->data();
                 if ($d['check_id']==='core.audit_cron'&&$details!==null&&strpos($d['code'],'core_audit_cron_')===0) {
-                    $reports->put('cron',array('checked_at'=>$d['measured_at'],'metrics'=>json_decode($d['evidence'],true),'events'=>$details));break;
+                    $reports->put('cron',array('checked_at'=>$d['measured_at'],'metrics'=>json_decode($d['evidence'],true),'events'=>$details,'execution_context'=>$checks['core.audit_cron']->cronObservation()));break;
                 }
             }
         }
@@ -260,6 +260,11 @@ final class CoreWorkflow
         self::$reason='storage_unavailable';
         if (!current_user_can('manage_options')||!in_array($action,self::ACTIONS,true)) return self::refused('capability');
         if ($action==='core_audit_custom'&&!in_array($choice,CoreAudit::CATEGORIES,true)) return 'restricted';
+        if(in_array($action,array('core_audit_cron_test_start','core_audit_cron_test_cancel'),true)){
+            require_once __DIR__.'/CoreCronProbe.php';
+            if(!CoreCronProbe::allowed())return self::refused('capability');
+            return $action==='core_audit_cron_test_start'?CoreCronProbe::start():CoreCronProbe::cancel($choice);
+        }
         try {
             global $wpdb;
             return (new CoreReportStore($wpdb))->exclusive(static function(CoreReportStore $reports)use($action,$choice,$scanId){
@@ -322,6 +327,9 @@ final class CoreWorkflow
                     $out['detail_key']=$detail;$out['detail']=$reports->get($detail);
                 }
             } elseif ($detail==='cron') { $out['detail_key']='cron';$out['detail']=$reports->get('cron'); }
+            if($detail==='cron'&&CoreAudit::networkAccess()){
+                require_once __DIR__.'/CoreCronProbe.php';$out['cron_probe']=CoreCronProbe::read();
+            }
             if(CoreSecurityAudit::allowed()&&in_array($detail,self::securitySlots(),true)) { $out['detail_key']=$detail;$out['detail']=$reports->get($detail); }
             if (in_array($history,CoreAudit::CATEGORIES,true)) { $out['history_key']=$history;$out['history']=(new Storage($wpdb))->history($history);if(!CoreSecurityAudit::allowed())$out['history']=array_values(array_filter($out['history'],static function($row){return ($row['source']??'')!=='core_security_audit';})); }
             return $out;

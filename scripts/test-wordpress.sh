@@ -164,6 +164,30 @@ status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{htt
 status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/wpdi.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_quick' "$post")"
 [[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/wpdi.headers" || { echo 'FAIL: quick group not saved'; exit 1; }
 wp_test eval-file "$root/tests/core-audit-wordpress.php"
+# WPDI-04: GET is inert, authorized POST schedules only the isolated callback.
+cron_url="$dashboard&wpi_view=core&wpi_category=core.audit_cron&wpi_detail=cron"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$cron_url" -o "$work/cron.html"
+grep -Fq 'Scheduler and execution context' "$work/cron.html"
+grep -Fq 'No readable test record' "$work/cron.html"
+wp_test eval 'global $wpdb; if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s",$wpdb->esc_like($wpdb->prefix."uibms_core_cron")))!==null) exit(1);'
+status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_cron_test_start' "$post")"
+[[ "$status" == 403 ]] || { echo 'FAIL: subscriber Cron test'; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' --data 'action=wpi_run_diagnostics&wpi_group=core_audit_cron_test_start&wpi_nonce=invalid' "$post")"
+[[ "$status" == 403 ]] || { echo 'FAIL: Cron test nonce'; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/cron-start.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_cron_test_start' "$post")"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved.*wpi_detail=cron' "$work/cron-start.headers" || { echo 'FAIL: authorized Cron test not saved'; exit 1; }
+wp_test eval-file "$root/tests/core-cron-wordpress.php" scheduled
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$cron_url" -o "$work/cron-pending.html"
+grep -Fq 'Awaiting execution' "$work/cron-pending.html"
+# Only our own hook runs in the explicitly disposable fixture. Never run all
+# due jobs or make a live wp-cron.php request to force execution.
+sleep 16
+wp_test cron event run uibms_wpi_cron_probe
+wp_test eval-file "$root/tests/core-cron-wordpress.php" observed
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$cron_url" -o "$work/cron-observed.html"
+grep -Fq 'Test callback observed' "$work/cron-observed.html"
+grep -Fq 'Execution delay (seconds)' "$work/cron-observed.html"
+echo 'PASS: actual authorized Cron test POST and isolated native execution; report GET read-only.'
 curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core&wpi_detail=vulnerabilities&wpi_category=core.audit_vulnerabilities" -o "$work/wpdi-report.html"
 grep -Fq '50 advisory records reported' "$work/wpdi-report.html"
 grep -Fq 'A later NVD page was unavailable' "$work/wpdi-report.html"
