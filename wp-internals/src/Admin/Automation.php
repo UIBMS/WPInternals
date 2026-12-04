@@ -1,6 +1,7 @@
 <?php
 namespace UIBMS\WPInternals\Admin;
 if (!defined('ABSPATH')) { exit; }
+require_once __DIR__.'/Settings.php';
 use UIBMS\WPInternals\Automation\Scheduler;
 use UIBMS\WPInternals\Automation\State;
 use UIBMS\WPInternals\Automation\Grant;
@@ -24,7 +25,7 @@ final class Automation
         if(!$at)return self::t('Not recorded');
         return wp_date('Y-m-d H:i T',$at).' / '.gmdate('Y-m-d H:i',$at).' UTC';
     }
-    private static function url(string $tab): string {return admin_url('admin.php?page=wp-internals&wpi_view=automation&wpi_tab='.$tab);}
+    private static function url(string $tab): string {return Settings::url('automation',$tab);}
     private static function begin(string $action): void
     {
         echo '<form method="post" class="wpi-automation-form" action="'.esc_url(admin_url('admin-post.php')).'">';
@@ -72,7 +73,7 @@ final class Automation
     {
         ?>
         <section id="wpi-automation" class="stack" aria-labelledby="wpi-automation-heading">
-            <header class="panel wpi-section-head"><div><h2 id="wpi-automation-heading"><?php self::e(self::t('Automation')); ?></h2>
+            <header class="panel wpi-section-head"><div><h3 id="wpi-automation-heading"><?php self::e(self::t('Automation')); ?></h3>
                 <p class="wpi-muted"><?php self::e(self::t('Optional scheduled diagnostics and local notifications. Nothing runs until you explicitly enable it.')); ?></p></div></header>
             <nav class="wpi-nav" aria-label="<?php self::e(self::t('Automation sections')); ?>">
                 <?php foreach(array('schedules'=>'Schedules','notifications'=>'Notifications') as $id=>$label): ?>

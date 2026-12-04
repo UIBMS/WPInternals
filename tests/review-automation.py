@@ -16,6 +16,14 @@ with sync_playwright() as p:
             page=browser.new_page(viewport={"width":width,"height":1000},reduced_motion="reduce")
             page.set_content(html)
             assert page.locator("#wpi-automation").is_visible()
+            assert page.get_by_role("heading",name="Settings",exact=True).is_visible()
+            categories=page.get_by_role("navigation",name="Settings categories")
+            assert categories.locator('[aria-current="page"]').count()==1
+            assert "wpi_settings_category=automation" in categories.locator('[aria-current="page"]').get_attribute("href")
+            assert categories.locator("a").count()==(1 if mode=="restricted" else 5)
+            assert page.locator("form form").count()==0
+            for link in page.get_by_role("navigation",name="Automation sections").locator("a").all():
+                assert "wpi_view=settings&wpi_settings_category=automation" in link.get_attribute("href")
             assert page.get_by_role("navigation",name="Automation sections").locator('[aria-current="page"]').count()==1
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"), (mode,tab,width)
             ids=page.locator("[id]").evaluate_all("(nodes)=>nodes.map(n=>n.id)")

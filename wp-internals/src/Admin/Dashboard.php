@@ -303,8 +303,10 @@ final class Dashboard
             'database' => array('title' => __('Database', 'wp-internals'), 'description' => __('Storage, options, transients and revisions.', 'wp-internals'), 'action' => __('Run database checks', 'wp-internals'), 'intro' => __('Understand the database behind your site with bounded, read-only measurements.', 'wp-internals')),
             'runtime' => array('title' => __('PHP', 'wp-internals'), 'description' => __('Runtime settings, extensions and upgrade guidance.', 'wp-internals'), 'action' => __('Run PHP diagnostics', 'wp-internals'), 'intro' => __('Understand your PHP environment and plan safer software upgrades. No configuration is changed.', 'wp-internals')),
         );
-        $navigation = array('overview' => __('Overview', 'wp-internals'), 'core' => $modules['core']['title'], 'database' => $modules['database']['title'], 'runtime' => $modules['runtime']['title'], 'health' => __('Site Health', 'wp-internals'), 'site_info' => __('Site information', 'wp-internals'), 'infrastructure' => __('Infrastructure', 'wp-internals'), 'findings' => __('Findings', 'wp-internals'), 'automation' => __('Automation', 'wp-internals'), 'settings' => __('Settings', 'wp-internals'));
+        $navigation = array('overview' => __('Overview', 'wp-internals'), 'core' => $modules['core']['title'], 'database' => $modules['database']['title'], 'runtime' => $modules['runtime']['title'], 'health' => __('Site Health', 'wp-internals'), 'site_info' => __('Site information', 'wp-internals'), 'infrastructure' => __('Infrastructure', 'wp-internals'), 'findings' => __('Findings', 'wp-internals'), 'settings' => __('Settings', 'wp-internals'));
         $requested = $_GET['wpi_view'] ?? 'overview';
+        // Compatibility alias for existing bookmarks and earlier mail links.
+        if($requested==='automation')$requested='settings';
         $active = is_string($requested) && isset($navigation[$requested]) ? $requested : 'overview';
         $storage = $view['storage'];
         // Preserve only the newest returned record per check. The storage layer remains bounded.
@@ -370,8 +372,7 @@ final class Dashboard
                     <section class="panel wpi-environment" aria-labelledby="wpi-environment-heading"><header class="wpi-section-head"><div><h2 id="wpi-environment-heading"><?php esc_html_e('Your environment', 'wp-internals'); ?></h2><p class="wpi-muted"><?php esc_html_e('Reported software versions, not compatibility assessments.', 'wp-internals'); ?></p></div></header><dl class="wpi-environment-grid"><div><dt><?php esc_html_e('WordPress', 'wp-internals'); ?></dt><dd><?php echo esc_html(get_bloginfo('version')); ?></dd></div><div><dt><?php esc_html_e('PHP', 'wp-internals'); ?></dt><dd><?php echo esc_html(PHP_VERSION); ?></dd></div><div><dt><?php esc_html_e('Latest finding', 'wp-internals'); ?></dt><dd class="wpi-last"><?php echo esc_html($last); ?></dd></div></dl></section>
                 <?php elseif ($active === 'site_info') : require_once __DIR__ . '/SiteInformation.php'; SiteInformation::render(); ?>
                 <?php elseif ($active === 'infrastructure') : require_once __DIR__ . '/Infrastructure.php'; Infrastructure::render(); ?>
-                <?php elseif ($active === 'automation') : require_once __DIR__ . '/Automation.php'; Automation::render(); ?>
-                <?php elseif ($active === 'settings') : require_once __DIR__ . '/InfrastructureSettings.php'; InfrastructureSettings::render(); ?>
+                <?php elseif ($active === 'settings') : require_once __DIR__ . '/Settings.php'; Settings::render(); ?>
                 <?php elseif ($active === 'health') : $cached=HealthText::cachedSummary(); ?>
                     <section class="panel wpi-module-hero"><div class="wpi-module-intro"><span class="wpi-module-icon"><?php self::icon('health'); ?></span><div><h2><?php esc_html_e('Site Health','wp-internals'); ?></h2><p><?php esc_html_e('Review selected native WordPress checks without changing your site.','wp-internals'); ?></p></div></div><span class="wpi-footnote"><?php self::icon('shield'); ?><?php esc_html_e('Explicit tests only','wp-internals'); ?></span></section>
                     <?php self::diagnosticSummary($groups['health']); ?>
