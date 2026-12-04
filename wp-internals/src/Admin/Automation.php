@@ -117,8 +117,8 @@ final class Automation
                         <ul><?php foreach($checks as $check): ?><li><?php self::e(self::checkTitle($check)); ?></li><?php endforeach; ?></ul>
                         <p class="wpi-muted"><?php self::e(self::t('Limited profile only. Active connectivity, vulnerability, integrity, cache and media tests remain manual.')); ?></p>
                     </details>
-                    <?php if($p['snapshot']!==null): $snap=$p['snapshot']; ?>
-                    <details><summary><?php self::e(self::t('Latest retained scheduled evidence')); ?></summary>
+                    <?php foreach(array('attempt'=>'Latest incomplete scheduled attempt','snapshot'=>'Latest retained scheduled evidence') as $slot=>$label): if($p[$slot]===null)continue; $snap=$p[$slot]; ?>
+                    <details><summary><?php self::e(self::t($label)); ?></summary>
                         <p><?php self::e(self::date($snap['at'])); ?> · <?php self::e(self::t($snap['context']==='cli'?'WP-CLI context':'WP-Cron context')); ?></p>
                         <p class="wpi-muted"><?php self::e(self::t('This is scheduled runtime evidence, not an interactive web measurement. An incomplete later attempt may leave earlier usable evidence here.')); ?></p>
                         <?php foreach($snap['findings'] as $row): ?>
@@ -131,7 +131,7 @@ final class Automation
                         </div>
                         <?php endforeach; ?>
                     </details>
-                    <?php endif; ?>
+                    <?php endforeach; ?>
                 </article>
                 <?php endforeach; ?>
                 <?php else: ?>
@@ -158,7 +158,7 @@ final class Automation
                     <?php if(empty($view['alerts'])): ?><p><?php self::e(self::t('No notifications yet.')); ?></p><?php endif; ?>
                     <?php foreach($view['alerts']??array() as $row): ?>
                     <div class="panel stack"><header class="wpi-section-head"><h4><?php self::e(self::checkTitle($row['check_id'])); ?></h4><span><?php self::e(self::t($row['severity']==='critical'?'Critical':'Warning')); ?></span></header>
-                        <p><?php self::e(self::title($row['profile'])); ?> · <?php self::e(self::date((int)$row['created_at'])); ?> · <?php self::e(self::status($row['state'])); ?></p>
+                        <p><?php self::e(self::title($row['profile'])); ?> · <?php self::e(self::t($row['context']==='cli'?'WP-CLI context':'WP-Cron context')); ?> · <?php self::e(self::date((int)$row['created_at'])); ?> · <?php self::e(self::status($row['state'])); ?></p>
                         <p><?php self::e(self::explanation($row)); ?></p>
                         <p class="wpi-muted"><?php self::e(self::t('Email')); ?>: <?php self::e(self::status($row['delivery'])); ?></p>
                         <?php if($row['state']!=='dismissed'): ?>
