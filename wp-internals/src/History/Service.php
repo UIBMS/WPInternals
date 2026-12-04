@@ -61,7 +61,7 @@ final class Service
     public static function read(string $id,string $lane,string $range,string $before='',string $after=''): array
     {
         $v=array('state'=>'restricted','points'=>array(),'older'=>null,'comparison'=>array('state'=>'none','changes'=>array()),
-            'before'=>null,'after'=>null,'uncaptured'=>false,'selection'=>'','range'=>$range);
+            'before'=>null,'after'=>null,'usable'=>null,'uncaptured'=>false,'selection'=>'','range'=>$range);
         if(!Store::allowed($id)||!in_array($lane,Contract::LANES,true)||!isset(Contract::RANGES[$range]))return $v;
         try{
             global $wpdb;
@@ -99,6 +99,7 @@ final class Service
                 $filtered[]=$p;
             }
             $v['points']=$filtered;
+            foreach($filtered as $p)if(!in_array($p['finding']['status'],array('restricted','not_verified'),true)){$v['usable']=$p;break;}
             if(!$filtered)return $v;
             $byRun=array();foreach($filtered as $p)$byRun[$p['run']]=$p;
             if($after!==''||$before!==''){
@@ -129,13 +130,16 @@ final class Service
     /** Chart data uses only consecutive comparable finite observations, no interpolation. */
     public static function trend(array $points,string $metric): array
     {
-        $out=array();$previous=null;
+        $out=array();$previous=null;$anchor=null;
+        foreach($points as $p){if($p['complete']&&$p['revision']===Contract::REVISION&&$p['sapi']!=='unknown'&&Contract::metric($p['finding'],$metric)!==null){$anchor=$p;break;}}
+        if($anchor===null)return array();
         foreach(array_reverse($points) as $p){
             $row=$p['finding'];$value=Contract::metric($row,$metric);
             $at=strtotime($row['measured_at'].' UTC');
             $numeric=(is_int($value)||is_float($value))&&is_finite((float)$value)&&$value>=0&&$value<=9007199254740991.0;
+            $compatible=$p['run']===$anchor['run']||!in_array(Contract::compare($p,$anchor)['state'],array('chronology','incompatible','coverage','unverified'),true);
             // Plot only continuous eligible segments for an approved numeric metric.
-            if(!in_array($metric,Contract::trendMetrics($row['check_id']),true)||!$p['complete']||!$numeric||$at===false){
+            if(!in_array($metric,Contract::trendMetrics($row['check_id']),true)||!$p['complete']||!$compatible||!$numeric||$at===false){
                 $out[]=null;$previous=null;continue;
             }
             if($previous!==null){

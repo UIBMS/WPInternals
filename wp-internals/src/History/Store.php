@@ -269,7 +269,8 @@ final class Store
         if($site!==(string)$this->site||$measured!==$f['measured_at']||!Contract::utc($captured)||
             !in_array($revision,array('1'),true)||!in_array($complete,array('0','1'),true)||
             !in_array($lane,$scheduled?array('scheduled_cron','scheduled_cli'):array('manual_web','manual_cli'),true))throw new \RuntimeException('Invalid history provenance');
-        return Contract::point($f,$run,$seq,$lane,$sapi,$method,(int)$revision,$complete==='1');
+        $p=Contract::point($f,$run,$seq,$lane,$sapi,$method,(int)$revision,$complete==='1');
+        $p['captured_at']=$captured;return $p;
     }
     public function manual(string $id,string $lane): array
     {
