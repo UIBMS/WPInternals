@@ -58,5 +58,18 @@ class Contract(unittest.TestCase):
         client.request = lambda target: b'<div id="wpi-diagnostic-workspace"></div>'
         with self.assertRaises(Stop):
             client.verify_security_reports()
+    def test_cron_report_get_only(self):
+        client=Client()
+        requests=[]
+        def read(target,*args,**kwargs):
+            self.assertFalse(args or kwargs)
+            requests.append(target)
+            return b'<section id="wpi-core-report"><section id="wpi-cron-test"><p id="wpi-cron-test-status" data-state="not_verified"></p></section></section>'
+        client.request=read
+        client.verify_cron_report()
+        self.assertEqual(requests,["/wp-admin/admin.php?page=wp-internals&wpi_view=core&wpi_category=core.audit_cron&wpi_detail=cron"])
+        client.request=lambda target:b'<section id="wpi-core-report"></section>'
+        with self.assertRaises(Stop):
+            client.verify_cron_report()
 if __name__ == "__main__":
     unittest.main()

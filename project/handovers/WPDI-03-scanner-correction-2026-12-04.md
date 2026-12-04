@@ -30,3 +30,7 @@ Owner subsequently reported scanner seems to work and requested continuation to 
 ## Next milestone
 
 WPDI-04 — Cron execution monitoring, proposed scope awaiting explicit approval. Current cron inventory is bounded and on-demand, observes scheduled, recurring, overdue, frequent and duplicate-time events plus configuration flags; it cannot prove actual execution. Design a native-first, evidence-based extension without automatic execution, rescheduling, default frontend hooks or unapproved persistent instrumentation. Distinguish inventory, scheduler configuration, measured execution and unavailable evidence. Any canary, execution history, optional observer or scheduled collection requires explicit scope and validated resource/privacy budgets. Retain all ten approved principles and exact-head gates, PHP 7.4 support, demo-only scope and main consolidation boundary.
+
+## Final acceptance closure
+
+[Exact merged demo rerun](https://github.com/UIBMS/WPInternals/actions/runs/47322329758) completed successfully. Fresh Deep 8/8, 53 saved steps, 3,750 paths, two unavailable stages, 52 successful decoded JSON responses, one terminal JSON matching durable completion, zero failed POSTs/wrong endpoints/script errors. Owner subsequently approved WPDI-04 and its isolated test. No remaining WPDI-03 acceptance blocker.
