@@ -29,4 +29,5 @@ jobs:
           WP_LOGIN_USER: ${{ secrets.USER_NAME }}
           WP_LOGIN_PASSWORD: ${{ secrets.USER_PASSWORD }}
           WP_LOGIN_EMAIL: ${{ secrets.USER_EMAIL }}
-        run: "$RUNNER_TEMP/wpi-live/bin/python" ci/demo/wpdi03-live-scanner-review.py
+        run: |
+          "$RUNNER_TEMP/wpi-live/bin/python" ci/demo/wpdi03-live-scanner-review.py
