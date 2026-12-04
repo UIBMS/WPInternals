@@ -96,3 +96,7 @@ WPDI-08 historical comparison/trends, custom external webhooks, SMS/Slack/Telegr
 ## Approval and completion
 
 Owner approved the full WPDI-07A–D scope, opt-in defaults, two bounded additive SQL tables, separate scheduled evidence, native mail digest, disposable tests and normal validated merge/deploy/handover procedure. Approval of implementation remains distinct from enabling automation, active live probes or mail transmission on the demo. See the [completion handover](../project/handovers/WPDI-07-2026-12-04.md) for verified main and demo gates, actual measured fixture budgets and remaining limits.
+
+## Subsequent owner-directed navigation refinement
+
+In v0.0.38 the Automation workspace is located under Settings > Automation rather than the primary navigation. Schedules and Notifications remain independent, old links compatible, consent and site-local authorization unchanged. See [Settings handover](../project/handovers/SETTINGS-automation-2026-12-04.md) for verified deployment state.
