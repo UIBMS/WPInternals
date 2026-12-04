@@ -161,6 +161,8 @@ jobs:
           echo "PASS: pinned WordPress fixture files unchanged after testing."
       - name: Disposable multisite permission, upgrade and HTTP regressions
         run: bash scripts/test-multisite.sh
+      - name: Disposable native scheduling, notifications and lifecycle
+        run: bash scripts/test-automation.sh
 
   review:
     needs: [package]
