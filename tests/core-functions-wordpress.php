@@ -24,6 +24,7 @@ if(($args[0]??'')==='before'){
     $media=$rows['function_media']['results'][0];
     if(wp_image_editor_supports(array('mime_type'=>'image/png')))fwp($media['status']==='healthy','Native in-memory PNG transform: '.$media['code']);
     else fwp($media['status']==='restricted','Optional native editor unavailable');
+    echo 'PASS: native media result: '.($media['status']==='healthy'?'positive resize observed':'optional editor unavailable, correctly restricted').PHP_EOL;
     fwp($before['attachments']===(int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type='attachment'")&&$before['fixture']===hash_file('sha256',WP_PLUGIN_DIR.'/wp-internals/assets/fixtures/function-probe.png'),'No attachment or fixture modification');
     fwp((int)$wpdb->get_var("SELECT COUNT(*) FROM $table")===4,'Four fixed slots only');
     $state=CoreWorkflow::read('functions');fwp(isset($state['function_reports']['function_latest']),'Authorized report route');

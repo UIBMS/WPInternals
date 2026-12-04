@@ -71,5 +71,18 @@ class Contract(unittest.TestCase):
         client.request=lambda target:b'<section id="wpi-core-report"></section>'
         with self.assertRaises(Stop):
             client.verify_cron_report()
+    def test_function_report_get_only(self):
+        client=Client()
+        calls=[]
+        def read(target,*args,**kwargs):
+            self.assertFalse(args or kwargs)
+            calls.append(target)
+            return b'<section id="wpi-core-report"><section id="wpi-function-tests"><section id="wpi-function_latest" data-state="not_tested"></section><section id="wpi-function_usable" data-state="not_tested"></section><section id="wpi-function_cache" data-state="not_tested"></section><section id="wpi-function_media" data-state="not_tested"></section><button value="core_audit_function_tests"></button><button value="core_audit_cache_test"></button><button value="core_audit_media_test"></button></section></section>'
+        client.request=read
+        client.verify_function_report()
+        self.assertEqual(calls,["/wp-admin/admin.php?page=wp-internals&wpi_view=core&wpi_category=core.audit_functionality&wpi_detail=functions"])
+        client.request=lambda target:b'<section id="wpi-core-report"></section>'
+        with self.assertRaises(Stop):
+            client.verify_function_report()
 if __name__ == "__main__":
     unittest.main()

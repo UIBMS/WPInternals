@@ -10,6 +10,7 @@ on:
       - '.github/workflows/functionality-review.yml'
 permissions:
   contents: read
+  packages: read
 concurrency:
   group: functionality-review-${{ github.ref }}
   cancel-in-progress: true
@@ -17,7 +18,7 @@ jobs:
   review:
     if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/wpdi/05-functionality'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,27 +29,18 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           version="$(bash scripts/version.sh)"
-          pinned_version="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["version"])')"
-          if [ "$pinned_version" = "$version" ]; then
-            source_commit="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["source_commit"])')"
-            expected="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["plugin_tree"])')"
-            expected_sha="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["sha256"])')"
-            test "$(git rev-parse HEAD:wp-internals)" = "$expected"
-            test "$(git rev-parse "$source_commit:wp-internals")" = "$expected"
-          else
-            source_commit="$(git rev-parse HEAD)"
-            expected_sha=""
-          fi
+          source_commit="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["source_commit"])')"
+          expected="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["plugin_tree"])')"
+          expected_sha="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["sha256"])')"
+          test "$version" = "$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["version"])')"
+          test "$(git rev-parse HEAD:wp-internals)" = "$expected"
+          test "$(git rev-parse "$source_commit:wp-internals")" = "$expected"
           git archive --format=zip --output="dist/wp-internals-$version.zip" "$source_commit" wp-internals
-          if [ -n "$expected_sha" ]; then
-            test "$(sha256sum "dist/wp-internals-$version.zip" | cut -d' ' -f1)" = "$expected_sha"
-          fi
+          test "$(sha256sum "dist/wp-internals-$version.zip" | cut -d' ' -f1)" = "$expected_sha"
           unzip -tq "dist/wp-internals-$version.zip"
           python3 ci/demo/verify-preview.py "dist/wp-internals-$version.zip"
-          if [ "$pinned_version" = "$version" ]; then
-            for recovery in ci/demo/prepare-recovery-*.py; do python3 "$recovery"; done
-            python3 ci/demo/verify-release.py "dist/wp-internals-$version.zip"
-          fi
+          for recovery in ci/demo/prepare-recovery-*.py; do python3 "$recovery"; done
+          python3 ci/demo/verify-release.py "dist/wp-internals-$version.zip"
           sha256sum "dist/wp-internals-$version.zip"
           git rev-parse HEAD:wp-internals
       - name: All isolated diagnostic contracts
@@ -57,7 +49,12 @@ jobs:
           bash scripts/test-php.sh
           python3 tests/cache-protocol.py
           python3 -m unittest discover -s ci/demo -p 'test_*.py'
-          python3 -m py_compile ci/demo/verify-live-scanner.py ci/demo/verify-live-cron.py
+          python3 -m py_compile ci/demo/verify-live-scanner.py ci/demo/verify-live-cron.py ci/demo/verify-live-functions.py
+          bash -n scripts/test-native-media.sh
+      - name: Positive native media test on disposable GD-enabled fixture
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/test-native-media.sh
       - name: Set up Chromium fixture dependencies
         run: |
           set -euo pipefail
