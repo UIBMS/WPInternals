@@ -77,7 +77,7 @@ final class Service
                 return Runner::execute($registry, $ids, static function () use ($wpdb) {
                     return $wpdb->num_queries;
                 }, $group === 'integrity', in_array($group, array('health_rest','health_loopback','health_dotorg'), true));
-            });
+            },$group);
         } catch (\Throwable $error) {
             return 'restricted';
         }
