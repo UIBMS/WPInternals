@@ -8,18 +8,21 @@ final class CoreReportStore
 {
     const KEYS=array('session','working','integrity','integrity_previous','vulnerabilities','vulnerabilities_previous','cron','updates');
     const ADVISORY_KEYS=array('advisory_work','probe_wpvulnerability','probe_nvd','vulnerabilities_wpv','vulnerabilities_nvd');
+    const FILE_KEYS=array('file_work','file_latest','file_baseline','file_usable');
     const MAX_BYTES=2097152;
     private $db;
     private $table;
     private $advisoryTable;
     private $advisoryReady=false;
+    private $fileTable;
+    private $fileReady=false;
     private $lock;
     private $locked=false;
     public function __construct($db)
     {
         $prefix=$db->prefix;
         if (!is_string($prefix)||!preg_match('/\A[A-Za-z0-9_]+\z/D',$prefix)||strlen($prefix.'uibms_core_advisory')>64) { throw new \RuntimeException('Unsupported prefix'); }
-        $this->db=$db; $this->table=$prefix.'uibms_core_reports'; $this->advisoryTable=$prefix.'uibms_core_advisory';
+        $this->db=$db; $this->table=$prefix.'uibms_core_reports'; $this->advisoryTable=$prefix.'uibms_core_advisory';$this->fileTable=$prefix.'uibms_core_files';
         $this->lock='wpc:'.substr(hash('sha256',DB_NAME.':'.$prefix),0,60);
     }
     private function query(string $sql)
@@ -41,9 +44,9 @@ final class CoreReportStore
         return $r;
     }
     private function validKey(string $key): void
-    { if (!in_array($key,array_merge(self::KEYS,self::ADVISORY_KEYS),true)) { throw new \InvalidArgumentException('Unknown report slot'); } }
+    { if (!in_array($key,array_merge(self::KEYS,self::ADVISORY_KEYS,self::FILE_KEYS),true)) { throw new \InvalidArgumentException('Unknown report slot'); } }
     private function tableFor(string $key): string
-    { return in_array($key,self::ADVISORY_KEYS,true)?$this->advisoryTable:$this->table; }
+    { return in_array($key,self::FILE_KEYS,true)?$this->fileTable:(in_array($key,self::ADVISORY_KEYS,true)?$this->advisoryTable:$this->table); }
     private function ensureTable(string $name,array $keys): void
     {
         $table="\x60$name\x60";
@@ -66,7 +69,7 @@ final class CoreReportStore
             if ((string)$locked!=='1') return (string)$locked==='0'?'busy':'restricted';
             $this->locked=true;
             $this->ensureTable($this->table,self::KEYS);
-            $this->advisoryReady=false;
+            $this->advisoryReady=false;$this->fileReady=false;
             return $work($this);
         } catch (\Throwable $e) { return 'restricted'; }
         finally {
@@ -94,6 +97,7 @@ final class CoreReportStore
         if (!$this->locked) throw new \RuntimeException('Report write requires lock');
         $table=$this->tableFor($key);
         if($table===$this->advisoryTable&&!$this->advisoryReady){$this->ensureTable($table,self::ADVISORY_KEYS);$this->advisoryReady=true;}
+        if($table===$this->fileTable&&!$this->fileReady){$this->ensureTable($table,self::FILE_KEYS);$this->fileReady=true;}
         $payload=json_encode($data,JSON_UNESCAPED_SLASHES|JSON_PRESERVE_ZERO_FRACTION);
         if (!is_string($payload)||strlen($payload)>self::MAX_BYTES) throw new \RuntimeException('Report size limit reached');
         $sql=$this->db->prepare("INSERT INTO \x60$table\x60 (report_key,payload,updated_at)

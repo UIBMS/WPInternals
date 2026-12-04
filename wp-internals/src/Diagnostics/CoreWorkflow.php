@@ -5,6 +5,7 @@ if (!defined('ABSPATH')) { exit; }
 require_once __DIR__.'/CoreAudit.php';
 require_once __DIR__.'/CoreReportStore.php';
 require_once __DIR__.'/CoreIntegrityScan.php';
+require_once __DIR__.'/CoreFilesystemSurvey.php';
 require_once __DIR__.'/CoreIntelligence.php';
 require_once __DIR__.'/Storage.php';
 
@@ -12,7 +13,7 @@ require_once __DIR__.'/Storage.php';
 final class CoreWorkflow
 {
     const ACTIONS=array('core_audit_quick','core_audit_custom','core_audit_deep','core_audit_continue','core_audit_cancel','core_audit_refresh','core_audit_provider_probe');
-    const ACTIVE=array('quick_a','quick_b','updates','manifest','hash','inventory','finalize','vulnerabilities','vulnerability_nvd');
+    const ACTIVE=array('quick_a','quick_b','updates','manifest','hash','inventory','finalize','file_survey','file_finalize','vulnerabilities','vulnerability_nvd');
     public static function active(?array $session): bool
     { return $session!==null&&in_array($session['phase']??'',self::ACTIVE,true); }
     private static function saveFinding(Finding $finding): string
@@ -56,7 +57,7 @@ final class CoreWorkflow
             'updated_at'=>gmdate('Y-m-d H:i:s'),'completed_stages'=>0,'expected'=>0,'processed'=>0,'inventory_entries'=>0,'unavailable_stages'=>0);
     }
     private static function nextAfterIntegrity(array $session): string
-    { return $session['mode']==='deep'?'vulnerabilities':'complete'; }
+    { return 'file_survey'; }
     private static function unavailableIntegrity(): Finding
     { return new Finding('core.audit_integrity','not_verified','core_audit_integrity_unavailable','wordpress_checksums','site','unknown',array()); }
 
@@ -112,6 +113,30 @@ final class CoreWorkflow
                 if ($out!=='saved') return $out;
                 ++$session['completed_stages'];if ($finding->data()['status']==='not_verified') ++$session['unavailable_stages'];
                 return self::commitSession($reports,$session,self::nextAfterIntegrity($session));
+            case 'file_survey':
+                $work=$reports->get('file_work');
+                if(!is_array($work)||($work['scan_id']??null)!==$id)$work=CoreFilesystemSurvey::start($id,$version,$locale);
+                if(($work['format']??null)!==CoreFilesystemSurvey::FORMAT||($work['version']??null)!==$version||($work['locale']??null)!==$locale)return 'restricted';
+                if($work['phase']==='survey')$work=CoreFilesystemSurvey::slice($work);
+                $reports->put('file_work',$work);
+                $session['file_entries']=$work['visited'];$session['file_bytes']=$work['bytes'];
+                return self::commitSession($reports,$session,$work['phase']==='complete'?'file_finalize':'file_survey');
+            case 'file_finalize':
+                $work=$reports->get('file_work');
+                if(!is_array($work)||($work['scan_id']??null)!==$id||($work['phase']??null)!=='complete')return 'restricted';
+                $result=$reports->get('file_latest');
+                if(!is_array($result)||($result['scan_id']??null)!==$id){
+                    $result=CoreFilesystemSurvey::summarize($work,$reports->get('file_baseline'));
+                    $reports->put('file_latest',$result);
+                }
+                if($result['complete']){
+                    $reports->put('file_usable',$result);
+                    $reports->put('file_baseline',CoreFilesystemSurvey::baseline($work,$result));
+                }
+                $out=self::saveFinding(CoreFilesystemSurvey::finding($result));
+                if($out!=='saved')return $out;
+                ++$session['completed_stages'];if(!$result['complete'])++$session['unavailable_stages'];
+                return self::commitSession($reports,$session,$session['mode']==='deep'?'vulnerabilities':'complete');
             case 'vulnerabilities':
                 list($attempt,$result)=CoreIntelligence::queryProvider('wpvulnerability',$version,$id);
                 $reports->put('probe_wpvulnerability',$attempt);
@@ -214,10 +239,11 @@ final class CoreWorkflow
                     $out=self::collect(CoreAudit::QUICK_A,$reports);
                     return $out==='saved'?self::collect(CoreAudit::QUICK_B,$reports):$out;
                 }
-                if ($action==='core_audit_custom'&&!in_array($choice,array('core.audit_integrity','core.audit_vulnerabilities'),true)) return self::collect(array($choice),$reports);
+                if ($action==='core_audit_custom'&&!in_array($choice,array('core.audit_integrity','core.audit_permissions','core.audit_vulnerabilities'),true)) return self::collect(array($choice),$reports);
                 if (!CoreAudit::networkAccess()) return 'restricted';
                 if ($action==='core_audit_deep') $session=self::newSession('deep','quick_a');
                 elseif ($action==='core_audit_refresh') $session=self::newSession('updates','updates');
+                elseif ($choice==='core.audit_permissions') $session=self::newSession('permissions','file_survey');
                 elseif ($choice==='core.audit_integrity') $session=self::newSession('integrity','manifest');
                 elseif ($choice==='core.audit_vulnerabilities') $session=self::newSession('vulnerabilities','vulnerabilities');
                 else return 'restricted';
@@ -238,7 +264,7 @@ final class CoreWorkflow
                 $out['session']=$reports->get('session');
                 $out['providers']=array();
                 foreach(CoreIntelligence::PROVIDERS as $provider)$out['providers'][$provider]=$reports->get('probe_'.$provider);
-                if (in_array($detail,array('integrity','integrity_previous','vulnerabilities','vulnerabilities_previous','vulnerabilities_wpv','vulnerabilities_nvd','cron','updates'),true)) {
+                if (in_array($detail,array('integrity','integrity_previous','vulnerabilities','vulnerabilities_previous','vulnerabilities_wpv','vulnerabilities_nvd','cron','updates','file_latest','file_usable'),true)) {
                     $out['detail_key']=$detail;$out['detail']=$reports->get($detail);
                 }
             } elseif ($detail==='cron') { $out['detail_key']='cron';$out['detail']=$reports->get('cron'); }

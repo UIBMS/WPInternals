@@ -1,0 +1,9 @@
+# WPDI-02 — Advanced core integrity and filesystem observations
+
+Owner approved 2026-12-04. Baseline v0.0.27 d10251aa9a3eb11b83bed901032041edc9905d52; candidate v0.0.28.
+
+Reuse the official checksum workflow without changing its report schema. Add a separate resumable local core filesystem survey after integrity in deep/custom integrity scans, or standalone via Custom check / Filesystem permissions. Quick checks retain sampled permissions. Scope: fixed standard root core files plus wp-admin and wp-includes recursively. No wp-config contents, uploads, plugins, themes, arbitrary root files, symlink following, special-file reads or writes. It is not a malware scan.
+
+One bounded local step per POST, up to 100 entries / 8 MiB / 900 ms cooperative target, 8,000 paths, 2,000 directories, 4,000 entries per directory, 256 MiB total fingerprint reads, 1.2 MB normalized snapshot target. Sorted persisted directory list, path and inode checks, bounded size; partial results remain partial. SHA-256 detects content changes even when both scans have modified official checksum status; mode, access/relative ownership and entry type observations retained. Comparison only against the last complete same version/locale/root-identity survey; no first-scan change count, no deletion claims if inventory incomplete. No atomic filesystem snapshot guarantee. No raw file contents, owner IDs, absolute paths or hashes shown in UI. Permission bits do not certify ACLs or isolation. Separate four-slot local table supports rollback without changing old report slot capacity. First complete scan establishes baseline; latest and last complete reports retained. No automatic schedules or repairs. Deep scans do an additional bounded local read to establish SHA-256 fingerprints; custom survey needs no external API. Future Security workspace remains separate.
+
+CI and live deployment pending.
