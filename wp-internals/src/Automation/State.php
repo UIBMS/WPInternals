@@ -62,7 +62,7 @@ final class State
         $d=self::defaults($site);
         if(array_keys($s)!==array_keys($d)||$s['format']!==self::FORMAT||$s['site']!==$site
             ||!is_array($s['profiles'])||array_keys($s['profiles'])!==array_keys(self::PROFILES)
-            ||!self::event($s['event'])||!self::event($s['retired'])||!self::event($s['digest'])||!self::event($s['retired_digest'])||!in_array($s['severity'],array('warning','critical'),true)
+            ||!self::event($s['event'])||!self::event($s['retired'])||!self::event($s['digest'])||!self::event($s['retired_digest'])||($s['event']!==null&&$s['retired']!==null)||($s['digest']!==null&&$s['retired_digest']!==null)||!in_array($s['severity'],array('warning','critical'),true)
             ||!in_array($s['alert_status'],array('ready','restricted','capacity'),true)||!self::validTime($s['last_dispatch']))return false;
         foreach($s['profiles'] as $id=>$p){
             if(!is_array($p)||array_keys($p)!==array_keys(self::profile())||!is_bool($p['enabled'])
