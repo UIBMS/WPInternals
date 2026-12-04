@@ -12,6 +12,8 @@ function is_super_admin(){return $GLOBALS['super'];}
 function is_subdomain_install(){return true;}
 function get_blog_count(){return 2;}
 function get_user_count(){return 4;}
+function plugin_basename($file){return 'wp-internals/wp-internals.php';}
+function is_plugin_active_for_network($plugin){return $plugin==='wp-internals/wp-internals.php';}
 function is_main_site(){return true;}
 function get_super_admins(){return array('private-network-admin');}
 function get_site_option($key,$default=false){return array('registration'=>'none','blog_upload_space'=>100,'upload_space_check_disabled'=>false)[$key]??$default;}
