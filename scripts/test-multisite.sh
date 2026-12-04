@@ -26,6 +26,82 @@ for mode in directory subdomain; do
     export WPI_MS_ADMIN="$(wp_test user create ci_site_admin admin@example.invalid --role=administrator --user_pass=disposable-ci-admin-password-123 --porcelain)"
     export WPI_MS_READER="$(wp_test user create ci_reader reader@example.invalid --role=subscriber --user_pass=disposable-ci-reader-password-123 --porcelain)"
     wp_test eval 'wp_update_network_counts();'
+    mkdir -p "$site/wp-content/mu-plugins"
+    cp "$root/tests/frontend-probe.php" "$site/wp-content/mu-plugins/wpi-ci-probe.php"
+    work="$(mktemp -d)"
+    php -S 127.0.0.1:80 -t "$site" >"$work/server.log" 2>&1 &
+    pid=$!
+    cleanup(){ kill "$pid" 2>/dev/null || true; rm -rf "$site" "$work"; }
+    trap cleanup EXIT
+    request(){ curl --noproxy '*' --resolve "$host:80:127.0.0.1" --max-time 25 "$@"; }
+    ready=false
+    for attempt in {1..20}; do
+        if request -fsS "http://$host/" >/dev/null; then ready=true; break; fi
+        sleep 1
+    done
+    [[ "$ready" == true ]]
+    sample(){
+        local label="$1" key
+        request -fsS -D "$work/$label.headers" -o "$work/$label.html" "http://$host/"
+        awk 'tolower($1)=="x-wpi-boot-queries:" {gsub(/\r/,"",$2);print $2}' "$work/$label.headers" >"$work/$label.count"
+        grep -Eq '^[0-9]+
+    if [[ "$mode" == subdomain ]]; then wp_test plugin activate wp-internals --network; else wp_test plugin activate wp-internals; fi
+    [[ "$(wp_test plugin get wp-internals --field=version)" == 0.0.34 ]]
+    wp_test eval-file "$root/tests/core-multisite-wordpress.php" seed
+    wp_test plugin install "$archive" --force
+    [[ "$(wp_test plugin get wp-internals --field=version)" == "$(bash "$root/scripts/version.sh")" ]]
+    wp_test plugin is-active wp-internals
+    wp_test eval-file "$root/tests/core-multisite-wordpress.php"
+    sample active
+    cmp "$work/baseline.count" "$work/active.count"
+    login(){
+        local user="$1" pass="$2" jar="$3"
+        request -fsS -c "$jar" "http://$host/wp-login.php" -o /dev/null
+        request -fsS -b "$jar" -c "$jar" --data-urlencode "log=$user" --data-urlencode "pwd=$pass" --data-urlencode "redirect_to=http://$host/wp-admin/" --data 'testcookie=1&wp-submit=Log+In' "http://$host/wp-login.php" -o /dev/null
+        grep -q 'wordpress_logged_in_' "$jar"
+    }
+    login ci_site_admin disposable-ci-admin-password-123 "$work/admin.cookies"
+    login ci_admin disposable-ci-password-123 "$work/super.cookies"
+    login ci_reader disposable-ci-reader-password-123 "$work/reader.cookies"
+    dashboard="http://$host/wp-admin/admin.php?page=wp-internals&wpi_view=core"
+    post="http://$host/wp-admin/admin-post.php"
+    request -fsS -b "$work/admin.cookies" "$dashboard&wpi_category=core.audit_integrity&wpi_detail=integrity&wpi_history=core.audit_integrity" -o "$work/admin.html"
+    grep -Fq 'id="wpi-dashboard"' "$work/admin.html"
+    grep -Fq 'Installation-wide scans require a multisite super administrator.' "$work/admin.html"
+    ! grep -Fq 'core_audit_integrity_attention' "$work/admin.html"
+    ! grep -Fq 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' "$work/admin.html"
+    grep -Eq 'value="core_audit_deep" disabled' "$work/admin.html"
+    request -fsS -b "$work/super.cookies" "$dashboard&wpi_category=core.audit_integrity&wpi_history=core.audit_integrity" -o "$work/super.html"
+    grep -Fq 'id="wpi-dashboard"' "$work/super.html"
+    nonce="$(sed -nE 's/.*name="wpi_nonce" value="([^"]+)".*/\1/p' "$work/admin.html" | head -n 1)"
+    [[ "$nonce" =~ ^[a-zA-Z0-9]+$ ]]
+    status="$(request -sS -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' "$post?action=wpi_run_diagnostics")"
+    [[ "$status" == 405 ]]
+    status="$(request -sS -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' --data 'action=wpi_run_diagnostics&wpi_group=core_audit_deep&wpi_nonce=invalid' "$post")"
+    [[ "$status" == 403 ]]
+    status="$(request -sS -b "$work/reader.cookies" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_deep' "$post")"
+    [[ "$status" == 403 ]]
+    status="$(request -sS -b "$work/admin.cookies" -D "$work/denied.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_deep&blog_id=2&network_id=99' "$post")"
+    [[ "$status" == 303 ]]
+    grep -Eiq '^location: .*wpi_run=restricted' "$work/denied.headers"
+    status="$(request -sS -b "$work/admin.cookies" -o "$work/denied.json" -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_continue&wpi_async=1&wpi_scan_id=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' "$post")"
+    [[ "$status" == 409 ]]
+    grep -Fq '"reason":"capability"' "$work/denied.json"
+    ! grep -Fq 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' "$work/denied.json"
+    wp_test eval 'require_once WP_PLUGIN_DIR."/wp-internals/src/Diagnostics/CoreReportStore.php"; global $wpdb; $r=(new UIBMS\\WPInternals\\Diagnostics\\CoreReportStore($wpdb))->get("session"); if(($r["scan_id"]??"")!==str_repeat("a",32)||($r["phase"]??"")!=="quick_a")exit(1);'
+    echo 'PASS: multisite native admin HTTP capability, nonce and continuation boundaries; public query and asset parity.'
+    (cd "$site" && sha256sum --quiet -c /opt/uibms/wordpress.SHA256SUMS)
+    printf 'PASS: disposable %s multisite fixture with retained prior data and correct activation scope.\n' "$mode"
+    cleanup
+    trap - EXIT
+done
+ "$work/$label.count"
+        for key in x-wpi-admin-loaded: x-wpi-plugin-http: x-wpi-storage-queries: x-wpi-engine-loaded:; do
+            [[ "$(awk -v key="$key" 'tolower($1)==key {gsub(/\r/,"",$2);print $2}' "$work/$label.headers")" == 0 ]]
+        done
+        ! grep -Eiq '<(script|link)[^>]+(wp-internals/|wp-internals[^>]*\.(css|js))' "$work/$label.html"
+    }
+    sample baseline
     wp_test plugin install "$baseline"
     if [[ "$mode" == subdomain ]]; then wp_test plugin activate wp-internals --network; else wp_test plugin activate wp-internals; fi
     [[ "$(wp_test plugin get wp-internals --field=version)" == 0.0.34 ]]
