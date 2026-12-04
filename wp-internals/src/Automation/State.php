@@ -29,14 +29,14 @@ final class State
     { return is_string($v)&&preg_match('/\A[1-9][0-9]{0,2}\z/D',$v)&& (int)$v<=self::MAX_HOURS?(int)$v:null; }
     public static function profile(): array
     {
-        return array('enabled'=>false,'hours'=>24,'actor'=>0,'life'=>'','network'=>'','due'=>0,
+        return array('enabled'=>false,'hours'=>24,'actor'=>0,'life'=>'','network'=>'','generation'=>'','due'=>0,
             'started'=>0,'finished'=>0,'outcome'=>'never','snapshot'=>null,'conditions'=>array());
     }
     public static function defaults(int $site): array
     {
         return array('format'=>self::FORMAT,'site'=>$site,'profiles'=>array_fill_keys(array_keys(self::PROFILES),self::profile()),
-            'event'=>null,'digest'=>null,'severity'=>'warning','mail'=>array('enabled'=>false,'actor'=>0,
-            'life'=>'','network'=>'','fingerprint'=>'','last_attempt'=>0,'outcome'=>'disabled'),
+            'event'=>null,'retired'=>null,'digest'=>null,'retired_digest'=>null,'severity'=>'warning','mail'=>array('enabled'=>false,'actor'=>0,
+            'life'=>'','network'=>'','generation'=>'','fingerprint'=>'','last_attempt'=>0,'outcome'=>'disabled'),
             'alert_status'=>'ready','last_dispatch'=>0);
     }
     public static function event($v): bool
@@ -52,7 +52,7 @@ final class State
         $ids=array();
         foreach($v['findings'] as $row){
             if(!is_array($row))return false;
-            try { $ids[]=Finding::fromRow($row)->data()['check_id']; }catch(\Throwable $e){return false;}
+            try { $normalized=Finding::fromRow($row)->data(); if($normalized!==$row)return false; $ids[]=$normalized['check_id']; }catch(\Throwable $e){return false;}
         }
         $json=json_encode($v);
         return $ids===self::PROFILES[$profile]&&is_string($json)&&strlen($json)<=self::MAX_SNAPSHOT;
@@ -62,7 +62,7 @@ final class State
         $d=self::defaults($site);
         if(array_keys($s)!==array_keys($d)||$s['format']!==self::FORMAT||$s['site']!==$site
             ||!is_array($s['profiles'])||array_keys($s['profiles'])!==array_keys(self::PROFILES)
-            ||!self::event($s['event'])||!self::event($s['digest'])||!in_array($s['severity'],array('warning','critical'),true)
+            ||!self::event($s['event'])||!self::event($s['retired'])||!self::event($s['digest'])||!self::event($s['retired_digest'])||!in_array($s['severity'],array('warning','critical'),true)
             ||!in_array($s['alert_status'],array('ready','restricted','capacity'),true)||!self::validTime($s['last_dispatch']))return false;
         foreach($s['profiles'] as $id=>$p){
             if(!is_array($p)||array_keys($p)!==array_keys(self::profile())||!is_bool($p['enabled'])
@@ -81,16 +81,16 @@ final class State
         $m=$s['mail'];
         if(!is_array($m)||array_keys($m)!==array_keys($d['mail'])||!is_bool($m['enabled'])||!self::validTime($m['actor'])
             ||!self::validTime($m['last_attempt'])||!in_array($m['outcome'],self::MAIL_OUTCOMES,true)
-            ||!is_string($m['fingerprint'])||($m['enabled']&&!preg_match('/\A[a-f0-9]{64}\z/D',$m['fingerprint']))
+            ||!is_string($m['fingerprint'])||($m['fingerprint']!==''&&!preg_match('/\A[a-f0-9]{64}\z/D',$m['fingerprint']))||($m['enabled']&&$m['fingerprint']==='')
             ||!self::grantShape($m))return false;
         $encoded=json_encode($s);
         return is_string($encoded)&&strlen($encoded)<=self::MAX_BYTES;
     }
     private static function grantShape(array $p): bool
     {
-        return is_string($p['life'])&&is_string($p['network'])
+        return is_string($p['life'])&&is_string($p['network'])&&is_string($p['generation'])&&($p['generation']===''||self::validToken($p['generation']))
             &&($p['life']===''||self::validToken($p['life']))&&($p['network']===''||self::validToken($p['network']))
-            &&(!$p['enabled']||($p['actor']>0&&self::validToken($p['life'])));
+            &&(!$p['enabled']||($p['actor']>0&&self::validToken($p['life'])&&self::validToken($p['generation'])));
     }
     /** Coalesce all missed intervals; advance from actual start, never catch up. */
     public static function next(int $now,int $hours): int { return $now+$hours*3600; }
