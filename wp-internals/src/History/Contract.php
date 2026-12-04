@@ -94,6 +94,12 @@ final class Contract
         }
         return array();
     }
+    public static function trendMetrics(string $id): array
+    {
+        $out=array();
+        foreach(self::fields($id) as $key=>$type)if(in_array($type,array('n','i'),true)&&$key!=='environment_code')$out[]=$key;
+        return $out;
+    }
     private static function codes(string $id): array
     {
         $map=array(

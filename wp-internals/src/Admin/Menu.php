@@ -10,7 +10,7 @@ final class Menu
 {
     const CAPABILITY = 'manage_options';
     const SLUG = 'wp-internals';
-    const VERSION = '0.0.36';
+    const VERSION = '0.0.37';
 
     public static function register($pluginFile)
     {
@@ -71,7 +71,7 @@ final class Menu
         }
 
         require_once __DIR__ . '/Dashboard.php';
-        if (in_array($_GET['wpi_view']??'',array('infrastructure','settings','automation'),true)) {
+        if (in_array($_GET['wpi_view']??'',array('infrastructure','settings','automation'),true) || (($_GET['wpi_view']??'')==='findings' && ($_GET['wpi_tab']??'')==='history')) {
             Dashboard::render();
             return;
         }

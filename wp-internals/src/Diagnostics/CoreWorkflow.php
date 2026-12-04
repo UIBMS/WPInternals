@@ -24,7 +24,7 @@ final class CoreWorkflow
     private static function saveFinding(Finding $finding): string
     {
         global $wpdb;
-        return (new Storage($wpdb))->record(static function() use ($finding){return array($finding);});
+        return (new Storage($wpdb))->record(static function() use ($finding){return array($finding);},$finding->data()['check_id'] === 'core.audit_version'?'core_official':'');
     }
     private static function collect(array $ids,CoreReportStore $reports,?array &$stats=null): string
     {
@@ -33,7 +33,7 @@ final class CoreWorkflow
         foreach ($ids as $id) { $check=new CoreAudit($id);$registry->add($check);$checks[$id]=$check; }
         $out=(new Storage($wpdb))->record(static function() use($registry,$ids,$wpdb,&$results){
             $results=Runner::execute($registry,$ids,static function()use($wpdb){return $wpdb->num_queries;});return $results;
-        });
+        },'core_local');
         if($out==='saved'&&$stats!==null){
             foreach($results as $finding){
                 $row=$finding->data();++$stats['recorded'];
