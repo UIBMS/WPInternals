@@ -3,6 +3,7 @@ namespace UIBMS\WPInternals\Admin;
 
 if (!defined('ABSPATH')) { exit; }
 
+require_once __DIR__.'/Settings.php';
 require_once dirname(__DIR__).'/Diagnostics/Infrastructure.php';
 use UIBMS\WPInternals\Diagnostics\Infrastructure as Collector;
 require_once dirname(__DIR__).'/Diagnostics/CacheServices.php';
@@ -14,12 +15,7 @@ final class InfrastructureSettings
     const KEY='wpi_infrastructure_preferences';
     const MAX_HOURS=99;
     const MAX_INTERVAL=359999;
-    const SECTIONS=array(
-        'monitoring'=>array('Monitoring','Refresh and session defaults'),
-        'display'=>array('Information display','Layout and availability'),
-        'privacy'=>array('Data & privacy','Read-only monitoring policy'),
-        'integrations'=>array('Integrations','Cache service connectivity'),
-    );
+    const SECTIONS=Settings::INFRA_SECTIONS;
 
     private static function t(string $s): string { return __($s,'wp-internals'); }
     private static function e($s): void { echo esc_html((string)$s); }
@@ -84,18 +80,6 @@ final class InfrastructureSettings
         <?php endforeach; ?></div><?php
     }
 
-    private static function icon(string $name): void
-    {
-        $paths=array(
-            'monitoring'=>'<path d="M2 12h5l3-8 4 16 3-8h5"/>',
-            'display'=>'<rect x="3" y="4" width="18" height="16"/><path d="M3 9h18M10 9v11"/>',
-            'privacy'=>'<path d="M12 3 4 6v6c0 4 3 7 8 9 5-2 8-5 8-9V6zM9 12l2 2 4-4"/>',
-            'integrations'=>'<rect x="9" y="2" width="6" height="6"/><rect x="2" y="16" width="6" height="6"/><rect x="16" y="16" width="6" height="6"/><path d="M12 8v4H5v4m7-4h7v4"/>',
-            'settings'=>'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/><circle cx="12" cy="12" r="8"/>',
-        );
-        echo '<svg class="wpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'.($paths[$name]??$paths['settings']).'</svg>';
-    }
-
     private static function sectionHead(string $title,string $desc): void
     { ?><header class="wpi-infra-settings-section-head"><h3><?php self::e(self::t($title)); ?></h3><p class="wpi-muted"><?php self::e(self::t($desc)); ?></p></header><?php }
 
@@ -147,14 +131,14 @@ final class InfrastructureSettings
     public static function workspace(array $prefs,string $section='monitoring',bool $allowed=true,string $notice='',array $cachePrefs=array(),array $test=array()): void
     {
         $prefs=self::normalize($prefs);
-        ?><section class="panel wpi-infra-header" aria-labelledby="wpi-settings-heading"><div class="wpi-infra-head-copy"><?php self::icon('settings'); ?><div><h2 id="wpi-settings-heading"><?php self::e(self::t('Infrastructure settings')); ?></h2><p class="wpi-muted"><?php self::e(self::t('Manage your monitoring and display preferences.')); ?></p></div></div><a class="wpi-infra-back" href="<?php echo esc_url(admin_url('admin.php?page=wp-internals&wpi_view=infrastructure')); ?>"><?php self::e(self::t('Back to Infrastructure')); ?> &rarr;</a></section>
-        <?php if(!$allowed): ?><section class="panel"><h3><?php self::e(self::t('Infrastructure settings are restricted')); ?></h3><p><?php self::e(self::t('Site Health permission and, on multisite, super-administrator access are required.')); ?></p></section><?php return; endif; ?>
+        Settings::header($allowed);
+        if(!$allowed): ?><div class="wpi-infra-layout"><nav class="wpi-infra-categories" aria-label="<?php self::e(self::t('Settings categories')); ?>"><?php Settings::categoryLink('automation'); ?></nav><div class="wpi-infra-panes"><section class="panel"><h3><?php self::e(self::t('Infrastructure settings are restricted')); ?></h3><p><?php self::e(self::t('Site Health permission and, on multisite, super-administrator access are required.')); ?></p></section></div></div><?php return; endif; ?>
         <form class="wpi-infra-settings-form" method="post" novalidate action="<?php echo esc_url(admin_url('admin.php?page=wp-internals&wpi_view=settings')); ?>">
         <?php wp_nonce_field('wpi_infrastructure_settings','wpi_settings_nonce',false); ?>
         <?php if($notice!==''): ?><p class="panel wpi-infra-settings-notice" role="status"><?php self::e(self::t($notice)); ?></p><?php endif; ?>
         <fieldset class="wpi-infra-settings-workspace"><legend class="wpi-infra-sr"><?php self::e(self::t('Choose a settings category')); ?></legend>
         <?php foreach(self::SECTIONS as $id=>$row): ?><input type="radio" class="wpi-infra-choice" id="wpi-settings-select-<?php self::e($id); ?>" name="wpi_settings_category" value="<?php self::e($id); ?>" aria-controls="wpi-settings-pane-<?php self::e($id); ?>"<?php if($id===$section)echo ' checked'; ?>><?php endforeach; ?>
-        <div class="wpi-infra-layout"><div class="wpi-infra-categories"><?php foreach(self::SECTIONS as $id=>$row): ?><label class="wpi-infra-category" for="wpi-settings-select-<?php self::e($id); ?>"><?php self::icon($id); ?><span><strong><?php self::e(self::t($row[0])); ?></strong><small><?php self::e(self::t($row[1])); ?></small></span><span class="wpi-infra-chevron" aria-hidden="true"></span></label><?php endforeach; ?></div>
+        <div class="wpi-infra-layout"><div class="wpi-infra-categories"><?php foreach(self::SECTIONS as $id=>$row): ?><label class="wpi-infra-category" for="wpi-settings-select-<?php self::e($id); ?>"><?php Settings::icon($id); ?><span><strong><?php self::e(self::t($row[0])); ?></strong><small><?php self::e(self::t($row[1])); ?></small></span><span class="wpi-infra-chevron" aria-hidden="true"></span></label><?php endforeach; Settings::categoryLink('automation'); ?></div>
         <div class="wpi-infra-panes">
         <section class="wpi-infra-settings-pane" id="wpi-settings-pane-monitoring">
             <section class="panel wpi-infra-settings-card"><?php self::sectionHead('Live monitoring','Personal defaults for opening Infrastructure.'); ?>
@@ -207,7 +191,7 @@ final class InfrastructureSettings
         $mode=$prefs['mode']??'auto';$monitor=!empty($prefs['monitor']);
         $label=$sources['auto']?self::t('Existing configuration detected'):self::t('No supported automatic endpoint');
         ?><section class="panel wpi-infra-settings-card wpi-cache-card" id="wpi-cache-<?php self::e($id); ?>">
-            <header class="wpi-infra-settings-section-head"><div class="wpi-cache-title"><?php self::icon('integrations'); ?><h3><?php self::e(self::t($name)); ?></h3></div><p class="wpi-muted"><?php self::e($label); ?></p></header>
+            <header class="wpi-infra-settings-section-head"><div class="wpi-cache-title"><?php Settings::icon('integrations'); ?><h3><?php self::e(self::t($name)); ?></h3></div><p class="wpi-muted"><?php self::e($label); ?></p></header>
             <div class="wpi-infra-setting-row"><div><strong><?php self::e(self::t('Connection mode')); ?></strong><p><?php self::e(self::t('Select a supported existing configuration or a server-approved endpoint. No arbitrary host probing.')); ?></p></div><div class="wpi-infra-setting-control wpi-infra-radio-stack">
                 <?php foreach(array('auto'=>array('Automatic detection',$sources['auto']?'Supported configuration detected.':'No supported explicit configuration detected.'),
                     'manual'=>array('Manual connection',$sources['manual']?'Server-approved profile available.':'Requires a WPI_CACHE_ENDPOINTS profile in secure server configuration.'),

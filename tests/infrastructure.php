@@ -119,4 +119,12 @@ try{UI::handleSample();expect(false,'Forged mode');}catch(JsonResponse $e){expec
 $_POST['wpi_infra_sample']='fast';
 try{UI::handleSample();expect(false,'Sample must emit JSON');}catch(JsonResponse $e){expect($e->success&&$e->data['mode']==='fast'&&$calls===$before,'Authorized compute sample');}
 $_GET['wpi_view']='settings';$enqueue('toplevel_page_wp-internals');expect(count($scripts)===1,'No live script on Settings');
+$settingsClass='UIBMS\\WPInternals\\Admin\\Settings';
+expect($settingsClass::isAutomation(array('wpi_view'=>'automation'))&&$settingsClass::isAutomation(array('wpi_view'=>'settings','wpi_settings_category'=>'automation')),'Legacy and canonical automation routes');
+expect(!$settingsClass::isAutomation(array('wpi_view'=>'settings','wpi_settings_category'=>array('automation')))&&!$settingsClass::isAutomation(array('wpi_view'=>'overview','wpi_settings_category'=>'automation')),'Reject non-scalar and unrelated route');
+expect(strpos($settingsClass::url('automation','notifications'),'wpi_view=settings&wpi_settings_category=automation&wpi_tab=notifications')!==false,'Canonical notifications URL');
+$multi=true;$super=false;
+expect(!$settingsClass::infrastructureAllowed()&&current_user_can('manage_options'),'Ordinary multisite settings gate remains separate');
+$super=true;expect($settingsClass::infrastructureAllowed(),'Super administrator retains Infrastructure settings');$multi=false;$super=false;
+$_GET=array('wpi_view'=>'settings','wpi_settings_category'=>'automation');$enqueue('toplevel_page_wp-internals');expect(count($scripts)===1,'No live script on relocated Automation');
 echo "PASS: infrastructure parsers, permissions, bounded surveys, typed availability, settings/nonce/restore, fast sample isolation and scoped assets.\n";

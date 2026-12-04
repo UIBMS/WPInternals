@@ -1163,3 +1163,9 @@
 #wpi-dashboard .wpi-history-table :is(th,td) { text-align:start; overflow-wrap:anywhere; vertical-align:top; }
 #wpi-dashboard .wpi-history-trend svg { inline-size:100%; block-size:auto; max-block-size:16rem; }
 @media (max-width:560px) { #wpi-dashboard .wpi-history-facts { grid-template-columns:minmax(0,1fr); } }
+
+/* Settings category links share the existing intrinsic workspace geometry. */
+#wpi-dashboard .wpi-settings-category-link { text-decoration:none; }
+#wpi-dashboard .wpi-settings-category-link[aria-current="page"] { background:var(--wpi-subtle); box-shadow:inset 3px 0 0 var(--wpi-ink),var(--wpi-shadow); }
+#wpi-dashboard .wpi-settings-category-link:focus-visible { outline:2px solid var(--wpi-focus); outline-offset:3px; }
+#wpi-dashboard .wpi-settings-automation-pane { min-inline-size:0; }

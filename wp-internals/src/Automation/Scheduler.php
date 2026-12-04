@@ -274,7 +274,7 @@ final class Scheduler
                 else{
                     $subject='WP Internals: diagnostic notifications';
                     $body=sprintf('WP Internals has recorded %d new diagnostic notifications. Review the saved findings in your WordPress administration.',count($claim['ids']))
-                        ."\n\n".admin_url('admin.php?page=wp-internals&wpi_view=automation&wpi_tab=notifications');
+                        ."\n\n".admin_url('admin.php?page=wp-internals&wpi_view=settings&wpi_settings_category=automation&wpi_tab=notifications');
                     try{$outcome=wp_mail($address,$subject,$body,array('Content-Type: text/plain; charset=UTF-8'))===true?'accepted':'failed';}
                     catch(\Throwable $e){$outcome='unknown';}
                 }

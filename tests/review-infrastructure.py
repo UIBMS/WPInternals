@@ -139,6 +139,7 @@ with sync_playwright() as p:
     for width in [320,768,1280,1440]:
         page=browser.new_page(viewport={"width":width,"height":1000},color_scheme="dark",reduced_motion="reduce")
         page.set_content(fixture("settings"))
+        assert page.locator('.wpi-infra-categories a[href*="wpi_settings_category=automation"]').count()==1
         assert page.locator('[name="wpi_default_live"]').is_checked()
         assert page.locator("#wpi-settings-duration-seconds").input_value()=="30"
         assert page.locator('[name="wpi_missing_open"][value="0"]').is_checked()
