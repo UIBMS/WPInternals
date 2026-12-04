@@ -31,13 +31,11 @@ jobs:
           python3 ci/demo/verify-preview.py dist/wp-internals-0.0.34.zip
           sha256sum dist/wp-internals-0.0.34.zip
           for recovery in ci/demo/prepare-recovery-*.py; do python3 "$recovery"; done
-          if [ "$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["version"])')" = "0.0.34" ]; then
-            python3 ci/demo/verify-release.py dist/wp-internals-0.0.34.zip
-          fi
+          python3 ci/demo/verify-release.py dist/wp-internals-0.0.34.zip
       - name: Isolated product and deployment regression checks
         run: |
           set -euo pipefail
           bash scripts/test-php.sh
           python3 tests/cache-protocol.py
           python3 -m unittest discover -s ci/demo -p 'test_*.py'
-          python3 -m py_compile ci/demo/deploy.py
+          python3 -m py_compile ci/demo/deploy.py ci/demo/verify-live-core-polish.py

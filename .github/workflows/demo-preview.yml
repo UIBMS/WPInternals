@@ -119,3 +119,10 @@ jobs:
           WP_LOGIN_PASSWORD: ${{ secrets.USER_PASSWORD }}
           WP_LOGIN_EMAIL: ${{ secrets.USER_EMAIL }}
         run: python3 ci/demo/verify-live-functions.py
+      - name: Verify live Core polishing and bounded local checks
+        if: steps.package.outputs.path == 'dist/wp-internals-0.0.34.zip'
+        env:
+          WP_LOGIN_USER: ${{ secrets.USER_NAME }}
+          WP_LOGIN_PASSWORD: ${{ secrets.USER_PASSWORD }}
+          WP_LOGIN_EMAIL: ${{ secrets.USER_EMAIL }}
+        run: python3 ci/demo/verify-live-core-polish.py
