@@ -16,7 +16,7 @@ jobs:
   preview:
     if: github.ref == 'refs/heads/demo/btcy-eu' && github.event.repository.full_name == 'UIBMS/WPInternals'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     environment: btcy.eu
     steps:
       - uses: actions/checkout@v4
@@ -35,6 +35,7 @@ jobs:
           python3 ci/demo/prepare-recovery-027.py
           python3 ci/demo/prepare-recovery-028.py
           python3 ci/demo/prepare-recovery-029.py
+          python3 ci/demo/prepare-recovery-030.py
           version="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["version"])')"
           expected="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["plugin_tree"])')"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -82,3 +83,18 @@ jobs:
           WP_LOGIN_PASSWORD: ${{ secrets.USER_PASSWORD }}
           WP_LOGIN_EMAIL: ${{ secrets.USER_EMAIL }}
         run: python3 ci/demo/verify-scan-controller.py
+      - name: Prepare pinned headless Chromium for live scanner acceptance
+        if: steps.package.outputs.path == 'dist/wp-internals-0.0.31.zip'
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/wpi-live"
+          "$RUNNER_TEMP/wpi-live/bin/pip" install --timeout 30 --retries 2 playwright==1.57.0
+          "$RUNNER_TEMP/wpi-live/bin/python" -m playwright install --only-shell chromium
+      - name: Verify live Quick, manual continuation, preserved session and fresh eight-stage Deep scan
+        if: steps.package.outputs.path == 'dist/wp-internals-0.0.31.zip'
+        env:
+          WP_LOGIN_USER: ${{ secrets.USER_NAME }}
+          WP_LOGIN_PASSWORD: ${{ secrets.USER_PASSWORD }}
+          WP_LOGIN_EMAIL: ${{ secrets.USER_EMAIL }}
+        run: |
+          "$RUNNER_TEMP/wpi-live/bin/python" ci/demo/verify-live-scanner.py

@@ -42,6 +42,7 @@ with sync_playwright() as p:
         page.on("pageerror",lambda e:errors.append(str(e)))
         def route(r):
             if r.request.method=="POST":
+                assert urlparse(r.request.url).path=="/wp-admin/admin-post.php", "Scanner must use the exact WordPress endpoint"
                 posts.append(r.request.post_data or "")
                 assert 'name="wpi_group"' in posts[-1] and "core_audit_continue" in posts[-1]
                 if len(posts)==7:
@@ -54,6 +55,11 @@ with sync_playwright() as p:
         panel=page.locator("#wpi-core-session")
         nxt=panel.locator('button[value="core_audit_continue"]')
         expect(nxt).to_be_visible()
+        assert nxt.evaluate("""b => {
+            const f=b.form;
+            return typeof f.action!=='string' && f.action===f.elements.namedItem('action') &&
+                new URL(f.getAttribute('action'),location.href).pathname==='/wp-admin/admin-post.php';
+        }"""), "Regression fixture must actually contain the WordPress action-name collision"
         expect(page.locator("#wpi-core-quick-result")).to_contain_text("11 / 11 recorded")
         assert not posts
         for i in range(1,7):
@@ -83,6 +89,8 @@ with sync_playwright() as p:
                 html=(paused if started[0] else idle).replace(origin,local_origin).encode()
                 self.send_response(200);self.send_header("Content-Type","text/html; charset=utf-8");self.send_header("Content-Length",str(len(html)));self.end_headers();self.wfile.write(html)
             def do_POST(self):
+                if self.path!="/wp-admin/admin-post.php":
+                    self.send_error(404);return
                 size=int(self.headers.get("Content-Length","0"))
                 if size>65536:self.send_error(400);return
                 body=self.rfile.read(size).decode("utf-8",errors="replace");posts.append(body)
@@ -111,7 +119,7 @@ with sync_playwright() as p:
             assert bool(parse_qs(posts[0]).get("wpi_auto_token"))==automatic
             if automatic:
                 expect(page.locator("#wpi-core-auto-status")).to_contain_text("Another request is running")
-                assert len(posts)==2 and "core_audit_continue" in posts[1]
+                assert len(posts)==2 and "core_audit_continue" in posts[1] and 'name="action"' in posts[1] and 'wpi_run_diagnostics' in posts[1]
                 page.reload()
                 expect(page.locator("#wpi-core-auto")).to_be_visible()
                 assert len(posts)==2,"Reload must not rearm the completed start token"
@@ -122,4 +130,4 @@ with sync_playwright() as p:
         finally:
             page.close();server.shutdown();server.server_close();thread.join(timeout=3)
     browser.close()
-print("PASS: 3 fourth-stage manual layouts and 2 explicit automatic/manual start cases; no-progress, busy, one-use token and ordinary reload verified.")
+print("PASS: 3 fourth-stage manual layouts and 2 explicit automatic/manual start cases; exact WordPress endpoint, action-name collision, no-progress, busy, one-use token and ordinary reload verified.")

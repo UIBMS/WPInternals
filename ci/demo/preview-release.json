@@ -1,9 +1,9 @@
 {
   "target": {
-    "version": "0.0.30",
-    "source_commit": "769a005cd946df7b929ab34acce6dc2ca9faf907",
-    "plugin_tree": "ae5cc47f019b0115fde305ce45f9ea3dfe7244b3",
-    "sha256": "7ff78b48c7fbb94dea919859d1086913a76c5100da6440383b001b228a24b950"
+    "version": "0.0.31",
+    "source_commit": "1d3ee9e8e30f5051f2cc1a9585cbe3e2fcee71c0",
+    "plugin_tree": "ecd404c6a6ae9e1c874decabde906bbc12a7ce3a",
+    "sha256": "496a4ed1780142f7d7aa0c0be84d911effe81ab684262e2eacec371a0bfb7ede"
   },
   "recovery": {
     "0.0.6": "0ec57e95b05e7630b579577166199e96119dc34fac4a3f39fcc5314e7274a60e",
@@ -29,6 +29,7 @@
     "0.0.26": "f6907af75f3dd791bc1ebe7485da6fcd95a1de5323c712e1d268f9bfe546ed31",
     "0.0.27": "1197469ff357d561e0d74935bfa46e5a45ea78aed9fa84d9081a9037017c28ce",
     "0.0.28": "0f0fb90f2a6d1c449d79bd7f66bbddd17c6d0f15110e13dc1e9f0e5a1d41e16e",
-    "0.0.29": "0f4d20bc2ce06f4a74ec2711964ecb027f7969e3de96ec988677da6cb0328d55"
+    "0.0.29": "0f4d20bc2ce06f4a74ec2711964ecb027f7969e3de96ec988677da6cb0328d55",
+    "0.0.30": "7ff78b48c7fbb94dea919859d1086913a76c5100da6440383b001b228a24b950"
   }
 }
