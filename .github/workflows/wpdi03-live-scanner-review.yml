@@ -2,7 +2,7 @@ name: WPDI-03 live browser scanner reproduction
 on:
   push:
     branches: ['wpdi/03-live-scanner-review']
-    paths: ['.github/workflows/wpdi03-live-scanner-review.yml','ci/demo/wpdi03-live-scanner-review.py']
+    paths: ['.github/workflows/wpdi03-live-scanner-review.yml','ci/demo/wpdi03-transport-probe.py']
 permissions:
   contents: read
 concurrency:
@@ -30,4 +30,4 @@ jobs:
           WP_LOGIN_PASSWORD: ${{ secrets.USER_PASSWORD }}
           WP_LOGIN_EMAIL: ${{ secrets.USER_EMAIL }}
         run: |
-          "$RUNNER_TEMP/wpi-live/bin/python" ci/demo/wpdi03-live-scanner-review.py
+          "$RUNNER_TEMP/wpi-live/bin/python" ci/demo/wpdi03-transport-probe.py
