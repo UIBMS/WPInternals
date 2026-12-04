@@ -37,7 +37,7 @@ final class EvidenceText
         'survey_links'=>'Unfollowed symbolic links',
         'survey_special'=>'Unopened special entries',
         'survey_unverified'=>'Unverified observations',
-        'survey_hashed'=>'Files with SHA-256 fingerprints',
+        'survey_hashed'=>'Files with SHA-256 based fingerprints',
         'survey_hash_unverified'=>'Unavailable file fingerprints',
         'survey_bytes'=>'Bytes read for local fingerprints',
         'survey_complete'=>'Core filesystem survey complete',

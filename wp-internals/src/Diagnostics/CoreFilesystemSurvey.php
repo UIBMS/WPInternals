@@ -13,6 +13,8 @@ final class CoreFilesystemSurvey
     const MAX_DIR_ENTRIES=4000;
     const MAX_SNAPSHOT_BYTES=1200000;
     const MAX_HASH_BYTES=268435456;
+    const MAX_LARGE_FILE=67108864;
+    const CHUNK_BYTES=4194304;
     const MAX_DETAILS=1000;
     const ROOT_FILES=array('index.php','license.txt','readme.html','xmlrpc.php','wp-activate.php','wp-blog-header.php','wp-comments-post.php','wp-config-sample.php','wp-cron.php','wp-links-opml.php','wp-load.php','wp-login.php','wp-mail.php','wp-settings.php','wp-signup.php','wp-trackback.php');
     const CORE_DIRS=array('wp-admin','wp-includes');
@@ -78,7 +80,7 @@ final class CoreFilesystemSurvey
         $root=self::root();$st=$root===null?null:self::stat($root);
         return array('format'=>self::FORMAT,'scan_id'=>$id,'version'=>$version,'locale'=>$locale,'started_at'=>gmdate('Y-m-d H:i:s'),
             'root_identity'=>$st===null?null:self::identity($st),'queue'=>array('.'),'dir_index'=>0,'pending'=>null,'offset'=>0,'dir_token'=>null,
-            'records'=>array(),'record_bytes'=>0,'visited'=>0,'bytes'=>0,'excluded'=>0,'unverified'=>0,'inventory_complete'=>true,'reason'=>null,'phase'=>'survey');
+            'large'=>null,'records'=>array(),'record_bytes'=>0,'visited'=>0,'bytes'=>0,'excluded'=>0,'unverified'=>0,'inventory_complete'=>true,'reason'=>null,'phase'=>'survey');
     }
     private static function incomplete(array &$w,string $reason): void
     {
@@ -110,11 +112,40 @@ final class CoreFilesystemSurvey
             return array($hash,$bytes);
         }finally{fclose($h);}
     }
+    /** Larger files use a domain-separated SHA-256 fingerprint of fixed-size
+     * chunk hashes, not the ordinary SHA-256 of the entire file. Persist only
+     * the bounded cursor, metadata token and chunk hashes. Never serialize a
+     * PHP hash context or hold a file handle across requests. */
+    private static function largeDigest(array &$w,string $root,string $relative,string $path,array $before,int &$sliceBytes): ?string
+    {
+        $size=$before['size'];$token=hash('sha256',implode(':',array($before['dev'],$before['ino'],$before['mode'],$size,$before['mtime'],$before['ctime'],$before['uid'],$before['gid'])));
+        $pending=$w['large']??null;
+        if($pending!==null&&($pending['path']!==$relative||$pending['token']!==$token||$pending['size']!==$size)){$w['large']=null;return null;}
+        if($size>self::MAX_LARGE_FILE||$size<1||$size-($pending['offset']??0)>self::MAX_HASH_BYTES-$w['bytes']){$w['large']=null;return null;}
+        if($pending===null)$pending=array('path'=>$relative,'size'=>$size,'token'=>$token,'offset'=>0,'hashes'=>array());
+        $length=min(self::CHUNK_BYTES,$size-$pending['offset']);
+        if($length<1){$w['large']=null;return null;}
+        if($length>CoreIntegrityScan::MAX_SLICE_BYTES-$sliceBytes){$w['large']=$pending;return 'defer';}
+        if(realpath($path)!==$path||!is_readable($path)||self::location($root,$relative)!==$path||!self::same($before,self::stat($path))){$w['large']=null;return null;}
+        $h=@fopen($path,'rb');if(!$h){$w['large']=null;return null;}
+        try{
+            $opened=fstat($h);
+            if(!is_array($opened)||!self::same($before,$opened)||($opened['mode']&0170000)!==0100000||fseek($h,$pending['offset'],SEEK_SET)!==0){$w['large']=null;return null;}
+            $ctx=hash_init('sha256');$bytes=hash_update_stream($ctx,$h,$length);$hash=hash_final($ctx);
+            $w['bytes']+=max(0,(int)$bytes);$sliceBytes+=max(0,(int)$bytes);
+            $after=fstat($h);
+            if($bytes!==$length||!is_array($after)||!self::same($before,$after)||!self::same($before,self::stat($path))||self::location($root,$relative)!==$path||realpath($path)!==$path){$w['large']=null;return null;}
+            $pending['offset']+=$bytes;$pending['hashes'][]=$hash;
+            if($pending['offset']<$size){$w['large']=$pending;return 'defer';}
+            $w['large']=null;
+            return 'seg1:'.hash('sha256','WPDI02:SEG1:'.$size.':'.implode('',$pending['hashes']));
+        }finally{fclose($h);}
+    }
     /** Observe a single safe relative entry. No owner/group IDs or absolute paths retained. */
     private static function observe(array &$w,string $root,array $rootStat,string $relative,int &$sliceBytes): string
     {
         $path=self::location($root,$relative);$s=$path===null?null:self::stat($path);
-        if($s===null){++$w['unverified'];self::incomplete($w,'entry_unavailable');return self::put($w,$relative,array('unknown',null,0,null))?'done':'stop';}
+        if($s===null){$w['large']=null;++$w['unverified'];self::incomplete($w,'entry_unavailable');return self::put($w,$relative,array('unknown',null,0,null))?'done':'stop';}
         $kind=self::kind($s);$mode=$s['mode']&07777;$flags=0;$hash=null;
         if($kind!=='symlink'&&$kind!=='special'){
             if(is_readable($path))$flags|=self::FLAG_READABLE;
@@ -126,16 +157,22 @@ final class CoreFilesystemSurvey
             }
         }
         if($kind==='file'){
-            $totalRemaining=self::MAX_HASH_BYTES-$w['bytes'];
-            if($s['size']>$totalRemaining||$totalRemaining<=0){$flags|=self::FLAG_HASH_UNKNOWN;}
-            else{
-                list($hash,$bytes)=self::digest($root,$relative,$path,$s,min(CoreIntegrityScan::MAX_SLICE_BYTES-$sliceBytes,$totalRemaining));
+            if($s['size']>CoreIntegrityScan::MAX_FILE_BYTES||($w['large']??null)!==null){
+                $hash=self::largeDigest($w,$root,$relative,$path,$s,$sliceBytes);
                 if($hash==='defer')return 'defer';
-                $w['bytes']+=$bytes;$sliceBytes+=$bytes;
                 if($hash===null)$flags|=self::FLAG_HASH_UNKNOWN;
+            }else{
+                $totalRemaining=self::MAX_HASH_BYTES-$w['bytes'];
+                if($s['size']>$totalRemaining||$totalRemaining<=0){$flags|=self::FLAG_HASH_UNKNOWN;}
+                else{
+                    list($hash,$bytes)=self::digest($root,$relative,$path,$s,min(CoreIntegrityScan::MAX_SLICE_BYTES-$sliceBytes,$totalRemaining));
+                    if($hash==='defer')return 'defer';
+                    $w['bytes']+=$bytes;$sliceBytes+=$bytes;
+                    if($hash===null)$flags|=self::FLAG_HASH_UNKNOWN;
+                }
             }
         }elseif($kind==='symlink'||$kind==='special'){
-            self::incomplete($w,'unfollowed_entry');++$w['unverified'];
+            $w['large']=null;self::incomplete($w,'unfollowed_entry');++$w['unverified'];
         }
         if(!self::same($s,self::stat($path))||self::location($root,$relative)!==$path){
             ++$w['unverified'];self::incomplete($w,'entry_changed');
@@ -196,7 +233,7 @@ final class CoreFilesystemSurvey
         if(strlen((string)json_encode($w,JSON_UNESCAPED_SLASHES))>1900000){
             self::incomplete($w,'snapshot_limit');$w['phase']='complete';$w['pending']=null;$w['queue']=array();
         }
-        if($w['phase']==='complete'){$w['pending']=null;$w['queue']=array();}
+        if($w['phase']==='complete'){$w['pending']=null;$w['queue']=array();$w['large']=null;}
         return $w;
     }
     public static function summarize(array $w,?array $baseline): array
@@ -218,13 +255,18 @@ final class CoreFilesystemSurvey
                 if($flags&self::FLAG_OWNER_UNKNOWN)$reasons[]='owner_unknown';
                 if($kind==='file'){if(is_string($digest))++$counts['survey_hashed'];else{++$counts['survey_hash_unverified'];$reasons[]='hash_unverified';}}
             }else $reasons[]=$kind;
-            if($reasons){++$issueTotal;if(count($issues)<self::MAX_DETAILS)$issues[$path]=array($kind,$mode,$reasons);}
+            if($reasons){++$issueTotal;$issues[$path]=array($kind,$mode,$reasons);}
         }
+        uasort($issues,static function($a,$b){
+            $rank=static function($row){$r=$row[2];if(in_array('world_write',$r,true))return 0;if(array_intersect($r,array('unknown','unreadable','hash_unverified','symlink','special')))return 1;return 2;};
+            return $rank($a)<=>$rank($b);
+        });
+        $issues=array_slice($issues,0,self::MAX_DETAILS,true);
         $inventoryComplete=!empty($w['inventory_complete'])&&$w['phase']==='complete';
         $complete=$inventoryComplete&&$counts['survey_unverified']===0&&$counts['survey_hash_unverified']===0&&$counts['paths_unreadable']===0;
         $changes=array();$changeCounts=array('added'=>0,'removed'=>0,'content'=>0,'mode'=>0,'type'=>0,'access'=>0);$changeTotal=0;
         $comparison='no_baseline';
-        $compatible=is_array($baseline)&&($baseline['format']??null)===self::FORMAT&&($baseline['version']??null)===$w['version']&&($baseline['locale']??null)===$w['locale']&&($baseline['root_identity']??null)===$w['root_identity']&&($baseline['scan_id']??null)!==$w['scan_id']&&!empty($baseline['complete'])&&is_array($baseline['records']??null);
+        $compatible=is_string($w['version'])&&is_string($w['locale'])&&is_array($baseline)&&($baseline['format']??null)===self::FORMAT&&($baseline['version']??null)===$w['version']&&($baseline['locale']??null)===$w['locale']&&($baseline['root_identity']??null)===$w['root_identity']&&($baseline['scan_id']??null)!==$w['scan_id']&&!empty($baseline['complete'])&&is_array($baseline['records']??null);
         if($compatible){
             $comparison=$complete?'complete':'partial';
             foreach($w['records'] as $path=>$row){

@@ -78,7 +78,7 @@ $rows=array_column(Service::read()['findings'],null,'check_id');
 foreach(CoreAudit::CATEGORIES as $check)wpdi_expect(isset($rows[$check]),'All thirteen latest stored '.$check);
 wpdi_expect($requests===4,'One request per explicit deep external stage');
 $firstFileReport=$reports->get('file_latest');$firstFileBaseline=$reports->get('file_baseline');
-wpdi_expect(is_array($firstFileReport)&&$firstFileReport['complete']&&$firstFileReport['counts']['survey_hashed']>125&&$firstFileReport['comparison']==='no_baseline'&&$firstFileBaseline['scan_id']===$id,'Deep survey establishes a complete baseline: '.json_encode(array('complete'=>$firstFileReport['complete']??null,'reason'=>$firstFileReport['reason']??null,'counts'=>$firstFileReport['counts']??null)));
+wpdi_expect(is_array($firstFileReport)&&$firstFileReport['complete']&&$firstFileReport['counts']['survey_hashed']>125&&$firstFileReport['comparison']==='no_baseline'&&$firstFileBaseline['scan_id']===$id,'Deep survey establishes a complete baseline: '.json_encode(array('complete'=>$firstFileReport['complete']??null,'reason'=>$firstFileReport['reason']??null,'counts'=>$firstFileReport['counts']??null,'unverified_paths'=>array_slice(array_keys(array_filter($firstFileReport['issues']??array(),static function($row){return in_array('hash_unverified',$row[2],true);})),0,5))));
 wpdi_expect($rows['core.audit_permissions']['source']==='core_filesystem_survey','Recursive permissions finding persisted');
 $finishFileSurvey=static function()use($reports){
     $session=$reports->get('session');$id=$session['scan_id'];$steps=0;

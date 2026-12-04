@@ -46,8 +46,28 @@ try{
     fexpect(!$partial['complete']&&$partial['comparison']==='partial'&&$partial['change_counts']['removed']===0&&$partial['counts']['survey_links']===1,'Unfollowed link and incomplete absence not removal');
     fexpect(!isset($partial['changes']['wp-includes/link/private.php']),'No symlink traversal');
     unlink($root.'/wp-includes/link');
-    $h=fopen($root.'/wp-includes/oversize.php','wb');ftruncate($h,8388609);fclose($h);
-    $large=Survey::summarize(runSurvey(str_repeat('f',32)),null);
+    $h=fopen($root.'/wp-includes/segmented.php','wb');ftruncate($h,8388609);fclose($h);
+    $w=Survey::start(str_repeat('f',32),'6.4.3','en_US');$sawChunk=false;
+    for($i=0;$i<150&&$w['phase']==='survey';++$i){
+        $prior=$w['bytes'];$w=json_decode(json_encode(Survey::slice($w)),true);
+        fexpect($w['bytes']-$prior<=8388609,'Segmented read remains within slice budget');
+        if(is_array($w['large']??null))$sawChunk=true;
+    }
+    $seg=Survey::summarize($w,null);$segBase=Survey::baseline($w,$seg);
+    fexpect($sawChunk&&$seg['complete']&&strpos($w['records']['wp-includes/segmented.php'][3],'seg1:')===0,'Large file fingerprint resumes across slices');
+    $h=fopen($root.'/wp-includes/segmented.php','r+b');fseek($h,8388608);fwrite($h,'x');fclose($h);
+    $changed=Survey::summarize(runSurvey(str_repeat('2',32)),$segBase);
+    fexpect($changed['complete']&&in_array('content',$changed['changes']['wp-includes/segmented.php']??array(),true),'Segmented content difference detected');
+    // A changed file during a segmented read cannot become a verified fingerprint.
+    $w=Survey::start(str_repeat('3',32),'6.4.3','en_US');
+    for($i=0;$i<150&&$w['phase']==='survey'&&!is_array($w['large']??null);++$i)$w=Survey::slice($w);
+    fexpect(is_array($w['large']??null),'Pending large fingerprint exists');
+    $h=fopen($root.'/wp-includes/segmented.php','ab');fwrite($h,'changed-during-scan');fclose($h);
+    for($i=0;$i<150&&$w['phase']==='survey';++$i)$w=Survey::slice($w);
+    fexpect(!Survey::summarize($w,null)['complete'],'Changed segmented file remains unverified');
+    unlink($root.'/wp-includes/segmented.php');
+    $h=fopen($root.'/wp-includes/oversize.php','wb');ftruncate($h,Survey::MAX_LARGE_FILE+1);fclose($h);
+    $large=Survey::summarize(runSurvey(str_repeat('4',32)),null);
     fexpect(!$large['complete']&&$large['counts']['survey_hash_unverified']===1,'Oversized file unverified, not read');
     $w=Survey::start(str_repeat('1',32),'6.4.3','en_US');$w['root_identity']=str_repeat('0',64);$w=Survey::slice($w);
     fexpect($w['phase']==='complete'&&!Survey::summarize($w,null)['complete'],'Changed root invalidates observation');
