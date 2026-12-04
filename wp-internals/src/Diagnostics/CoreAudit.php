@@ -257,8 +257,8 @@ final class CoreAudit implements Check
                     $users=self::boundedInt(get_user_count(),0,PHP_INT_MAX);
                     if ($users!==null) $e['network_user_count']=$users;
                 }
-                if (function_exists('plugin_basename') && function_exists('is_plugin_active_for_network')) {
-                    $e['network_plugin_active']=is_plugin_active_for_network('wp-internals/wp-internals.php');
+                if (function_exists('is_plugin_active_for_network')) {
+                    $e['network_plugin_active']=is_plugin_active_for_network(plugin_basename(dirname(__DIR__,2).'/wp-internals.php'));
                 }
                 if (function_exists('is_main_site')) $e['network_main_site']=is_main_site();
                 $reg=get_site_option('registration','none');
