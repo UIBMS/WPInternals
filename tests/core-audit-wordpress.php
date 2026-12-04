@@ -52,7 +52,30 @@ wpdi_expect($requests===0,'Quick groups no explicit external requests');
 $quick=$reports->get('quick_latest');wpdi_expect($quick['recorded']===11&&$quick['intended']===11&&in_array($quick['state'],array('complete','partial'),true),'Independent Quick check summary records all intended categories');
 $rows=array_column(Service::read()['findings'],null,'check_id');
 foreach(array_merge(CoreAudit::QUICK_A,CoreAudit::QUICK_B) as $id)wpdi_expect(isset($rows[$id]),'Quick finding stored '.$id);
-wpdi_expect(Service::run('core_audit_custom','core.audit_security')==='saved','Custom local selection');
+wpdi_expect(Service::run('core_audit_custom','core.audit_security')==='saved','Custom advanced local selection');
+$securityBefore=$reports->get('security_latest');
+wpdi_expect(is_array($securityBefore)&&$securityBefore['format']===1&&$requests===0,'Local security report saved without HTTP');
+$securityFixture=wp_insert_user(array('user_login'=>'wpi_private_security_fixture','user_pass'=>wp_generate_password(24),'user_email'=>'wpi-security-fixture@example.invalid','role'=>'subscriber'));
+wpdi_expect(!is_wp_error($securityFixture),'Disposable security account created');
+$fixtureUser=new WP_User($securityFixture);$fixtureUser->add_cap('manage_options',true);$fixtureUser->add_cap('edit_users',false);
+add_user_meta($securityFixture,'session_tokens',array('PRIVATE_SESSION_FIXTURE'=>array('expiration'=>1)));
+add_user_meta($securityFixture,'_application_passwords',array(array('password'=>'PRIVATE_PASSWORD_HASH_FIXTURE')));
+try{
+    wpdi_expect(Service::run('core_audit_custom','core.audit_roles')==='saved','Advanced roles custom selection');
+    $sr=$reports->get('security_latest');$serialized=json_encode($sr);
+    wpdi_expect($sr['members']['security_members_evaluated']>0&&$sr['members']['security_nonadmin_elevated']>=1&&$sr['members']['security_direct_grants']>=1&&$sr['capabilities']['manage_options']>=2,'Stored direct capability evaluated');
+    wpdi_expect($sr['members']['security_session_meta']>=1&&$sr['members']['security_app_meta']>=1,'Presence only observations');
+    foreach(array('PRIVATE_SESSION_FIXTURE','PRIVATE_PASSWORD_HASH_FIXTURE','wpi_private_security_fixture','wpi-security-fixture@example.invalid') as $private)wpdi_expect(strpos($serialized,$private)===false,'Private data excluded');
+    wpdi_expect(Service::run('core_audit_quick')==='saved'&&$reports->get('security_latest')===$sr,'Quick leaves detailed security report intact');
+    wp_set_current_user($securityFixture);
+    wpdi_expect(Service::run('core_audit_custom','core.audit_roles')==='saved'&&!isset(CoreWorkflow::read('security_latest')['detail']),'Manage options without list users cannot read advanced report');
+    wp_set_current_user(get_user_by('login','ci_admin')->ID);
+}finally{
+    wp_set_current_user(get_user_by('login','ci_admin')->ID);
+    require_once ABSPATH.'wp-admin/includes/user.php';
+    wp_delete_user($securityFixture);
+}
+wpdi_expect($requests===0,'Advanced security checks no external requests');
 wpdi_expect(Service::run('core_audit_custom','database.version')==='restricted','Cross-module group rejected');
 wpdi_expect(Service::run('core_audit_deep')==='saved','Deep scan session created');
 $session=$reports->get('session');
@@ -75,7 +98,8 @@ while(CoreWorkflow::active($session)&&$steps++<350){
     $session=$reports->get('session');
     wpdi_expect($session['saved_steps']===$savedSteps+1,'Every successful manual continuation advances its saved step counter');
 }
-wpdi_expect($session['phase']==='complete'&&$steps>5,'Deep session completed in bounded stages');
+wpdi_expect($session['phase']==='complete'&&$steps>5&&$session['completed_stages']===8,'Deep session completed eight bounded stages');
+wpdi_expect(is_array($reports->get('security_latest')),'Deep advanced security stage saved');
 $ir=$reports->get('integrity');$vr=$reports->get('vulnerabilities');
 wpdi_expect(is_array($ir)&&$ir['expected_count']===count($manifest)&&$ir['counts']['matching']===count($manifest)&&$ir['inventory_complete'],'Persisted exact fixture manifest and real core inventory: '.json_encode(array('expected'=>count($manifest),'observed'=>$ir['expected_count']??null,'counts'=>$ir['counts']??null,'inventory_complete'=>$ir['inventory_complete']??null,'inventory_unverified'=>$ir['inventory_unverified']??null,'unexpected_total'=>$ir['unexpected_total']??null)));
 wpdi_expect(is_array($vr)&&$vr['counts']['high']===1&&count($vr['advisories'])===1,'Persisted advisory detail');
@@ -178,6 +202,7 @@ $partialCombined=$reports->get('vulnerabilities');
 wpdi_expect($reports->get('session')['phase']==='complete'&&$partialCombined['partial']&&count($partialCombined['advisories'])===50&&$reports->get('vulnerabilities_previous')===$completedCombined&&$reports->get('vulnerabilities_nvd')===$completedNvd,'Partial report and previous usable reports both retained');
 remove_filter('pre_http_request',$paginated,10);
 $reader=get_user_by('login','wpi_ci_reader');wp_set_current_user($reader->ID);
+wpdi_expect(!isset(CoreWorkflow::read('security_latest')['detail']),'Subscriber cannot read advanced security report');
 wpdi_expect(Service::run('core_audit_quick')==='restricted'&&Service::run('core_audit_custom','core.audit_permissions')==='restricted'&&CoreWorkflow::read('file_latest')===array()&&CoreWorkflow::read('vulnerabilities')===array(),'Subscriber cannot read or run');
 wp_set_current_user(get_user_by('login','ci_admin')->ID);
 wpdi_expect((int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}uibms_diagnostics")===Storage::MAX_ROWS,'Original retention cap preserved');

@@ -26,7 +26,7 @@ function is_plugin_active($p){return true;}
 function get_site_transient($key){return false;}
 class PreviewTheme{public function get($key){return array('Name'=>'Example theme','Description'=>'A clean theme for publishing content.','ThemeURI'=>'https://example.com/theme/')[$key]??'';}}
 function wp_get_themes(){return array('example'=>new PreviewTheme());}
-function current_user_can($cap) { return in_array($cap, array('manage_options','view_site_health_checks'), true); }
+function current_user_can($cap) { return in_array($cap, array('manage_options','view_site_health_checks','list_users'), true); }
 function __($s, $domain) { return $s; }
 function esc_html($s) { return htmlspecialchars((string) $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function esc_html_e($s, $domain) { echo esc_html($s); }
@@ -77,6 +77,11 @@ if($mode==='sample') {
  add_record('runtime.database_advisor','information','runtime_mariadb_maintained',array('major'=>10,'minor'=>11,'patch'=>20,'mariadb_reported'=>true,'reference_date'=>20261203,'community_end'=>20280216));
 }
 $auditState=array();
+if(($argv[3]??'')==='security'){
+    $_GET['wpi_category']='core.audit_security';$_GET['wpi_detail']='security_latest';
+    add_record('core.audit_security','warning','core_security_policy_attention',array('force_ssl_admin'=>true,'security_config_observed'=>true,'security_config_other_read'=>true,'security_policy_complete'=>true));
+    $auditState['detail_key']='security_latest';$auditState['detail']=array('checked_at'=>'2026-12-04 10:00:00','complete'=>true,'policies'=>array('force_ssl_admin'=>true,'security_config_other_read'=>true,'security_cookie_filter'=>false),'roles'=>array('security_roles_examined'=>5,'security_nonadmin_roles'=>1),'members'=>array('security_members_evaluated'=>12,'security_nonadmin_elevated'=>1,'security_session_meta'=>4,'security_app_meta'=>1,'security_members_complete'=>true),'capabilities'=>array('manage_options'=>2,'install_plugins'=>1));
+}
 if(in_array(($argv[3]??''),array('file_permissions','file_changes'),true)){
     $_GET['wpi_category']='core.audit_permissions';
     $_GET['wpi_detail']='file_latest';$_GET['wpi_filter']=$argv[3]==='file_changes'?'changes':'permissions';

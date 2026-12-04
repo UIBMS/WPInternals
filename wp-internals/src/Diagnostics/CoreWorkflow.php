@@ -3,6 +3,7 @@ namespace UIBMS\WPInternals\Diagnostics;
 
 if (!defined('ABSPATH')) { exit; }
 require_once __DIR__.'/CoreAudit.php';
+require_once __DIR__.'/CoreSecurityAudit.php';
 require_once __DIR__.'/CoreReportStore.php';
 require_once __DIR__.'/CoreIntegrityScan.php';
 require_once __DIR__.'/CoreFilesystemSurvey.php';
@@ -13,7 +14,7 @@ require_once __DIR__.'/Storage.php';
 final class CoreWorkflow
 {
     const ACTIONS=array('core_audit_quick','core_audit_custom','core_audit_deep','core_audit_continue','core_audit_cancel','core_audit_refresh','core_audit_provider_probe');
-    const ACTIVE=array('quick_a','quick_b','updates','manifest','hash','inventory','finalize','file_survey','file_finalize','vulnerabilities','vulnerability_nvd');
+    const ACTIVE=array('quick_a','quick_b','security_audit','updates','manifest','hash','inventory','finalize','file_survey','file_finalize','vulnerabilities','vulnerability_nvd');
     private static $reason='storage_unavailable';
     public static function reason(): string { return self::$reason; }
     private static function refused(string $reason): string { self::$reason=$reason;return 'restricted'; }
@@ -71,6 +72,19 @@ final class CoreWorkflow
     private static function unavailableIntegrity(): Finding
     { return new Finding('core.audit_integrity','not_verified','core_audit_integrity_unavailable','wordpress_checksums','site','unknown',array()); }
 
+    /** Separate latest/last-complete slots, even if a later Quick check writes
+     * a smaller category summary. No heavy inspection from a GET. */
+    private static function security(CoreReportStore $reports,?array &$result=null): string
+    {
+        if(!CoreSecurityAudit::allowed())return self::refused('capability');
+        global $wpdb;
+        $result=CoreSecurityAudit::inspect($wpdb);
+        if($result===null)return self::refused('capability');
+        $findings=CoreSecurityAudit::findings($result);
+        $reports->put('security_latest',$result);
+        if($result['complete'])$reports->put('security_usable',$result);
+        return (new Storage($wpdb))->record(static function()use($findings){return $findings;});
+    }
     private static function advance(CoreReportStore $reports,array $session): string
     {
         if (!self::active($session)||!CoreAudit::networkAccess()) return 'restricted';
@@ -85,7 +99,13 @@ final class CoreWorkflow
                 $out=self::collect($first?CoreAudit::QUICK_A:CoreAudit::QUICK_B,$reports,$stats);
                 if ($out!=='saved') return $out;
                 ++$session['completed_stages'];if($stats['unavailable']>0)++$session['unavailable_stages'];
-                return self::commitSession($reports,$session,$first?'quick_b':'updates');
+                return self::commitSession($reports,$session,$first?'quick_b':(!empty($session['security_plan'])?'security_audit':'updates'));
+            case 'security_audit':
+                if(!CoreSecurityAudit::allowed()) { ++$session['completed_stages'];++$session['unavailable_stages'];return self::commitSession($reports,$session,'updates'); }
+                $result=null;$out=self::security($reports,$result);
+                if($out!=='saved')return $out;
+                ++$session['completed_stages'];if(empty($result['complete']))++$session['unavailable_stages'];
+                return self::commitSession($reports,$session,'updates');
             case 'updates':
                 $result=$version!==null&&$locale!==null?CoreIntelligence::updates($version,$locale,$id):null;
                 if ($result!==null) $reports->put('updates',$result);
@@ -270,9 +290,10 @@ final class CoreWorkflow
                     return $out;
                 }
                 if (self::active($session)) return 'busy';
+                if($action==='core_audit_custom'&&in_array($choice,array('core.audit_security','core.audit_roles'),true)&&CoreSecurityAudit::allowed())return self::security($reports);
                 if ($action==='core_audit_custom'&&!in_array($choice,array('core.audit_integrity','core.audit_permissions','core.audit_vulnerabilities'),true)) return self::collect(array($choice),$reports);
                 if (!CoreAudit::networkAccess()) return 'restricted';
-                if ($action==='core_audit_deep') $session=self::newSession('deep','quick_a');
+                if ($action==='core_audit_deep') { $session=self::newSession('deep','quick_a');$session['security_plan']=true; }
                 elseif ($action==='core_audit_refresh') $session=self::newSession('updates','updates');
                 elseif ($choice==='core.audit_permissions') $session=self::newSession('permissions','file_survey');
                 elseif ($choice==='core.audit_integrity') $session=self::newSession('integrity','manifest');
@@ -284,6 +305,7 @@ final class CoreWorkflow
         } catch (\Throwable $e) { return 'restricted'; }
     }
 
+    private static function securitySlots(): array { return CoreReportStore::SECURITY_KEYS; }
     public static function read(string $detail='',string $history=''): array
     {
         if (!current_user_can('manage_options')) return array();
@@ -300,6 +322,7 @@ final class CoreWorkflow
                     $out['detail_key']=$detail;$out['detail']=$reports->get($detail);
                 }
             } elseif ($detail==='cron') { $out['detail_key']='cron';$out['detail']=$reports->get('cron'); }
+            if(CoreSecurityAudit::allowed()&&in_array($detail,self::securitySlots(),true)) { $out['detail_key']=$detail;$out['detail']=$reports->get($detail); }
             if (in_array($history,CoreAudit::CATEGORIES,true)) { $out['history_key']=$history;$out['history']=(new Storage($wpdb))->history($history); }
             return $out;
         } catch (\Throwable $e) { return array(); }
