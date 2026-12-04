@@ -1,0 +1,26 @@
+name: WPDI-02 live error reproduction
+on:
+  push:
+    branches: ['wpdi/02-live-reproduction']
+    paths: ['.github/workflows/wpdi02-live-reproduction.yml','ci/demo/wpdi02-live-reproduction.py']
+permissions:
+  contents: read
+concurrency:
+  group: demo-btcy-eu
+  cancel-in-progress: false
+jobs:
+  reproduce:
+    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/wpdi/02-live-reproduction'
+    runs-on: ubuntu-latest
+    environment: btcy.eu
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reproduce authorized diagnostic operation
+        env:
+          WP_LOGIN_USER: ${{ secrets.USER_NAME }}
+          WP_LOGIN_PASSWORD: ${{ secrets.USER_PASSWORD }}
+          WP_LOGIN_EMAIL: ${{ secrets.USER_EMAIL }}
+        run: python3 ci/demo/wpdi02-live-reproduction.py
