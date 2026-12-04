@@ -7,6 +7,8 @@ require_once __DIR__.'/Core.php';
 require_once __DIR__.'/CoreCronObservation.php';
 
 /** Fixed native observations. No repair, arbitrary filesystem path, SQL or endpoint. */
+require_once __DIR__.'/CoreAccess.php';
+
 final class CoreAudit implements Check
 {
     const CATEGORIES=array(
@@ -29,7 +31,7 @@ final class CoreAudit implements Check
     }
     public function id(): string { return $this->id; }
     public function available(): bool { return current_user_can('manage_options'); }
-    public static function networkAccess(): bool { return !is_multisite() || is_super_admin(); }
+    public static function networkAccess(): bool { return CoreAccess::network(); }
     private static function flag(string $name): bool { return defined($name) && (bool) constant($name); }
     private static function boundedInt($v,int $min,int $max): ?int
     {
@@ -249,7 +251,16 @@ final class CoreAudit implements Check
                 $e=array('multisite_enabled'=>true,'network_admin_access'=>current_user_can('manage_network'),'subdomain_install'=>is_subdomain_install(),'sunrise_configured'=>self::flag('SUNRISE'));
                 if (!is_super_admin()) return $this->result($e,'core_audit_network_restricted','restricted');
                 $e['super_administrator_count']=count(get_super_admins());
-                $e['network_site_count']=(int)get_blog_count();
+                $sites=self::boundedInt(get_blog_count(),0,PHP_INT_MAX);
+                if ($sites!==null) $e['network_site_count']=$sites;
+                if (function_exists('get_user_count')) {
+                    $users=self::boundedInt(get_user_count(),0,PHP_INT_MAX);
+                    if ($users!==null) $e['network_user_count']=$users;
+                }
+                if (function_exists('is_plugin_active_for_network')) {
+                    $e['network_plugin_active']=is_plugin_active_for_network(plugin_basename(dirname(__DIR__,2).'/wp-internals.php'));
+                }
+                if (function_exists('is_main_site')) $e['network_main_site']=is_main_site();
                 $reg=get_site_option('registration','none');
                 $e['network_registration_enabled']=in_array($reg,array('user','blog','all'),true);
                 $quota=self::boundedInt(get_site_option('blog_upload_space',false),0,100000000);

@@ -9,6 +9,7 @@ require_once __DIR__.'/CoreIntegrityScan.php';
 require_once __DIR__.'/CoreFilesystemSurvey.php';
 require_once __DIR__.'/CoreIntelligence.php';
 require_once __DIR__.'/Storage.php';
+require_once __DIR__.'/CoreAccess.php';
 
 /** One explicit, resumable site-local scan; each POST advances one bounded stage. */
 final class CoreWorkflow
@@ -275,6 +276,7 @@ final class CoreWorkflow
             if(!CoreCronProbe::allowed())return self::refused('capability');
             return $action==='core_audit_cron_test_start'?CoreCronProbe::start():CoreCronProbe::cancel($choice);
         }
+        if (!CoreAccess::network() && (in_array($action,array('core_audit_deep','core_audit_continue','core_audit_cancel','core_audit_refresh','core_audit_provider_probe'),true) || ($action==='core_audit_custom' && in_array($choice,CoreAccess::NETWORK_CHECKS,true)))) return self::refused('capability');
         try {
             global $wpdb;
             return (new CoreReportStore($wpdb))->exclusive(static function(CoreReportStore $reports)use($action,$choice,$scanId){
@@ -304,7 +306,7 @@ final class CoreWorkflow
                     $reports->put('quick_latest',$quick);
                     return $out;
                 }
-                if (self::active($session)) return 'busy';
+                if (CoreAccess::network() && self::active($session)) return 'busy';
                 if($action==='core_audit_custom'&&in_array($choice,array('core.audit_security','core.audit_roles'),true)&&CoreSecurityAudit::allowed())return self::security($reports);
                 if ($action==='core_audit_custom'&&!in_array($choice,array('core.audit_integrity','core.audit_permissions','core.audit_vulnerabilities'),true)) return self::collect(array($choice),$reports);
                 if (!CoreAudit::networkAccess()) return 'restricted';
@@ -353,7 +355,7 @@ final class CoreWorkflow
                 require_once __DIR__.'/CoreCronProbe.php';$out['cron_probe']=CoreCronProbe::read();
             }
             if(CoreSecurityAudit::allowed()&&in_array($detail,self::securitySlots(),true)) { $out['detail_key']=$detail;$out['detail']=$reports->get($detail); }
-            if (in_array($history,CoreAudit::CATEGORIES,true)) { $out['history_key']=$history;$out['history']=(new Storage($wpdb))->history($history);if(!CoreSecurityAudit::allowed())$out['history']=array_values(array_filter($out['history'],static function($row){return ($row['source']??'')!=='core_security_audit';})); }
+            if (in_array($history,CoreAudit::CATEGORIES,true)) { $out['history_key']=$history;$out['history']=(new Storage($wpdb))->history($history);$out['history']=array_values(array_filter($out['history'],array(CoreAccess::class,'visible'))); }
             return $out;
         } catch (\Throwable $e) { return array(); }
     }

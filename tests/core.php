@@ -26,6 +26,7 @@ function expect_core($ok, $message) {
     if (!$ok) { fwrite(STDERR, 'FAIL: ' . $message . PHP_EOL); exit(1); }
 }
 function get_bloginfo($key) { return '6.4.3'; }
+function is_multisite() { return false; }
 function get_locale() { return 'en_US'; }
 function get_site_transient($key) { expect_core($key === 'update_core', 'Only core update cache'); return $GLOBALS['cached']; }
 function wp_is_using_https() { return $GLOBALS['https']; }
