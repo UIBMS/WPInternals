@@ -42,6 +42,8 @@ $bad=$snap;$bad['findings']=array_reverse($rows);
 expect_auto(!State::snapshot($bad,'wordpress'),'Wrong check order rejected');
 $bad=$snap;$bad['context']='web';
 expect_auto(!State::snapshot($bad,'wordpress'),'No false interactive context');
+expect_auto(State::conditionKey('php','runtime.lifecycle','cli')!==State::conditionKey('php','runtime.lifecycle','cron'),'PHP suppression scoped to execution context');
+expect_auto(State::conditionKey('wordpress','core.audit_version','cli')===State::conditionKey('wordpress','core.audit_version','cron'),'Context-independent cached update condition deduplicated');
 $warning=$rows[0];$previous=null;
 list($previous,$fresh)=Notifications::change($previous,$warning,true);expect_auto($fresh,'First issue notifies');
 list($previous,$fresh)=Notifications::change($previous,$warning,true);expect_auto(!$fresh,'Unchanged issue suppressed');
