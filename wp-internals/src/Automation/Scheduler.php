@@ -10,6 +10,9 @@ final class Scheduler
 {
     const HOOK='uibms_wpi_automation_dispatch';
     const DIGEST='uibms_wpi_automation_digest';
+    const MAX_CALLBACK_QUERIES=200;
+    const MAX_CALLBACK_MS=2000;
+    const MAX_CALLBACK_MEMORY=8388608;
     private static function store(): Store { global $wpdb;return new Store($wpdb); }
     private static function hook(string $kind): string {return $kind==='event'?self::HOOK:self::DIGEST;}
     private static function retired(string $kind): string {return $kind==='event'?'retired':'retired_digest';}
@@ -153,10 +156,17 @@ final class Scheduler
     public static function dispatch($token): string
     {
         $context=Collector::context();
+        global $wpdb;
+        $started=hrtime(true);$queries=$wpdb->num_queries;$memory=memory_get_usage();
+        $withinBudget=static function()use($wpdb,$started,$queries,$memory){
+            return (hrtime(true)-$started)/1000000<self::MAX_CALLBACK_MS
+                &&$wpdb->num_queries-$queries<self::MAX_CALLBACK_QUERIES
+                &&memory_get_usage()-$memory<self::MAX_CALLBACK_MEMORY;
+        };
         if($context===null||!State::validToken($token))return 'restricted';
         try{
             if(!Store::initialized())return 'restricted';
-            return self::store()->exclusive(static function(Store $store)use($token,$context){
+            return self::store()->exclusive(static function(Store $store)use($token,$context,$withinBudget){
                 $s=$store->load();$now=time();
                 if(!self::matches($s,'event',$token,$now)||!self::retire($store,$s,'event'))return 'restricted';
                 $id=State::due($s,$now);
@@ -171,9 +181,11 @@ final class Scheduler
                 $store->save($s);
                 $grant=$p;
                 global $wpdb;
-                $result=Collector::exclusive($wpdb,static function(callable $owned)use($wpdb,$store,&$s,$id,$grant,$context,$now){
+                $result=Collector::exclusive($wpdb,static function(callable $owned)use($wpdb,$store,&$s,$id,$grant,$context,$now,$withinBudget){
+                    if(!$withinBudget())return 'failed';
                     if(!$owned()||!$store->owns()||!Grant::valid($grant))return 'restricted';
                     try{$rows=Collector::collect($wpdb,$id,$grant);}catch(\Throwable $e){return 'failed';}
+                    if(!$withinBudget())return 'failed';
                     if(!$owned()||!$store->owns()||!Grant::valid($grant))return 'restricted';
                     $snapshot=array('run'=>State::token(),'context'=>$context,'at'=>time(),'findings'=>$rows);
                     if(!State::snapshot($snapshot,$id))return 'failed';
