@@ -39,6 +39,7 @@ function get_intermediate_image_sizes(){return array('thumbnail','medium');}
 function wp_is_recovery_mode(){return false;}
 function wp_using_ext_object_cache(){return false;}
 function rest_url(){throw new RuntimeException('No REST request');}
+function wp_get_schedules(){return array('twicedaily'=>array('interval'=>43200),'minute'=>array('interval'=>60));}
 function _get_cron_array(){return array(time()-600=>array('wp_version_check'=>array('key'=>array('schedule'=>'twicedaily','interval'=>43200,'args'=>array('PRIVATE_CRON_ARG'))),'private_custom_hook'=>array('a'=>array('schedule'=>'minute','interval'=>30,'args'=>array('PRIVATE_CRON_ARG')),'b'=>array('schedule'=>false,'args'=>array()))));}
 function wp_strip_all_tags($s,$remove=false){return strip_tags($s);}
 function wp_check_invalid_utf8($s,$strip=false){return preg_match('//u',$s)?$s:'';}
@@ -84,6 +85,8 @@ aexpect($sec['status']==='warning'&&json_decode($sec['evidence'],true)['auth_dup
 $cron=new CoreAudit('core.audit_cron');$cr=$cron->run()->data();$ce=json_decode($cr['evidence'],true);
 aexpect($ce['scheduled_events']===3&&$ce['overdue_events']===3&&$ce['same_hook_time_events']===1&&$ce['very_frequent_events']===1,'Cron metrics');
 aexpect(count($cron->cronDetails())===1&&strpos(json_encode($cron->cronDetails()),'PRIVATE_CRON')===false,'Only core hook metadata retained');
+$ctx=$cron->cronObservation();aexpect($ctx['due_events']===3&&$ctx['overdue_recurring']===2&&$ctx['oldest_overdue_seconds']>=600&&$ctx['interval_mismatches']===1&&$ctx['schedule_reference_available'],'Cron execution context counts');
+aexpect(strpos(json_encode($ctx),'private_custom_hook')===false&&strpos(json_encode($ctx),'PRIVATE_CRON')===false,'No custom names or arguments in execution context');
 $network=true;
 aexpect((new CoreAudit('core.audit_permissions'))->run()->data()['status']==='restricted','Network filesystem privilege boundary');
 aexpect((new CoreAudit('core.audit_multisite'))->run()->data()['status']==='restricted','Network scope restricted');

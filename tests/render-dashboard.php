@@ -77,6 +77,11 @@ if($mode==='sample') {
  add_record('runtime.database_advisor','information','runtime_mariadb_maintained',array('major'=>10,'minor'=>11,'patch'=>20,'mariadb_reported'=>true,'reference_date'=>20261203,'community_end'=>20280216));
 }
 $auditState=array();
+if(($argv[3]??'')==='cron'){
+    $_GET['wpi_category']='core.audit_cron';$_GET['wpi_detail']='cron';
+    $auditState['detail_key']='cron';$auditState['detail']=array('checked_at'=>'2026-12-04 11:00:00','events'=>array(array('hook'=>'wp_version_check','scheduled_at'=>1760000000,'interval'=>43200,'overdue'=>true)),'execution_context'=>array('scheduler'=>'external_required','lock_state'=>'possibly_stale','lock_age_seconds'=>150,'lock_timeout_seconds'=>60,'due_events'=>3,'overdue_recurring'=>2,'oldest_overdue_seconds'=>900,'invalid_intervals'=>0,'unregistered_schedules'=>1,'interval_mismatches'=>0,'schedule_reference_available'=>true));
+    $auditState['cron_probe']=array('id'=>str_repeat('a',32),'status'=>'pending','requested_at'=>1760000000,'scheduled_at'=>1760000015,'deadline'=>1760000615,'executed_at'=>null);
+}
 if(($argv[3]??'')==='security'){
     $_GET['wpi_category']='core.audit_security';$_GET['wpi_detail']='security_latest';
     add_record('core.audit_security','warning','core_security_policy_attention',array('force_ssl_admin'=>true,'security_config_observed'=>true,'security_config_other_read'=>true,'security_policy_complete'=>true));

@@ -4,6 +4,7 @@ namespace UIBMS\WPInternals\Diagnostics;
 if (!defined('ABSPATH')) { exit; }
 require_once __DIR__.'/Engine.php';
 require_once __DIR__.'/Core.php';
+require_once __DIR__.'/CoreCronObservation.php';
 
 /** Fixed native observations. No repair, arbitrary filesystem path, SQL or endpoint. */
 final class CoreAudit implements Check
@@ -18,6 +19,8 @@ final class CoreAudit implements Check
     const QUICK_B=array('core.audit_cron','core.audit_urls','core.audit_functionality','core.audit_roles','core.audit_multisite');
     private $id;
     private $cronDetails=null;
+    private $cronObservation=null;
+    public function cronObservation(): ?array { return $this->cronObservation; }
     public function cronDetails(): ?array { return $this->cronDetails; }
     public function __construct(string $id)
     {
@@ -68,8 +71,9 @@ final class CoreAudit implements Check
         $cron=function_exists('_get_cron_array')?_get_cron_array():false;
         $core=array('wp_version_check','wp_update_plugins','wp_update_themes','wp_scheduled_delete','wp_scheduled_auto_draft_delete','wp_site_health_scheduled_check','delete_expired_transients','wp_privacy_delete_old_export_files','wp_delete_temp_updater_backups','wp_maybe_auto_update','wp_update_user_counts');
         $metrics=array('scheduled_events'=>0,'recurring_events'=>0,'overdue_events'=>0,'very_frequent_events'=>0,'same_hook_time_events'=>0,'core_events'=>0,'custom_events'=>0,'missing_admin_callbacks'=>0,'cron_sample_complete'=>true);
-        $details=array();
-        if (!is_array($cron)) { $metrics['cron_sample_complete']=false; return array($metrics,$details); }
+        $details=array();$schedules=CoreCronObservation::schedules();
+        $observations=array_merge(CoreCronObservation::context(),array('due_events'=>0,'overdue_recurring'=>0,'oldest_overdue_seconds'=>null,'invalid_intervals'=>0,'unregistered_schedules'=>0,'interval_mismatches'=>0,'schedule_reference_available'=>$schedules!==null));
+        if (!is_array($cron)) { $metrics['cron_sample_complete']=false; return array($metrics,$details,$observations); }
         $now=time(); $slots=0; $groups=0; $started=hrtime(true);
         foreach ($cron as $time=>$hooks) {
             if (++$slots>250 || !is_array($hooks) || !is_numeric($time) || (hrtime(true)-$started)/1000000>180) { $metrics['cron_sample_complete']=false; break; }
@@ -80,20 +84,30 @@ final class CoreAudit implements Check
                     if ($metrics['scheduled_events']>=1000 || (hrtime(true)-$started)/1000000>180 || !is_array($event)) { $metrics['cron_sample_complete']=false; break 3; }
                     ++$metrics['scheduled_events']; ++$same;
                     $overdue=(int)$time<$now-300;
-                    if ($overdue) { ++$metrics['overdue_events']; }
+                    if ((int)$time<=$now)++$observations['due_events'];
+                    if ($overdue) { ++$metrics['overdue_events'];$observations['oldest_overdue_seconds']=max($observations['oldest_overdue_seconds']??0,min(315360000,$now-(int)$time)); }
                     $recurring=isset($event['schedule']) && is_string($event['schedule']) && $event['schedule']!=='';
                     if ($recurring) { ++$metrics['recurring_events']; }
                     $interval=self::boundedInt($event['interval']??null,1,315360000);
                     if ($recurring && $interval!==null && $interval<60) { ++$metrics['very_frequent_events']; }
+                    if($recurring){
+                        if($overdue)++$observations['overdue_recurring'];
+                        if($interval===null)++$observations['invalid_intervals'];
+                        if($schedules!==null){
+                            $registered=$schedules[$event['schedule']]??null;
+                            if(!is_array($registered))++$observations['unregistered_schedules'];
+                            elseif($interval!==null&&self::boundedInt($registered['interval']??null,1,315360000)!==$interval)++$observations['interval_mismatches'];
+                        }
+                    }
                     $isCore=in_array($hook,$core,true);
                     ++$metrics[$isCore?'core_events':'custom_events'];
-                    if (!has_action($hook)) { ++$metrics['missing_admin_callbacks']; }
+                    if ($hook!=='uibms_wpi_cron_probe'&&!has_action($hook)) { ++$metrics['missing_admin_callbacks']; }
                     if ($isCore && count($details)<100) { $details[]=array('hook'=>$hook,'scheduled_at'=>(int)$time,'interval'=>$recurring?$interval:null,'overdue'=>$overdue); }
                 }
                 if ($same>1) { $metrics['same_hook_time_events']+=$same-1; }
             }
         }
-        return array($metrics,$details);
+        return array($metrics,$details,$observations);
     }
 
     public function run(): Finding
@@ -173,7 +187,7 @@ final class CoreAudit implements Check
                 $attention=($e['registration_enabled']&&$e['default_role_privileged'])||!empty($e['auth_placeholder_constants'])||!empty($e['auth_duplicate_constants']);
                 return $this->result($e,$attention?'core_audit_security_attention':'core_audit_security_observed',$attention?'warning':'information');
             case 'core.audit_cron':
-                list($e,$this->cronDetails)=self::cronInventory();
+                list($e,$this->cronDetails,$this->cronObservation)=self::cronInventory();
                 $e['page_triggered_cron_disabled']=self::flag('DISABLE_WP_CRON');$e['alternate_cron']=self::flag('ALTERNATE_WP_CRON');
                 return $this->result($e,$e['overdue_events']>0?'core_audit_cron_attention':(!$e['cron_sample_complete']?'core_audit_cron_partial':'core_audit_cron_observed'),$e['overdue_events']>0?'warning':(!$e['cron_sample_complete']?'not_verified':'information'));
             case 'core.audit_maintenance':
