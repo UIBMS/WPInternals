@@ -173,6 +173,15 @@ grep -Fq '51 advisory records reported' "$work/wpdi-previous.html"
 grep -Fq 'Recorded response complete within its scope.' "$work/wpdi-previous.html"
 grep -Fq 'wpi-core-report' "$work/wpdi-report.html"
 grep -Fq 'core.audit_vulnerabilities' "$work/wpdi-report.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core&wpi_detail=file_latest&wpi_category=core.audit_permissions" -o "$work/wpdi-files.html"
+grep -Fq 'Core filesystem survey incomplete' "$work/wpdi-files.html"
+grep -Fq 'wp-includes/wpi-ci-file-link' "$work/wpdi-files.html"
+grep -Fq 'Symbolic link not followed' "$work/wpdi-files.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core&wpi_detail=file_usable&wpi_category=core.audit_permissions&wpi_filter=changes" -o "$work/wpdi-file-previous.html"
+grep -Fq 'Core filesystem survey complete within its scope.' "$work/wpdi-file-previous.html"
+grep -Fq 'wp-includes/wpi-ci-file-observation.txt' "$work/wpdi-file-previous.html"
+grep -Fq '>Added<' "$work/wpdi-file-previous.html"
+if grep -Fq 'disposable content fixture' "$work/wpdi-file-previous.html"; then echo 'FAIL: file content exposed'; exit 1; fi
 sample initialized
 cmp -s "$work/baseline.count" "$work/initialized.count" || { echo 'FAIL: initialized storage changes public boot queries' >&2; exit 1; }
 no_dashboard "$work/initialized.html"

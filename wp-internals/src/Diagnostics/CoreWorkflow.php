@@ -127,6 +127,8 @@ final class CoreWorkflow
                 $result=$reports->get('file_latest');
                 if(!is_array($result)||($result['scan_id']??null)!==$id){
                     $result=CoreFilesystemSurvey::summarize($work,$reports->get('file_baseline'));
+                    $sample=(new CoreAudit('core.audit_permissions'))->run()->data();
+                    $result['fixed_path_sample']=json_decode($sample['evidence'],true);
                     $reports->put('file_latest',$result);
                 }
                 if($result['complete']){

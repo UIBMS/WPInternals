@@ -77,6 +77,40 @@ wpdi_expect(is_array($vr)&&$vr['counts']['high']===1&&count($vr['advisories'])==
 $rows=array_column(Service::read()['findings'],null,'check_id');
 foreach(CoreAudit::CATEGORIES as $check)wpdi_expect(isset($rows[$check]),'All thirteen latest stored '.$check);
 wpdi_expect($requests===4,'One request per explicit deep external stage');
+$firstFileReport=$reports->get('file_latest');$firstFileBaseline=$reports->get('file_baseline');
+wpdi_expect(is_array($firstFileReport)&&$firstFileReport['complete']&&$firstFileReport['counts']['survey_hashed']>125&&$firstFileReport['comparison']==='no_baseline'&&$firstFileBaseline['scan_id']===$id,'Deep survey establishes a complete baseline: '.json_encode(array('complete'=>$firstFileReport['complete']??null,'reason'=>$firstFileReport['reason']??null,'counts'=>$firstFileReport['counts']??null)));
+wpdi_expect($rows['core.audit_permissions']['source']==='core_filesystem_survey','Recursive permissions finding persisted');
+$finishFileSurvey=static function()use($reports){
+    $session=$reports->get('session');$id=$session['scan_id'];$steps=0;
+    while(CoreWorkflow::active($session)&&$steps++<350){
+        wpdi_expect(Service::run('core_audit_continue','',$id)==='saved','Advance local survey '.$session['phase']);
+        $session=$reports->get('session');
+    }
+    wpdi_expect($session['phase']==='complete','Local survey finished');
+    return $reports->get('file_latest');
+};
+$fixturePath=ABSPATH.'wp-includes/wpi-ci-file-observation.txt';$fixtureLink=ABSPATH.'wp-includes/wpi-ci-file-link';
+wpdi_expect(!file_exists($fixturePath)&&!is_link($fixtureLink),'Disposable fixture paths unused');
+try{
+    file_put_contents($fixturePath,'disposable content fixture');chmod($fixturePath,0666);
+    wpdi_expect(Service::run('core_audit_custom','core.audit_permissions')==='saved','Standalone local survey starts');
+    $pausedFileSession=$reports->get('session');
+    wpdi_expect($pausedFileSession['mode']==='permissions'&&$pausedFileSession['phase']==='file_survey'&&$reports->get('file_baseline')===$firstFileBaseline,'Paused survey leaves prior baseline unchanged');
+    wpdi_expect(CoreWorkflow::read('file_latest')['detail']===$firstFileReport&&$reports->get('session')===$pausedFileSession,'Reading survey report cannot advance session');
+    wpdi_expect(Service::run('core_audit_cancel','',$pausedFileSession['scan_id'])==='saved'&&$reports->get('file_baseline')===$firstFileBaseline,'Cancelled survey retains baseline');
+    wpdi_expect(Service::run('core_audit_custom','core.audit_permissions')==='saved','Restart local survey');
+    $secondFileReport=$finishFileSurvey();
+    wpdi_expect($secondFileReport['complete']&&$secondFileReport['comparison']==='complete'&&in_array('added',$secondFileReport['changes']['wp-includes/wpi-ci-file-observation.txt']??array(),true)&&in_array('world_write',$secondFileReport['issues']['wp-includes/wpi-ci-file-observation.txt'][2]??array(),true),'Actual added file and other-write observation');
+    $secondBaseline=$reports->get('file_baseline');
+    unlink($fixturePath);wpdi_expect(symlink(WP_CONTENT_DIR,$fixtureLink),'Disposable link created');
+    wpdi_expect(Service::run('core_audit_custom','core.audit_permissions')==='saved','Partial local survey starts');
+    $partialFileReport=$finishFileSurvey();
+    wpdi_expect(!$partialFileReport['complete']&&$partialFileReport['comparison']==='partial'&&$partialFileReport['change_counts']['removed']===0&&isset($partialFileReport['issues']['wp-includes/wpi-ci-file-link'])&&$reports->get('file_baseline')===$secondBaseline&&$reports->get('file_usable')===$secondFileReport,'Incomplete inventory retains complete baseline, does not claim deletion');
+    wpdi_expect($requests===4&&$reports->get('integrity')===$ir&&$reports->get('vulnerabilities')===$vr,'Local survey has no external request or replacement of checksum/advisory reports');
+}finally{
+    if(is_link($fixtureLink))unlink($fixtureLink);
+    if(is_file($fixturePath))unlink($fixturePath);
+}
 for($i=0;$i<12;++$i)wpdi_expect(Service::run('database')==='saved','Other diagnostic run');
 $rows=array_column(Service::read()['findings'],null,'check_id');
 foreach(CoreAudit::CATEGORIES as $check)wpdi_expect(isset($rows[$check]),'Other modules do not hide '.$check);
@@ -139,10 +173,11 @@ $partialCombined=$reports->get('vulnerabilities');
 wpdi_expect($reports->get('session')['phase']==='complete'&&$partialCombined['partial']&&count($partialCombined['advisories'])===50&&$reports->get('vulnerabilities_previous')===$completedCombined&&$reports->get('vulnerabilities_nvd')===$completedNvd,'Partial report and previous usable reports both retained');
 remove_filter('pre_http_request',$paginated,10);
 $reader=get_user_by('login','wpi_ci_reader');wp_set_current_user($reader->ID);
-wpdi_expect(Service::run('core_audit_quick')==='restricted'&&CoreWorkflow::read('vulnerabilities')===array(),'Subscriber cannot read or run');
+wpdi_expect(Service::run('core_audit_quick')==='restricted'&&Service::run('core_audit_custom','core.audit_permissions')==='restricted'&&CoreWorkflow::read('file_latest')===array()&&CoreWorkflow::read('vulnerabilities')===array(),'Subscriber cannot read or run');
 wp_set_current_user(get_user_by('login','ci_admin')->ID);
 wpdi_expect((int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}uibms_diagnostics")===Storage::MAX_ROWS,'Original retention cap preserved');
 wpdi_expect((int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}uibms_core_reports")<=count(CoreReportStore::KEYS),'Bounded backward-compatible report slots');
 wpdi_expect((int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}uibms_core_advisory")<=count(CoreReportStore::ADVISORY_KEYS),'Bounded independent provider slots');
+wpdi_expect((int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}uibms_core_files")<=count(CoreReportStore::FILE_KEYS),'Bounded independent filesystem slots');
 wpdi_expect($reports->get('vulnerabilities_nvd')['counts']['high']===51,'Last usable multi-page NVD report survives outage');
 WP_CLI::success('WPDI: real native categories, persistent scan sessions, reports, cancellation, privacy, advisory outage and cross-module retention.');

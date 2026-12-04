@@ -323,6 +323,14 @@ final class CoreAuditView
         }
         self::tableEnd();
         if(!$rows)echo '<p class="wpi-muted">'.esc_html(__('No retained observations in this view. Review comparison and coverage before drawing conclusions.','wp-internals')).'</p>';
+        if(is_array($r['fixed_path_sample']??null)){
+            echo '<details class="wpi-core-history-row"><summary>'.esc_html(__('Selected installation paths (nonrecursive sample)','wp-internals')).'</summary>';
+            echo '<p class="wpi-muted">'.esc_html(__('The original fixed-path check includes configuration mode metadata and selected content directories without reading their contents.','wp-internals')).'</p>';
+            $sample=array('check_id'=>'core.audit_permissions','status'=>'information','code'=>'core_audit_permission_observed','source'=>'wordpress','scope'=>'site','confidence'=>'limited','evidence'=>json_encode($r['fixed_path_sample']),'measured_at'=>$r['completed_at']??'');
+            self::tableStart(array(__('Measurement','wp-internals'),__('Value','wp-internals'),__('Explanation','wp-internals')));
+            foreach(DiagnosticPresentation::rows($sample) as $row)self::row(array_slice($row,0,3));
+            self::tableEnd();echo '</details>';
+        }
         echo '<p class="wpi-muted">'.esc_html(__('Differences are observations, not proof of compromise. No files or permissions were changed.','wp-internals')).'</p>';
     }
     public static function details(array $state): void

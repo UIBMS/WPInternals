@@ -164,6 +164,7 @@ final class CoreFilesystemSurvey
                 ++$w['unverified'];self::incomplete($w,'directory_unavailable');$w['pending']=null;++$w['dir_index'];$w['offset']=0;continue;
             }
             if($w['pending']===null){
+                if($processed>0&&(hrtime(true)-$start)/1000000>CoreIntegrityScan::MAX_SLICE_MS/2)break;
                 $names=array();$seen=0;
                 try{
                     $it=new \FilesystemIterator($path,\FilesystemIterator::SKIP_DOTS);
@@ -220,7 +221,7 @@ final class CoreFilesystemSurvey
             if($reasons){++$issueTotal;if(count($issues)<self::MAX_DETAILS)$issues[$path]=array($kind,$mode,$reasons);}
         }
         $inventoryComplete=!empty($w['inventory_complete'])&&$w['phase']==='complete';
-        $complete=$inventoryComplete&&$counts['survey_hash_unverified']===0&&$counts['paths_unreadable']===0;
+        $complete=$inventoryComplete&&$counts['survey_unverified']===0&&$counts['survey_hash_unverified']===0&&$counts['paths_unreadable']===0;
         $changes=array();$changeCounts=array('added'=>0,'removed'=>0,'content'=>0,'mode'=>0,'type'=>0,'access'=>0);$changeTotal=0;
         $comparison='no_baseline';
         $compatible=is_array($baseline)&&($baseline['format']??null)===self::FORMAT&&($baseline['version']??null)===$w['version']&&($baseline['locale']??null)===$w['locale']&&($baseline['root_identity']??null)===$w['root_identity']&&($baseline['scan_id']??null)!==$w['scan_id']&&!empty($baseline['complete'])&&is_array($baseline['records']??null);

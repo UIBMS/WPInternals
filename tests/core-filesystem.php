@@ -26,7 +26,7 @@ try{
     for($i=0;$i<150&&$w['phase']==='survey';++$i)$w=json_decode(json_encode(Survey::slice($w)),true);
     $r=Survey::summarize($w,null);$base=Survey::baseline($w,$r);
     fexpect($r['complete']&&$r['comparison']==='no_baseline'&&$r['counts']['survey_hashed']===119,'Complete first snapshot, no fabricated changes');
-    fexpect(!isset($w['records']['wp-config.php'],$w['records']['wp-content/private.php'],$w['records']['private.sql'])&&!isset($w['records']['wp-content']),'Sensitive and non-core scope excluded');
+    fexpect(!isset($w['records']['wp-config.php'])&&!isset($w['records']['wp-content/private.php'])&&!isset($w['records']['private.sql'])&&!isset($w['records']['wp-content']),'Sensitive and non-core scope excluded');
     fexpect(strpos(json_encode($w),'PRIVATE_')===false&&strpos(json_encode($r),$root)===false,'No source contents or absolute paths');
     file_put_contents($root.'/wp-includes/nested/change.php','changed');
     unlink($root.'/wp-includes/nested/remove.php');
