@@ -17,7 +17,13 @@ final class Service
         }
         try {
             global $wpdb;
-            return (new Storage($wpdb))->recent();
+            $result=(new Storage($wpdb))->recent();
+            // Advanced account observations require list_users and, on multisite,
+            // super-admin authority; do not leak them through generic summaries.
+            if(!current_user_can('list_users')||(is_multisite()&&!is_super_admin())) {
+                $result['findings']=array_values(array_filter($result['findings'],static function($row){return ($row['source']??'')!=='core_security_audit';}));
+            }
+            return $result;
         } catch (\Throwable $error) {
             return array('storage' => 'restricted', 'findings' => array());
         }

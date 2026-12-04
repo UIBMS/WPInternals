@@ -43,5 +43,20 @@ class Contract(unittest.TestCase):
         with self.assertRaises(Stop):
             overwrite_link(Page(html.replace(b"package=123",b"package=bad")),"update-plugin")
         self.assertIsNone(overwrite_link(Page(b"<p>Installed</p>"),"update-plugin"))
+    def test_security_report_routes_get_only(self):
+        client = Client()
+        requested = []
+        def read(target, *args, **kwargs):
+            self.assertFalse(args or kwargs)
+            requested.append(target)
+            return b'<div id="wpi-diagnostic-workspace"></div><section id="wpi-core-report">No readable report in this slot.</section>'
+        client.request = read
+        client.verify_security_reports()
+        self.assertEqual(len(requested), 4)
+        self.assertEqual(len(set(requested)), 4)
+        self.assertTrue(all(u.startswith("/wp-admin/admin.php?page=wp-internals&wpi_view=core&") for u in requested))
+        client.request = lambda target: b'<div id="wpi-diagnostic-workspace"></div>'
+        with self.assertRaises(Stop):
+            client.verify_security_reports()
 if __name__ == "__main__":
     unittest.main()
