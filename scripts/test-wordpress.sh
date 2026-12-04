@@ -196,6 +196,11 @@ status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{htt
 [[ "$status" == 403 ]] || { echo 'FAIL: WPDI nonce'; exit 1; }
 status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/wpdi.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_quick' "$post")"
 [[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/wpdi.headers" || { echo 'FAIL: quick group not saved'; exit 1; }
+# Local Custom check must return to the exact selected category.
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/wpdi-url-custom.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_custom&wpi_choice=core.audit_urls' "$post")"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved.*wpi_category=core.audit_urls' "$work/wpdi-url-custom.headers" || { echo 'FAIL: Custom URL selection not retained'; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/wpdi-url-invalid.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_custom&wpi_choice=database.version' "$post")"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=restricted' "$work/wpdi-url-invalid.headers" && ! grep -Eiq '^location: .*wpi_category=' "$work/wpdi-url-invalid.headers" || { echo 'FAIL: invalid custom category was reflected'; exit 1; }
 wp_test eval-file "$root/tests/core-audit-wordpress.php"
 # WPDI-04: GET is inert, authorized POST schedules only the isolated callback.
 cron_url="$dashboard&wpi_view=core&wpi_category=core.audit_cron&wpi_detail=cron"
@@ -271,7 +276,7 @@ if grep -Fq 'disposable content fixture' "$work/wpdi-file-previous.html"; then e
 # Corrective regression: use actual authenticated native and JSON HTTP requests,
 # not just CLI calls. Six bounded local filesystem steps in the disposable site.
 status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/wpdi-local.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_custom&wpi_choice=core.audit_permissions' "$post")"
-[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/wpdi-local.headers" || { echo 'FAIL: local scan HTTP start'; exit 1; }
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved.*wpi_category=core.audit_permissions' "$work/wpdi-local.headers" || { echo 'FAIL: local scan HTTP start'; exit 1; }
 curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core" -o "$work/wpdi-local.html"
 sid="$(sed -nE 's/.*data-scan-id="([a-f0-9]{32})".*/\1/p' "$work/wpdi-local.html" | head -n 1)"
 [[ "$sid" =~ ^[a-f0-9]{32}$ ]] || { echo 'FAIL: no saved local session'; exit 1; }

@@ -226,6 +226,7 @@ jobs:
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-security.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-cron.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-functions.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-core-polish.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-infrastructure.py
       - uses: actions/upload-artifact@v4
         if: always()

@@ -77,6 +77,11 @@ if($mode==='sample') {
  add_record('runtime.database_advisor','information','runtime_mariadb_maintained',array('major'=>10,'minor'=>11,'patch'=>20,'mariadb_reported'=>true,'reference_date'=>20261203,'community_end'=>20280216));
 }
 $auditState=array();
+if(($argv[3]??'')==='core_polish'){
+    $_GET['wpi_category']='core.audit_urls';$_GET['wpi_detail']='integrity';
+    add_record('core.audit_urls','warning','core_audit_url_attention',array('home_url_valid'=>true,'site_url_valid'=>true,'both_urls_https'=>false,'front_page_static'=>true,'front_page_assigned'=>true,'front_page_valid'=>true,'front_page_public'=>false,'posts_page_assigned'=>true,'posts_page_valid'=>true,'posts_page_public'=>true));
+    $auditState['detail_key']='integrity';$auditState['detail']=array('version'=>'7.1.5','expected_count'=>3,'counts'=>array('matching'=>1,'modified'=>1,'missing'=>0,'unverified'=>1),'inventory_complete'=>false,'results'=>array('wp-settings.php'=>'matching','wp-includes/sample.php'=>'modified','wp-admin/sample.php'=>'unverified'),'world_writable'=>array(),'unexpected_total'=>0,'completed_at'=>'2026-12-04 12:00:00');
+}
 if(($argv[3]??'')==='functions'){
     $_GET['wpi_category']='core.audit_functionality';$_GET['wpi_detail']='functions';
     $auditState['detail_key']='functions';
