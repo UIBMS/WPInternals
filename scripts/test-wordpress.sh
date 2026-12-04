@@ -188,6 +188,31 @@ curl -fsS --max-time 30 -b "$work/admin.cookies" "$cron_url" -o "$work/cron-obse
 grep -Fq 'Test callback observed' "$work/cron-observed.html"
 grep -Fq 'Execution delay (seconds)' "$work/cron-observed.html"
 echo 'PASS: actual authorized Cron test POST and isolated native execution; report GET read-only.'
+# WPDI-05: explicit local suite and independent fixed probes; no GET or Quick execution.
+function_url="$dashboard&wpi_view=core&wpi_category=core.audit_functionality&wpi_detail=functions"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$function_url" -o "$work/function-before.html"
+grep -Fq 'Internal function tests' "$work/function-before.html"
+grep -Fq 'Not tested — no readable saved result.' "$work/function-before.html"
+wp_test eval-file "$root/tests/core-functions-wordpress.php" before
+for group in core_audit_function_tests core_audit_cache_test core_audit_media_test; do
+    status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data "action=wpi_run_diagnostics&wpi_group=$group" "$post")"
+    [[ "$status" == 403 ]] || { echo 'FAIL: subscriber functional test'; exit 1; }
+    status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' --data "action=wpi_run_diagnostics&wpi_group=$group&wpi_nonce=invalid" "$post")"
+    [[ "$status" == 403 ]] || { echo 'FAIL: function test nonce'; exit 1; }
+    status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' "$post?action=wpi_run_diagnostics&wpi_group=$group&wpi_nonce=$nonce")"
+    [[ "$status" == 405 ]] || { echo 'FAIL: function test GET'; exit 1; }
+done
+wp_test eval-file "$root/tests/core-functions-wordpress.php" before
+for group in core_audit_function_tests core_audit_cache_test core_audit_media_test; do
+    status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/function.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data "action=wpi_run_diagnostics&wpi_group=$group" "$post")"
+    [[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved.*wpi_detail=functions' "$work/function.headers" || { echo 'FAIL: functional test not saved'; exit 1; }
+done
+wp_test eval-file "$root/tests/core-functions-wordpress.php" after
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$function_url" -o "$work/function-after.html"
+grep -Fq 'JSON round-trip' "$work/function-after.html"
+grep -Fq 'Owned key cleanup verified.' "$work/function-after.html"
+grep -Fq 'Last usable local result' "$work/function-after.html"
+echo 'PASS: real authorized native functionality tests, isolated probes, saved report and inert GET.'
 curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core&wpi_detail=vulnerabilities&wpi_category=core.audit_vulnerabilities" -o "$work/wpdi-report.html"
 grep -Fq '50 advisory records reported' "$work/wpdi-report.html"
 grep -Fq 'A later NVD page was unavailable' "$work/wpdi-report.html"
