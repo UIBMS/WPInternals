@@ -23,25 +23,35 @@ ms_expect($other>0&&$other!==$main&&$super>0&&$admin>0&&$reader>0,'Fixture IDs r
 $networkCalls=0;
 add_filter('pre_http_request',static function()use(&$networkCalls){++$networkCalls;return new WP_Error('wpi_fixture_offline');},PHP_INT_MAX);
 wp_set_current_user($super);
+require_once ABSPATH.'wp-admin/includes/plugin.php';
 ms_expect(is_super_admin()&&current_user_can('manage_options'),'Super admin authority');
+$sessionId=str_repeat('a',32);
+$reports=new CoreReportStore($wpdb);
+if (($args[0]??'')==='seed') {
+    ms_expect((new Storage($wpdb))->record(static function(){return array(
+        new Finding('core.audit_integrity','warning','core_audit_integrity_attention','wordpress','site','limited',array('mismatched'=>1)),
+        new Finding('core.audit_security','warning','core_audit_security_attention','wordpress','site','limited',array('auth_duplicate_constants'=>1)),
+        new Finding('core.audit_roles','information','core_audit_roles_observed','wordpress','site','limited',array('super_administrator_count'=>1)),
+        new Finding('core.audit_urls','information','core_audit_url_observed','wordpress','site','limited',array('home_url_valid'=>true))
+    );})==='saved','Seed protected and site-local v0.0.34 evidence');
+    ms_expect($reports->exclusive(static function($r)use($sessionId){
+        $r->put('session',array('scan_id'=>$sessionId,'phase'=>'quick_a'));
+        $r->put('integrity',array('scan_id'=>$sessionId,'fixture'=>1));
+        return 'saved';
+    })==='saved','Seed prior site report and session');
+    update_option('wpi_ci_ms_snapshot',array('findings'=>Service::read()['findings'],'session'=>$reports->get('session'),'integrity'=>$reports->get('integrity')),false);
+    echo "PASS: v0.0.34 multisite evidence and session seeded.\n";
+    return;
+}
 $row=(new CoreAudit('core.audit_multisite'))->run()->data();
 ms_expect($row['status']==='information'&&CoreAccess::visible($row),'Native network evidence');
 $e=json_decode($row['evidence'],true);
-ms_expect(isset($e['network_site_count'],$e['network_user_count'],$e['network_main_site']),'Native aggregate fields');
-ms_expect((new Storage($wpdb))->record(static function(){return array(
-    new Finding('core.audit_integrity','warning','core_audit_integrity_attention','wordpress','site','limited',array('mismatched'=>1)),
-    new Finding('core.audit_security','warning','core_audit_security_attention','wordpress','site','limited',array('auth_duplicate_constants'=>1)),
-    new Finding('core.audit_roles','information','core_audit_roles_observed','wordpress','site','limited',array('super_administrator_count'=>1)),
-    new Finding('core.audit_urls','information','core_audit_url_observed','wordpress','site','limited',array('home_url_valid'=>true))
-);})==='saved','Seed protected and site-local evidence');
+ms_expect(isset($e['network_site_count'],$e['network_user_count'],$e['network_main_site'],$e['network_plugin_active']),'Native aggregate fields');
+ms_expect($e['network_plugin_active']===is_plugin_active_for_network('wp-internals/wp-internals.php'),'Native activation observation');
+ms_expect($e['subdomain_install']===is_subdomain_install(),'Native network mode');
+$old=get_option('wpi_ci_ms_snapshot');
+ms_expect(is_array($old)&&$old['findings']===Service::read()['findings']&&$old['session']===$reports->get('session')&&$old['integrity']===$reports->get('integrity'),'Upgrade preserved findings and reports');
 ms_expect(count(CoreWorkflow::read('','core.audit_integrity')['history']??array())>0,'Super admin history visible');
-$sessionId=str_repeat('a',32);
-$reports=new CoreReportStore($wpdb);
-ms_expect($reports->exclusive(static function($r)use($sessionId){
-    $r->put('session',array('scan_id'=>$sessionId,'phase'=>'quick_a'));
-    $r->put('integrity',array('scan_id'=>$sessionId,'fixture'=>1));
-    return 'saved';
-})==='saved','Seed main site report and session');
 wp_set_current_user($admin);
 ms_expect(!is_super_admin()&&current_user_can('manage_options'),'Ordinary site admin authority');
 $ids=array_column(Service::read()['findings'],'check_id');
@@ -57,6 +67,8 @@ foreach(array('core_audit_deep','core_audit_continue','core_audit_cancel','core_
 ms_expect(Service::run('integrity')==='restricted','Legacy integrity denied');
 ms_expect(CoreWorkflow::run('core_audit_custom','core.audit_integrity')==='restricted','Custom integrity denied');
 ms_expect($reports->get('session')['scan_id']===$sessionId,'Denied actions preserve session');
+ms_expect(CoreWorkflow::run('core_audit_custom','core.audit_urls')==='saved','Site-local custom check remains available');
+ms_expect($reports->get('session')['scan_id']===$sessionId,'Site-local check does not change protected scan');
 wp_set_current_user($reader);
 ms_expect(!current_user_can('manage_options')&&Service::read()['findings']===array()&&CoreWorkflow::read()===array(),'Subscriber cannot read');
 ms_expect(CoreWorkflow::run('core_audit_quick')==='restricted','Subscriber cannot scan');
@@ -74,5 +86,6 @@ try {
 ms_expect(get_current_blog_id()===$main&&$reports->get('session')['scan_id']===$sessionId,'Main session intact');
 $mainRows=array_column(Service::read()['findings'],null,'check_id');
 ms_expect(json_decode($mainRows['core.audit_urls']['evidence'],true)['home_url_valid']===true,'Other site write did not affect main site');
+delete_option('wpi_ci_ms_snapshot');
 ms_expect($networkCalls===0,'No external requests in permissions fixture');
 echo "PASS: real multisite aggregate evidence, role boundaries, legacy action restrictions and cross-site report/storage isolation.\n";
