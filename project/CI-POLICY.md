@@ -46,3 +46,7 @@ CI-ARCH-02: Option B, GitHub-hosted runners with reusable preconfigured Docker t
 | CI-015 | Record actual validation evidence in GitHub handovers. |
 
 Standard target: 8 jobs (one package build, three standalone PHP checks, four WordPress/database integration checks). Actual billing savings depend on execution time, setup and image-pull cost. The image build/publishing pipeline is separate from application validation and runs only when a trusted image definition changes or a maintenance refresh is deliberately requested. Its initial implementation is not yet validated.
+
+## Owner-directed batch completion — 2026-12-04
+
+For each approved software batch, continue through implementation, applicable exact-head validation, correction of failures, merge, separately validated pinned demo promotion, verified installation/activation and synchronized status/roadmap/handovers on main and the demo branch. Do not stop at a successful PR test or merge when authorized normal deployment is still outstanding; no additional owner confirmation is necessary for normal demo promotion within the approved batch. Keep the prior verified recovery archive and verify exact product tree/digest. New active live diagnostic tests, out-of-scope changes and public releases still require separate explicit authorization. Documentation-only changes remain separately reviewed and do not require a plugin deployment. Report genuine blockers or pending external checks accurately; never waive mandatory CI or claim unverified deployment.
