@@ -22,4 +22,7 @@ Local PHP syntax, runtime contracts and native adapter/evidence tests passed. 63
 
 ## Consolidation checkpoint — 2026-12-04
 
-The owner-approved refocus returns to DIA-05 and the original sequence. See [consolidation acceptance](DIA-05-consolidation.md); older demo-only test statements above are historical. The main-bound candidate adds dedicated real PHP and native Site Health HTTP integration, shared artifact review and prior main upgrade validation. Results remain pending until CI and merge evidence are recorded.
+The owner-approved refocus returns to DIA-05 and the original sequence. See [consolidation acceptance](DIA-05-consolidation.md); older demo-only test statements above are historical. The main-bound candidate adds dedicated real PHP and native Site Health HTTP integration, shared artifact review and prior main upgrade validation. The exact-head validation and main merge are complete; see the verified completion record.
+
+
+[Main consolidation acceptance](https://github.com/UIBMS/WPInternals/pull/58) passed [9/9 jobs](https://github.com/UIBMS/WPInternals/actions/runs/47347967423) and merged v0.0.33, with actual PHP and native Site Health integration and prior main upgrade. See [completion](DIA-05-consolidation.md). Earlier demo-only statements remain historical.
