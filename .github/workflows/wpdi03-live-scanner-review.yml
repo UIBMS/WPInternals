@@ -1,0 +1,32 @@
+name: WPDI-03 live browser scanner reproduction
+on:
+  push:
+    branches: ['wpdi/03-live-scanner-review']
+    paths: ['.github/workflows/wpdi03-live-scanner-review.yml','ci/demo/wpdi03-live-scanner-review.py']
+permissions:
+  contents: read
+concurrency:
+  group: demo-btcy-eu
+  cancel-in-progress: false
+jobs:
+  reproduce:
+    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/wpdi/03-live-scanner-review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: btcy.eu
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare pinned headless Chromium
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/wpi-live"
+          "$RUNNER_TEMP/wpi-live/bin/pip" install --timeout 30 --retries 2 playwright==1.57.0
+          "$RUNNER_TEMP/wpi-live/bin/python" -m playwright install --only-shell chromium
+      - name: Exercise actual authenticated scanner controls
+        env:
+          WP_LOGIN_USER: ${{ secrets.USER_NAME }}
+          WP_LOGIN_PASSWORD: ${{ secrets.USER_PASSWORD }}
+          WP_LOGIN_EMAIL: ${{ secrets.USER_EMAIL }}
+        run: "$RUNNER_TEMP/wpi-live/bin/python" ci/demo/wpdi03-live-scanner-review.py
