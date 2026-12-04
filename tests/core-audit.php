@@ -11,6 +11,10 @@ function is_multisite(){return $GLOBALS['network'];}
 function is_super_admin(){return $GLOBALS['super'];}
 function is_subdomain_install(){return true;}
 function get_blog_count(){return 2;}
+function get_user_count(){return 4;}
+function plugin_basename($file){return 'wp-internals/wp-internals.php';}
+function is_plugin_active_for_network($plugin){return $plugin==='wp-internals/wp-internals.php';}
+function is_main_site(){return true;}
 function get_super_admins(){return array('private-network-admin');}
 function get_site_option($key,$default=false){return array('registration'=>'none','blog_upload_space'=>100,'upload_space_check_disabled'=>false)[$key]??$default;}
 function get_bloginfo($key){return '6.4.3';}
@@ -107,7 +111,9 @@ aexpect(strpos(json_encode($ctx),'private_custom_hook')===false&&strpos(json_enc
 $network=true;
 aexpect((new CoreAudit('core.audit_permissions'))->run()->data()['status']==='restricted','Network filesystem privilege boundary');
 aexpect((new CoreAudit('core.audit_multisite'))->run()->data()['status']==='restricted','Network scope restricted');
-$super=true;aexpect((new CoreAudit('core.audit_multisite'))->run()->data()['status']==='information','Super admin network observations');
+$super=true;$networkRow=(new CoreAudit('core.audit_multisite'))->run()->data();aexpect($networkRow['status']==='information','Super admin network observations');
+aexpect(json_decode($networkRow['evidence'],true)['network_user_count']===4,'Native network user count');
+$super=false;aexpect(!\UIBMS\WPInternals\Diagnostics\CoreAccess::visible($networkRow),'Saved network observation denied to site admin');
 $network=false;$super=false;
 $bad=$manifest;$bad['../private']=md5('x');$GLOBALS['manifest']=$bad;
 aexpect(CoreIntegrityScan::manifest('6.4.3','en_US')===null,'Traversal manifest rejected');

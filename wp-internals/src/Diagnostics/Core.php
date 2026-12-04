@@ -6,6 +6,8 @@ if (!defined('ABSPATH')) {
 }
 
 /** Fixed, reviewed WordPress checks. Never accept user-supplied paths or URLs. */
+require_once __DIR__.'/CoreAccess.php';
+
 final class CoreCheck implements Check
 {
     const IDS = array('core.version', 'core.https', 'core.debug', 'core.memory', 'core.cron',
@@ -34,6 +36,7 @@ final class CoreCheck implements Check
 
     public function run(): Finding
     {
+        if (!CoreAccess::network() && in_array($this->id,CoreAccess::NETWORK_CHECKS,true)) return $this->result('restricted','core_audit_network_restricted',array(),'unknown');
         switch ($this->id) {
             case 'core.version':
                 // Read existing core update metadata; never force an update request.
@@ -160,6 +163,7 @@ final class CoreIntegrityCheck implements Check
 
     public function run(): Finding
     {
+        if (!CoreAccess::network()) return $this->result('restricted','core_audit_network_restricted',array(),'unknown');
         $version = get_bloginfo('version');
         $locale = get_locale();
         if (!is_string($version) || !preg_match('/\A\d{1,3}\.\d{1,3}(?:\.\d{1,3})?\z/D', $version)

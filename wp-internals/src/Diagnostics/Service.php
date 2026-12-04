@@ -7,6 +7,7 @@ if (!defined('ABSPATH')) {
 
 require_once __DIR__ . '/Engine.php';
 require_once __DIR__ . '/Storage.php';
+require_once __DIR__ . '/CoreAccess.php';
 
 final class Service
 {
@@ -18,11 +19,7 @@ final class Service
         try {
             global $wpdb;
             $result=(new Storage($wpdb))->recent();
-            // Advanced account observations require list_users and, on multisite,
-            // super-admin authority; do not leak them through generic summaries.
-            if(!current_user_can('list_users')||(is_multisite()&&!is_super_admin())) {
-                $result['findings']=array_values(array_filter($result['findings'],static function($row){return ($row['source']??'')!=='core_security_audit';}));
-            }
+            $result['findings']=array_values(array_filter($result['findings'],array(CoreAccess::class,'visible')));
             return $result;
         } catch (\Throwable $error) {
             return array('storage' => 'restricted', 'findings' => array());
@@ -38,6 +35,7 @@ final class Service
         if (!current_user_can('manage_options') || !in_array($group, array('runtime', 'core', 'integrity', 'database', 'php', 'health_local', 'health_rest', 'health_loopback', 'health_dotorg'), true)) {
             return 'restricted';
         }
+        if ($group === 'integrity' && !CoreAccess::network()) return 'restricted';
         if (strpos($group, 'health_') === 0 && !current_user_can('view_site_health_checks')) { return 'restricted'; }
         try {
             global $wpdb;
