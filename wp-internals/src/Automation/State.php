@@ -30,7 +30,7 @@ final class State
     public static function profile(): array
     {
         return array('enabled'=>false,'hours'=>24,'actor'=>0,'life'=>'','network'=>'','generation'=>'','due'=>0,
-            'started'=>0,'finished'=>0,'outcome'=>'never','snapshot'=>null,'conditions'=>array());
+            'started'=>0,'finished'=>0,'outcome'=>'never','snapshot'=>null,'attempt'=>null,'conditions'=>array());
     }
     public static function defaults(int $site): array
     {
@@ -57,6 +57,24 @@ final class State
         $json=json_encode($v);
         return $ids===self::PROFILES[$profile]&&is_string($json)&&strlen($json)<=self::MAX_SNAPSHOT;
     }
+    public static function fitsSnapshots($retained,$attempt): bool
+    {
+        $json=json_encode(array($retained,$attempt));
+        return is_string($json)&&strlen($json)<=self::MAX_SNAPSHOT;
+    }
+    public static function conditionKey(string $profile,string $check,string $context): string
+    {
+        if(!isset(self::PROFILES[$profile])||!in_array($check,self::PROFILES[$profile],true)||!in_array($context,array('cron','cli'),true))
+            throw new \InvalidArgumentException('Invalid notification condition context');
+        return $profile==='php'?$check.':'.$context:$check;
+    }
+    private static function conditionKeys(string $profile): array
+    {
+        if($profile!=='php')return self::PROFILES[$profile];
+        $keys=array();
+        foreach(self::PROFILES[$profile] as $id){$keys[]=$id.':cron';$keys[]=$id.':cli';}
+        return $keys;
+    }
     public static function validate(array $s,int $site): bool
     {
         $d=self::defaults($site);
@@ -68,12 +86,13 @@ final class State
             if(!is_array($p)||array_keys($p)!==array_keys(self::profile())||!is_bool($p['enabled'])
                 ||!is_int($p['hours'])||$p['hours']<self::MIN_HOURS||$p['hours']>self::MAX_HOURS
                 ||!self::validTime($p['actor'])||!self::validTime($p['due'])||!self::validTime($p['started'])||!self::validTime($p['finished'])
-                ||!in_array($p['outcome'],self::OUTCOMES,true)||!self::snapshot($p['snapshot'],$id)
-                ||!is_array($p['conditions'])||count($p['conditions'])>count(self::PROFILES[$id]))return false;
+                ||!in_array($p['outcome'],self::OUTCOMES,true)||!self::snapshot($p['snapshot'],$id)||!self::snapshot($p['attempt'],$id)
+                ||!self::fitsSnapshots($p['snapshot'],$p['attempt'])
+                ||!is_array($p['conditions'])||count($p['conditions'])>count(self::PROFILES[$id])*($id==='php'?2:1))return false;
             if(!self::grantShape($p))return false;
             if($p['enabled']&&$p['due']===0)return false;
             foreach($p['conditions'] as $check=>$condition){
-                if(!in_array($check,self::PROFILES[$id],true)||!is_array($condition)
+                if(!in_array($check,self::conditionKeys($id),true)||!is_array($condition)
                     ||array_keys($condition)!==array('code','severity')||!is_string($condition['code'])
                     ||!Finding::validIdentifier($condition['code'])||!in_array($condition['severity'],array('warning','critical'),true))return false;
             }
