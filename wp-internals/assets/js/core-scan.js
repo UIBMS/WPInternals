@@ -71,8 +71,15 @@ wpiInitDiagnosticSearch();
     const auto=panel.querySelector('#wpi-core-auto'),pause=panel.querySelector('#wpi-core-pause'),status=panel.querySelector('#wpi-core-auto-status');
     const submit=panel.querySelector('button[value="core_audit_continue"]'),cancel=panel.querySelector('button[value="core_audit_cancel"]'),quick=document.querySelector('#wpi-core-quick-paused');
     if (!auto||!pause||!status||!submit||!cancel||!submit.form||typeof fetch!=='function') return;
-    const form=submit.form,action=new URL(form.action,location.href);
-    if (action.origin!==location.origin) return;
+    const form=submit.form;
+    // WordPress includes a hidden input named "action"; HTMLFormElement's
+    // named property access can shadow form.action with that input element.
+    // Read the native form attribute, not the shadowable DOM property.
+    const endpoint=form.getAttribute('action');
+    if(!endpoint)return;
+    let action;
+    try{action=new URL(endpoint,location.href);}catch(_){return;}
+    if(action.origin!==location.origin||!['https:','http:'].includes(action.protocol))return;
     let running=false,inFlight=false,generation=0,lastStage=Number(panel.querySelector('[data-core-field="completed_stages"]')?.textContent)||0;
     let nextAt=Date.now()+Math.max(0,Math.min(6,Number(panel.dataset.waitSeconds)||0))*1000;
     let cooldownTimer;
