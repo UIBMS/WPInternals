@@ -135,7 +135,7 @@ case 'check_rate':
     ae($store->exclusive(static function(Store $st){
         $s=$st->load();$s['mail']['last_attempt']=time()-State::MAIL_GAP-5;
         $f=(new Finding('runtime.lifecycle','warning','runtime_php_eol','php_runtime','runtime','limited',array()))->data();
-        ae($st->insert('php',$f,State::token(),time(),true),'Fixture pending alert');
+        ae($st->insert('php',$f,State::token(),time(),true,'cli'),'Fixture pending alert');
         $st->save($s);return 'saved';
     })==='saved','Fixture failure setup');
     update_option('wpi_ci_auto_mail_mode','failed',false);make_due($store,'digest');break;
@@ -182,8 +182,8 @@ case 'capacity':
     ae($store->exclusive(static function(Store $st){
         $row=(new Finding('runtime.lifecycle','warning','runtime_php_eol','php_runtime','runtime','limited',array()))->data();
         $n=count($st->inbox());$old=time()-Store::RETENTION-100;
-        for($i=$n;$i<Store::MAX_ALERTS;$i++)ae($st->insert('php',$row,State::token(),$old,false),'Bounded capacity insertion');
-        ae(count($st->inbox())===Store::MAX_ALERTS&&!$st->insert('php',$row,State::token(),time(),false),'Capacity fail closed');
+        for($i=$n;$i<Store::MAX_ALERTS;$i++)ae($st->insert('php',$row,State::token(),$old,false,'cli'),'Bounded capacity insertion');
+        ae(count($st->inbox())===Store::MAX_ALERTS&&!$st->insert('php',$row,State::token(),time(),false,'cli'),'Capacity fail closed');
         $st->prune(time());ae(count($st->inbox())===Store::MAX_ALERTS-Store::PRUNE,'Prune bounded to 20');
         return 'saved';
     })==='saved','Alert cap and retention');
