@@ -2,7 +2,7 @@
 /**
  * Plugin Name: WP Internals by UIBMS
  * Description: WordPress diagnostics, optimization and repair. On-demand diagnostic foundation.
- * Version: 0.0.7
+ * Version: 0.0.33
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: UIBMS
@@ -13,6 +13,18 @@ namespace UIBMS\WPInternals;
 
 if (!defined('ABSPATH')) {
     exit;
+}
+
+// A deliberately scheduled, one-shot diagnostic callback is registered only
+// in native Cron or WP-CLI execution contexts. No frontend hook, query, or I/O.
+if ((defined('DOING_CRON') && DOING_CRON) || (defined('WP_CLI') && WP_CLI)) {
+    add_action('uibms_wpi_cron_probe', static function ($token) {
+        require_once __DIR__ . '/src/Diagnostics/CoreCronProbe.php';
+        Diagnostics\CoreCronProbe::observe($token);
+    }, 10, 1);
+    if (defined('DOING_CRON') && DOING_CRON) {
+        return;
+    }
 }
 
 // Ordinary public requests load nothing else. AJAX, network and user admin
@@ -33,4 +45,10 @@ add_action('admin_menu', static function () {
 add_action('admin_post_wpi_run_diagnostics', static function () {
     require_once __DIR__ . '/src/Admin/Menu.php';
     Admin\Menu::handleRun();
+});
+
+/** Authenticated, read-only fragment response. Registered only in site admin. */
+add_action('admin_post_wpi_infra_sample', static function () {
+    require_once __DIR__ . '/src/Admin/Infrastructure.php';
+    Admin\Infrastructure::handleSample();
 });

@@ -68,7 +68,7 @@ if ($context !== 'site') {
     printf("PASS: %s context excluded.\n", $context);
     exit(0);
 }
-expect(array_keys($actions) === array('admin_menu', 'admin_post_wpi_run_diagnostics'), 'Only site admin hooks registered');
+expect(array_keys($actions) === array('admin_menu', 'admin_post_wpi_run_diagnostics', 'admin_post_wpi_infra_sample'), 'Only site admin hooks registered');
 $_SERVER['REQUEST_METHOD'] = 'POST';
 try {
     $actions['admin_post_wpi_run_diagnostics'][0]();
@@ -133,17 +133,16 @@ foreach (array('theme="light"', 'palette="custom"', 'density="compact"', 'shape=
     'shadow="default"', 'typography="default"', 'effects="minimal"', 'material="default"') as $attribute) {
     expect(strpos($html, 'data-' . $attribute) !== false, 'Custom dashboard appearance: ' . $attribute);
 }
-expect(strpos($html, 'Not verified') !== false && strpos($html, 'No diagnostics have been run.') !== false, 'Honest empty state');
-expect(substr_count($html, 'Not available in this build') === 7, 'Seven future areas clearly unavailable');
+expect(strpos($html, 'Not yet analyzed') !== false && strpos($html, 'No automatic scans or changes to your site settings.') !== false, 'Honest empty state');
+expect(strpos($html, 'Not available in this build') === false, 'No obsolete placeholder modules');
 expect(strpos($html, '<details>') !== false && strpos($html, '<summary>') !== false, 'Native disclosure');
 expect(strpos($html, '&lt;script&gt;unsafe&lt;/script&gt;') !== false && strpos($html, '<script>') === false, 'Escaped runtime fact');
 expect(substr_count($html, '<form') === 1 && strpos($html, 'method="post"') !== false
     && strpos($html, 'value="wpi_run_diagnostics"') !== false && strpos($html, 'name="wpi_nonce"') !== false,
     'Only authorized diagnostic POST form with nonce');
-expect(strpos($html, 'value="core"') !== false && strpos($html, 'value="integrity"') !== false
-    && strpos($html, 'value="runtime"') !== false && strpos($html, 'Core checks available') !== false
-    && strpos($html, 'value="database"') !== false && strpos($html, 'Database checks available') !== false,
-    'Explicit core, runtime and optional integrity groups');
+expect(strpos($html, 'value="core_audit_quick"') !== false && strpos($html, 'wpi_view=core') !== false
+    && strpos($html, 'wpi_view=runtime') !== false && strpos($html, 'wpi_view=database') !== false,
+    'Explicit quick check and dedicated module routes');
 expect(strpos(file_get_contents($plugin), 'Version: ' . $menuClass::VERSION) !== false, 'Version metadata agrees');
 $allowed = false;
 try {

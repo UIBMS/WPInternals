@@ -9,13 +9,35 @@ First public alpha target: 0.1.0; development begins at 0.0.1. Batch order follo
 | DIA-02 | Universal diagnostic and storage engine | Contracts, status/evidence, dedicated prefixed tables, migrations, retention, access controls | Completed; [PR #11](https://github.com/UIBMS/WPInternals/pull/11), [8/8 CI passed](https://github.com/UIBMS/WPInternals/actions/runs/46970461855) |
 | DIA-03 | WordPress Core Diagnostics | Reuse Site Health, bounded integrity/config/REST/cron checks, clear limitations | Completed; [PR #13](https://github.com/UIBMS/WPInternals/pull/13), [8/8 CI passed](https://github.com/UIBMS/WPInternals/actions/runs/46972255274) |
 | DIA-04 | MySQL/MariaDB Diagnostics | Metadata, autoload size, options, transients, revisions; bounded SQL, prefix and privilege safety | Completed; [PR #15](https://github.com/UIBMS/WPInternals/pull/15), corrected in [PR #16](https://github.com/UIBMS/WPInternals/pull/16), [8/8 CI passed](https://github.com/UIBMS/WPInternals/actions/runs/47057278379) |
-| DIA-05 | PHP Diagnostics and Upgrade Advisor | PHP/DB/WP version lifecycle, compatibility and staged upgrade guidance | Not started |
+| DIA-05 | PHP Diagnostics and Upgrade Advisor | PHP/DB/WP version lifecycle, compatibility and staged upgrade guidance | In progress; demo v0.0.33 WPDI-05 validated and deployed; seven local tests, independent cache round-trip/cleanup and media resize verified on live demo; WPDI-04 isolated callback observed and WPDI-03 strict live acceptance passed, with UI-019 and INF-001–005; main-bound consolidation candidate under validation; formal main and release gates outstanding |
 | DIA-06 | Theme and plugin diagnostics | Bounded file inventory, parent/child/block themes, update info, safe ownership attribution | Not started |
 | DIA-07 | Frontend diagnostics | Selected-page HTML/CSS/JS and dependencies, size and source scope; no global buffering | Not started |
 | DIA-08 | WordPress Optimizer | Opt-in native hooks, conflict detection, individual reversible controls and comparison tests | Not started |
 | DIA-09 | Safe remediation engine | Preview, permissions, authorization, safeguards, bounded execution, verify, audit | Not started |
 | DIA-10 | Diagnostic reports | Plain-language explanations, technical evidence, export and recent results | Not started |
 | DIA-11 | Public alpha validation | Full applicable CI, staging tests on shared hosting and VPS, security review, performance evidence, ZIP, documentation | Not started |
+
+## Owner-approved Infrastructure foundation (INF-001)
+
+Native-only read-only observability moved forward into the current demo for evaluation. All seven mockup sections and bounded native measurements are implemented; v0.0.18 adds owner-approved available-first tables, compact duration control and personal settings. Default visible Infrastructure live view is enabled at 30 seconds, configurable from 1 second. Fast compute sampling and detailed snapshots are separately paced; no scheduled or frontend collection. Full acceptance remains mandatory. This does not mark DIA-05 complete or alter the ten foundational decisions. INF-002 moves single-instance Redis/Valkey and Memcached configured-service verification and explicitly enabled detailed-snapshot monitoring into the demo. INF-003 improves Redis partial statistics collection and immediate test result visibility; owner subsequently reported the fix works on the affected host; independent production validation remains outstanding. INF-004 applies the owner-approved shared Option B visual ratio panel, key facts and available-first groups to Redis/Valkey, Memcached and OPcache, retaining the existing bounded detailed snapshot cadence. INF-005 corrects equal-height context panels and native-versus-account scope wording. Account quotas and inode counts are not collected. Advanced provider/account quota and inode adapters, complex cache configurations and persisted history remain subsequent work. The proposed INF-006–013 universal hosting architecture and adapter sequence is recorded in [INF-005](../docs/INF-005.md); only INF-005 was approved in this session.
+
+UI-019 implements owner-approved Option B for WordPress, Database, PHP and Site Health: shared diagnostic workspace with native selection, recorded-only counts and available-first evidence; no new collectors, requests or diagnostic actions. See [UI-019](../docs/UI-019.md). Demo-only acceptance; main gates unchanged.
+
+## Advanced WordPress diagnostics (demo checkpoint)
+
+| Batch | Scope | State |
+|---|---|---|
+| WPDI-01 | Lightweight core vulnerability intelligence | v0.0.27 deployed; [PR #43](https://github.com/UIBMS/WPInternals/pull/43) |
+| WPDI-02 | Bounded core filesystem inventory, changes and permissions; scan controller correction | v0.0.28 and v0.0.29 deployed; [PR #44](https://github.com/UIBMS/WPInternals/pull/44), [PR #45](https://github.com/UIBMS/WPInternals/pull/45) |
+| WPDI-03 | Advanced security configuration and stored account privileges | v0.0.30 security audit and v0.0.31 scanner correction deployed; [PR #46](https://github.com/UIBMS/WPInternals/pull/46), [PR #48](https://github.com/UIBMS/WPInternals/pull/48), [PR #49](https://github.com/UIBMS/WPInternals/pull/49), [corrective handover](handovers/WPDI-03-scanner-correction-2026-12-04.md); [strict live acceptance passed](https://github.com/UIBMS/WPInternals/actions/runs/47322329758) |
+| WPDI-04 | Cron execution monitoring | v0.0.32 deployed; [PR #51](https://github.com/UIBMS/WPInternals/pull/51), [live isolated callback observed](https://github.com/UIBMS/WPInternals/actions/runs/47324740520), [handover](handovers/WPDI-04-2026-12-04.md) |
+| WPDI-05 | Internal WordPress function tests | v0.0.33 deployed; [scope approval #53](https://github.com/UIBMS/WPInternals/pull/53), [PR #54](https://github.com/UIBMS/WPInternals/pull/54), [live local/cache/media acceptance](https://github.com/UIBMS/WPInternals/actions/runs/47335533370), [handover](handovers/WPDI-05-2026-12-04.md) |
+
+Demo milestones do not mark DIA-05 complete on main. The separate Security workspace and heavier malware scanning remain future scope.
+
+## Owner-approved scope refocus — 2026-12-04
+
+Return to the original DIA-05 through DIA-11 sequence and prioritize explanation, optimization and safe remediation over expanding scanner breadth. [WPDI-06 proposal #56](https://github.com/UIBMS/WPInternals/pull/56) is deferred, without implementation approval. Keep the existing basic URL/HTTPS diagnostics; reconsider only relevant, bounded public routing or mixed-content observations as part of the future DIA-07 scope, not an automatic commitment to the advanced proposal. SEO/canonical auditing, unrestricted crawling, heavier malware scanning, expanded infrastructure adapters (INF-006 onward), and scheduled/history extensions are not current alpha blockers. No previously approved functionality is removed by this decision. The immediate task is clean DIA-05 main consolidation with mandatory exact-head validation; do not merge until gates pass. No automatic upgrades or public release. See [refocus handover](handovers/DIA-05-refocus-2026-12-04.md).
 
 ## Batch acceptance
 
@@ -29,7 +51,7 @@ First public alpha target: 0.1.0; development begins at 0.0.1. Batch order follo
 
 ## Later milestones (proposed sequencing)
 
-- 0.2 infrastructure and existing cache diagnostics (Nginx, LiteSpeed, Redis, etc.).
+- 0.2 expanded infrastructure and existing cache diagnostics (provider/account limits and inodes, Nginx, LiteSpeed, advanced Redis/Valkey/Memcached configurations and wider real-host compatibility, etc.).
 - 0.3 historical monitoring and baselines; 0.4 sampled plugin/theme profiling.
 - 0.5 incident correlation and advanced remediation; 0.6 optional external intelligence.
 - 0.7 licensing/trial/billing; 1.0 validated Community/Professional. Ultimate ecosystem benchmarking and vulnerability intelligence later.

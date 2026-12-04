@@ -130,14 +130,18 @@ final class Runner
     const INTEGRITY_MAX_MS = 4000;
     const INTEGRITY_MAX_MEMORY_BYTES = 8388608;
 
-    public static function execute(Registry $registry, array $ids, callable $queryCount, bool $integrity = false): array
+    public static function execute(Registry $registry, array $ids, callable $queryCount, bool $integrity = false, bool $healthNetwork = false): array
     {
         if ($integrity && $ids !== array('core.integrity')) {
             throw new \InvalidArgumentException('Extended budget is only for the explicit integrity check');
         }
+        if ($healthNetwork && ($integrity || count($ids) !== 1 || !in_array($ids[0], array('health.rest_availability', 'health.loopback_requests', 'health.dotorg_communication'), true))) {
+            throw new \InvalidArgumentException('Extended budget is only for a single explicit native network check');
+        }
         $checks = $registry->select($ids);
-        $maxMs = $integrity ? self::INTEGRITY_MAX_MS : self::MAX_MS;
-        $maxMemory = $integrity ? self::INTEGRITY_MAX_MEMORY_BYTES : self::MAX_MEMORY_BYTES;
+        $extended = $integrity || $healthNetwork;
+        $maxMs = $extended ? self::INTEGRITY_MAX_MS : self::MAX_MS;
+        $maxMemory = $extended ? self::INTEGRITY_MAX_MEMORY_BYTES : self::MAX_MEMORY_BYTES;
         $started = hrtime(true);
         $queries = (int) $queryCount();
         $memory = memory_get_usage();

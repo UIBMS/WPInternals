@@ -4,6 +4,25 @@ Read these records alongside [the current status](../STATUS.md) and live GitHub 
 
 | Date | Batch | Record | Recorded state |
 |---|---|---|---|
+| 2026-12-04 | DIA-05 consolidation candidate | [Main-bound acceptance](../../docs/DIA-05-consolidation.md) | Reviewed product tree, integration/upgrade gates added; exact-head CI and merge pending |
+| 2026-12-04 | DIA-05 refocus | [Return to original roadmap](DIA-05-refocus-2026-12-04.md) | Owner approved; WPDI-06 deferred; DIA-05 consolidation next, main and live plugin unchanged |
+| 2026-12-04 | WPDI-05 / DIA-05 | [Internal WordPress function tests](WPDI-05-2026-12-04.md) | v0.0.33; exact-head 8/8, 305 browser + 19 protocol/UI cases, positive native GD, recovery, live Quick 11/11, seven local tests and separate cache/media success |
+| 2026-12-04 | WPDI-04 / DIA-05 | [Cron execution monitoring](WPDI-04-2026-12-04.md) | v0.0.32; exact-head 8/8, 302 browser + 19 protocol/UI cases, recovery, live installation, Quick 11/11 and isolated callback verified |
+| 2026-12-04 | WPDI-03 corrective | [Scanner endpoint and acceptance tooling](WPDI-03-scanner-correction-2026-12-04.md) | 0.0.31 deployed, two live 8/8 scans, owner confirms working; exact-head PR #49 passed and merged; strict live acceptance passed |
+| 2026-12-04 | WPDI-03 / DIA-05 | [Advanced security and privileges](WPDI-03-2026-12-04.md) | 0.0.30; exact-head 8/8 Foundation, 299 browser + 19 protocol/UI cases, recovery and live deployment verified |
+| 2026-12-04 | WPDI-02 corrective | [Scan controller](../../docs/WPDI-02-scan-controller.md) | 0.0.29 deployed; Quick 11/11 and seven-stage continuation verified; see [completion](../../docs/WPDI-02-scan-controller.md#deployment-completion--2026-12-04) |
+| 2026-12-04 | WPDI-02 / DIA-05 | [Core file survey and changes](WPDI-02-2026-12-04.md) | 0.0.28 deployed; 8/8 Foundation, 291 browser + 19 protocol/UI cases; [deployment](https://github.com/UIBMS/WPInternals/actions/runs/47303476724) |
+| 2026-12-04 | WPDI-01 / DIA-05 | [Provider reliability](../../docs/WPDI-01.md) | 0.0.27; merged and deployed; [live verification](https://github.com/UIBMS/WPInternals/actions/runs/47299245963) |
+| 2026-12-03 | UI-019 / DIA-05 | [Diagnostic workspace — Option B](UI-019-2026-12-03.md) | 0.0.23; 282 browser + 19 protocol/UI cases; demo verified; full CI pending |
+| 2026-12-03 | INF-005 / DIA-05 | [Dashboard polish and measurement scope](INF-005-2026-12-03.md) | 0.0.22; 282 browser + 19 protocol/UI cases; demo verified; full CI pending |
+| 2026-12-03 | INF-004 / DIA-05 | [Shared cache dashboards — Option B](INF-004-2026-12-03.md) | 0.0.21; 262 browser + 19 protocol/UI cases; demo verified; full CI pending |
+| 2026-12-03 | INF-003 / DIA-05 | [Redis partial statistics and explicit test results](INF-003-2026-12-03.md) | 0.0.20; 202 browser + 19 protocol/UI cases; demo verified; affected host/full CI pending |
+| 2026-12-03 | INF-002 / DIA-05 | [Read-only cache connectivity](INF-002-2026-12-03.md) | 0.0.19; 198 browser + 12 local protocol cases; demo deployment verified; full validation pending |
+| 2026-12-03 | UI-018 / DIA-05 | [Available-first tables and compact live view](UI-018-2026-12-03.md) | 0.0.18; 198 browser cases and live deployment verified; full validation pending |
+| 2026-12-03 | INF-001 / DIA-05 | [Read-only infrastructure](INF-001-2026-12-03.md) | 0.0.17; 63 + 116 rendered cases, demo deployment and read-only snapshot verified; full validation pending |
+| 2026-12-03 | UI-017 / DIA-05 | [Simplified component labels](UI-017-2026-12-03.md) | 0.0.16; 63/63 browser fixtures and demo deployment verified; full DIA-05 validation pending |
+| 2026-12-03 | UI-016 / DIA-05 | [Category headline cards](UI-016-2026-12-03.md) | 0.0.15; 63/63 browser fixtures and demo deployment verified; full DIA-05 validation pending |
+| 2026-12-03 | UI-015 / DIA-05 | [Compact cards demo completion](UI-015-2026-12-03-02.md) | 0.0.14; 63/63 browser fixture cases, recovery and demo deployment verified; full DIA-05 validation pending |
 | 2026-12-03 | DIA-04 | [Database diagnostics completion](DIA-04-2026-12-03.md) | 0.0.6; 8/8 CI passed after correction; merged; next DIA-05 |
 | 2026-12-02 | DIA-03 | [Core diagnostics completion](DIA-03-2026-12-02.md) | 0.0.5; 8/8 CI passed; merged; next DIA-04 |
 | 2026-12-02 | DIA-02 | [Diagnostic engine completion](DIA-02-2026-12-02.md) | 0.0.4; 8/8 CI passed; merged; next DIA-03 |
