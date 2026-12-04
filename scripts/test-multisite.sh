@@ -5,7 +5,14 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [[ "${WPI_DISPOSABLE_TEST_SITE:-}" == yes ]] || exit 1
 archive="$root/dist/wp-internals-$(bash "$root/scripts/version.sh").zip"
 baseline="$root/dist/wp-internals-multisite-baseline-0.0.34.zip"
-git -c safe.directory="$root" -C "$root" archive --format=zip --output="$baseline" 6d93d1a080bd727ecccc7c77a652d4986992eb4f wp-internals
+# Older security-backported Git reads safe.directory from global config only.
+(
+    git_home="$(mktemp -d)"
+    trap 'rm -rf "$git_home"' EXIT
+    export HOME="$git_home"
+    git config --global --add safe.directory "$root"
+    git -C "$root" archive --format=zip --output="$baseline" 6d93d1a080bd727ecccc7c77a652d4986992eb4f wp-internals
+)
 unzip -p "$baseline" wp-internals/wp-internals.php | grep -F 'Version: 0.0.34'
 test -f "$archive"
 for mode in directory subdomain; do
@@ -20,11 +27,19 @@ for mode in directory subdomain; do
     wp_test config set WP_HTTP_BLOCK_EXTERNAL true --raw --type=constant
     flags=()
     if [[ "$mode" == subdomain ]]; then flags+=(--subdomains); fi
-    wp_test core multisite-install --title='Disposable multisite' --admin_user=ci_admin --admin_password='disposable-ci-password-123' --admin_email=ci@example.invalid --skip-email "${flags[@]}"
-    export WPI_MS_SUPER="$(wp_test user get ci_admin --field=ID)"
-    export WPI_MS_OTHER_SITE="$(wp_test site create --slug=second --title='Second fixture' --email=ci@example.invalid --porcelain)"
-    export WPI_MS_ADMIN="$(wp_test user create ci_site_admin admin@example.invalid --role=administrator --user_pass=disposable-ci-admin-password-123 --porcelain)"
-    export WPI_MS_READER="$(wp_test user create ci_reader reader@example.invalid --role=subscriber --user_pass=disposable-ci-reader-password-123 --porcelain)"
+    wp_test core multisite-install --title='Disposable multisite' --admin_user=ciadmin --admin_password='disposable-ci-password-123' --admin_email=ci@example.invalid --skip-email "${flags[@]}"
+    WPI_MS_SUPER="$(wp_test user get ciadmin --field=ID)"
+    [[ "$WPI_MS_SUPER" =~ ^[1-9][0-9]*$ ]]
+    export WPI_MS_SUPER
+    WPI_MS_OTHER_SITE="$(wp_test site create --slug=second --title='Second fixture' --email=ci@example.invalid --porcelain)"
+    [[ "$WPI_MS_OTHER_SITE" =~ ^[1-9][0-9]*$ ]]
+    export WPI_MS_OTHER_SITE
+    WPI_MS_ADMIN="$(wp_test user create cisiteadmin admin@example.invalid --role=administrator --user_pass=disposable-ci-admin-password-123 --porcelain)"
+    [[ "$WPI_MS_ADMIN" =~ ^[1-9][0-9]*$ ]]
+    export WPI_MS_ADMIN
+    WPI_MS_READER="$(wp_test user create cireader reader@example.invalid --role=subscriber --user_pass=disposable-ci-reader-password-123 --porcelain)"
+    [[ "$WPI_MS_READER" =~ ^[1-9][0-9]*$ ]]
+    export WPI_MS_READER
     wp_test eval 'wp_update_network_counts();'
     mkdir -p "$site/wp-content/mu-plugins"
     cp "$root/tests/frontend-probe.php" "$site/wp-content/mu-plugins/wpi-ci-probe.php"
@@ -67,9 +82,9 @@ for mode in directory subdomain; do
         request -fsS -b "$jar" -c "$jar" --data-urlencode "log=$user" --data-urlencode "pwd=$pass" --data-urlencode "redirect_to=http://$host/wp-admin/" --data 'testcookie=1&wp-submit=Log+In' "http://$host/wp-login.php" -o /dev/null
         grep -q 'wordpress_logged_in_' "$jar"
     }
-    login ci_site_admin disposable-ci-admin-password-123 "$work/admin.cookies"
-    login ci_admin disposable-ci-password-123 "$work/super.cookies"
-    login ci_reader disposable-ci-reader-password-123 "$work/reader.cookies"
+    login cisiteadmin disposable-ci-admin-password-123 "$work/admin.cookies"
+    login ciadmin disposable-ci-password-123 "$work/super.cookies"
+    login cireader disposable-ci-reader-password-123 "$work/reader.cookies"
     dashboard="http://$host/wp-admin/admin.php?page=wp-internals&wpi_view=core"
     post="http://$host/wp-admin/admin-post.php"
     request -fsS -b "$work/admin.cookies" "$dashboard&wpi_category=core.audit_integrity&wpi_detail=integrity&wpi_history=core.audit_integrity" -o "$work/admin.html"
