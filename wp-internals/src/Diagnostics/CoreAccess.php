@@ -24,7 +24,7 @@ final class CoreAccess
         if (($row['source'] ?? '') === 'core_security_audit' &&
             (!current_user_can('list_users') || !self::network())) return false;
         if (self::network()) return true;
-        if (in_array($id,self::NETWORK_CHECKS,true)) return false;
+        if (in_array($id,self::NETWORK_CHECKS,true)) return ($row['status'] ?? '')==='restricted' && ($row['code'] ?? '')==='core_audit_network_restricted' && json_decode($row['evidence'] ?? '',true)===array();
         // These categories may contain mixed site-local and privileged network
         // observations in legacy records. Reject ambiguous records, not just
         // their numeric fields: the code/status can also disclose a finding.
