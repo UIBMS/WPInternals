@@ -1,6 +1,8 @@
 """WPDI-02 browser request-flow regression; synthetic server responses, no live website."""
 from pathlib import Path
-import json, os, re, subprocess
+import json, os, re, subprocess, threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright, expect
 root=Path(__file__).resolve().parents[1]
@@ -69,42 +71,55 @@ with sync_playwright() as p:
         assert len(posts)==7 and not errors
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
         page.close()
-    # Full explicit form-start -> one-use redirect -> automatic continuation.
+    # Use a real loopback HTTP server for the native 303 redirect: Playwright
+    # route interception does not reliably intercept a redirected navigation.
     for automatic in (True,False):
-        page=browser.new_page(viewport={"width":1440,"height":1000})
         posts=[];errors=[];started=[False]
-        page.on("pageerror",lambda e:errors.append(str(e)))
-        def route(r):
-            if r.request.method!="POST":
-                r.fulfill(status=200,content_type="text/html",body=paused if started[0] else idle)
-                return
-            body=r.request.post_data or "";posts.append(body)
-            if not started[0]:
-                assert "core_audit_deep" in body
-                token=re.search(r"wpi_auto_token=([a-f0-9]{32})",body)
-                assert bool(token)==automatic
-                started[0]=True
-                suffix="&wpi_autostart="+token[1]+"&wpi_auto_scan="+sid if token else ""
-                r.fulfill(status=303,headers={"Location":base+"&wpi_run=saved"+suffix})
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self,*args): pass
+            def do_GET(self):
+                if self.path.startswith("/favicon.ico"):
+                    self.send_response(204);self.end_headers();return
+                html=(paused if started[0] else idle).replace(origin,local_origin).encode()
+                self.send_response(200);self.send_header("Content-Type","text/html; charset=utf-8");self.send_header("Content-Length",str(len(html)));self.end_headers();self.wfile.write(html)
+            def do_POST(self):
+                size=int(self.headers.get("Content-Length","0"))
+                if size>65536:self.send_error(400);return
+                body=self.rfile.read(size).decode("utf-8",errors="replace");posts.append(body)
+                if not started[0]:
+                    parsed=parse_qs(body);token=parsed.get("wpi_auto_token",[""])[0]
+                    if parsed.get("wpi_group")!=["core_audit_deep"]:self.send_error(400);return
+                    started[0]=True
+                    suffix="&wpi_autostart="+token+"&wpi_auto_scan="+sid if re.fullmatch(r"[a-f0-9]{32}",token) else ""
+                    self.send_response(303);self.send_header("Location",local_base+"&wpi_run=saved"+suffix);self.send_header("Content-Length","0");self.end_headers()
+                else:
+                    payload=json.dumps({"success":False,"data":{"outcome":"busy"}}).encode()
+                    self.send_response(409);self.send_header("Content-Type","application/json");self.send_header("Content-Length",str(len(payload)));self.end_headers();self.wfile.write(payload)
+        server=ThreadingHTTPServer(("127.0.0.1",0),Handler)
+        local_origin="http://127.0.0.1:"+str(server.server_port)
+        local_base=local_origin+"/wp-admin/admin.php?page=wp-internals&wpi_view=core"
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        page=browser.new_page(viewport={"width":1440,"height":1000})
+        try:
+            page.on("pageerror",lambda e:errors.append(str(e)))
+            page.goto(local_base)
+            page.locator("#wpi-core-mode").select_option("core_audit_deep")
+            expect(page.locator("#wpi-core-auto-choice")).to_be_visible()
+            if not automatic:page.locator("#wpi-core-autocontinue").uncheck()
+            page.locator("#wpi-core-start").click()
+            expect(page.locator("#wpi-core-session")).to_be_visible()
+            assert bool(parse_qs(posts[0]).get("wpi_auto_token"))==automatic
+            if automatic:
+                expect(page.locator("#wpi-core-auto-status")).to_contain_text("Another request is running")
+                assert len(posts)==2 and "core_audit_continue" in posts[1]
+                page.reload()
+                expect(page.locator("#wpi-core-auto")).to_be_visible()
+                assert len(posts)==2,"Reload must not rearm the completed start token"
             else:
-                assert "core_audit_continue" in body
-                r.fulfill(status=409,json={"success":False,"data":{"outcome":"busy"}})
-        page.route("**/*",route);page.goto(base)
-        page.locator("#wpi-core-mode").select_option("core_audit_deep")
-        expect(page.locator("#wpi-core-auto-choice")).to_be_visible()
-        if not automatic:page.locator("#wpi-core-autocontinue").uncheck()
-        page.locator("#wpi-core-start").click()
-        expect(page.locator("#wpi-core-session")).to_be_visible()
-        if automatic:
-            expect(page.locator("#wpi-core-auto-status")).to_contain_text("Another request is running")
-            assert len(posts)==2
-            page.reload()
-            expect(page.locator("#wpi-core-auto")).to_be_visible()
-            assert len(posts)==2,"Reload must not rearm the completed start token"
-        else:
-            expect(page.locator("#wpi-core-auto")).to_be_visible()
-            assert len(posts)==1
-        assert not errors,errors
-        page.close()
+                expect(page.locator("#wpi-core-auto")).to_be_visible()
+                assert len(posts)==1
+            assert not errors,errors
+        finally:
+            page.close();server.shutdown();server.server_close();thread.join(timeout=3)
     browser.close()
 print("PASS: 3 fourth-stage manual layouts and 2 explicit automatic/manual start cases; no-progress, busy, one-use token and ordinary reload verified.")

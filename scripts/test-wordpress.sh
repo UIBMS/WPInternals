@@ -197,12 +197,7 @@ for step in 2 3 4 5 6; do
 done
 status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o "$work/wpdi-async.json" -w '%{http_code}' --form "wpi_nonce=$nonce" --form "wpi_scan_id=$sid" --form 'action=wpi_run_diagnostics' --form 'wpi_group=core_audit_continue' --form 'wpi_async=1' "$post")"
 [[ "$status" == 200 ]] || { echo 'FAIL: async HTTP step'; exit 1; }
-python3 - "$work/wpdi-async.json" <<'PY'
-import json,sys
-data=json.load(open(sys.argv[1]))
-assert data["success"] is True and data["data"]["session"]["saved_steps"]==7
-assert data["data"]["session"]["file_entries"]>0
-PY
+php -r '$data=json_decode(file_get_contents($argv[1]),true);if(($data["success"]??false)!==true||($data["data"]["session"]["saved_steps"]??null)!==7||($data["data"]["session"]["file_entries"]??0)<=0){fwrite(STDERR,"FAIL: JSON continuation did not advance\n");exit(1);}' "$work/wpdi-async.json"
 status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/wpdi-local-cancel.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data-urlencode "wpi_scan_id=$sid" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_cancel' "$post")"
 [[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/wpdi-local-cancel.headers" || { echo 'FAIL: cancel disposable local scan'; exit 1; }
 echo 'PASS: actual native HTTP steps 2-6, JSON step 7, and explicit cancel.'
