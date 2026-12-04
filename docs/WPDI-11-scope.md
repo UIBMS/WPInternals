@@ -1,6 +1,6 @@
 # WPDI-11 — Focused multisite diagnostics and Core final acceptance
 
-Date: 2026-12-04. Status: PROPOSAL — owner approval required before implementation. This is a documentation-only scope, not approval of implementation, merge, live probes, deployment, or a public release. The ten approved foundational decisions and permanent engineering principles remain binding.
+Date: 2026-12-04. Status: APPROVED — owner approved the complete scope in PR #67, implementation, disposable tests, validation, merge, pinned demo promotion and handovers. New active live tests and public release still require separate approval. The ten approved foundational decisions and permanent engineering principles remain binding.
 
 ## Gate A — reconcile and close the previous Core checkpoint
 
