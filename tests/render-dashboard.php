@@ -77,6 +77,12 @@ if($mode==='sample') {
  add_record('runtime.database_advisor','information','runtime_mariadb_maintained',array('major'=>10,'minor'=>11,'patch'=>20,'mariadb_reported'=>true,'reference_date'=>20261203,'community_end'=>20280216));
 }
 $auditState=array();
+if(($argv[3]??'')==='functions'){
+    $_GET['wpi_category']='core.audit_functionality';$_GET['wpi_detail']='functions';
+    $auditState['detail_key']='functions';
+    $rows=array();foreach(array('function.json','function.serialization','function.text_html','function.blocks','function.shortcode','function.url_date','function.metadata') as $id)$rows[]=array('check_id'=>$id,'status'=>$id==='function.metadata'?'not_verified':'healthy','code'=>$id==='function.metadata'?'function_test_metadata_unverified':'function_test_observed','evidence'=>'{"duration_ms":0.4}');
+    $auditState['function_reports']=array('function_latest'=>array('complete'=>false,'checked_at'=>'2026-12-04 12:00:00','results'=>$rows));
+}
 if(($argv[3]??'')==='cron'){
     $_GET['wpi_category']='core.audit_cron';$_GET['wpi_detail']='cron';
     $auditState['detail_key']='cron';$auditState['detail']=array('checked_at'=>'2026-12-04 11:00:00','events'=>array(array('hook'=>'wp_version_check','scheduled_at'=>1760000000,'interval'=>43200,'overdue'=>true)),'execution_context'=>array('scheduler'=>'external_required','lock_state'=>'possibly_stale','lock_age_seconds'=>150,'lock_timeout_seconds'=>60,'due_events'=>3,'overdue_recurring'=>2,'oldest_overdue_seconds'=>900,'invalid_intervals'=>0,'unregistered_schedules'=>1,'interval_mismatches'=>0,'schedule_reference_available'=>true));

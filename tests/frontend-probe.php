@@ -23,7 +23,7 @@ add_filter('pre_http_request', function ($pre) {
     return $pre;
 }, PHP_INT_MIN);
 add_filter('query', function ($sql) {
-    if (preg_match('/uibms_diagnostics|uibms_events|uibms_core_reports|uibms_core_advisory|uibms_core_files|uibms_core_runs|uibms_core_security|uibms_core_cron|uibms_wpi_schema_version/i', $sql)) {
+    if (preg_match('/uibms_diagnostics|uibms_events|uibms_core_reports|uibms_core_advisory|uibms_core_files|uibms_core_runs|uibms_core_security|uibms_core_cron|uibms_core_function|uibms_wpi_schema_version/i', $sql)) {
         $GLOBALS['wpi_test_storage_queries'] = ($GLOBALS['wpi_test_storage_queries'] ?? 0) + 1;
     }
     return $sql;

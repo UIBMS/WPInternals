@@ -13,7 +13,7 @@ require_once __DIR__.'/Storage.php';
 /** One explicit, resumable site-local scan; each POST advances one bounded stage. */
 final class CoreWorkflow
 {
-    const ACTIONS=array('core_audit_quick','core_audit_custom','core_audit_deep','core_audit_continue','core_audit_cancel','core_audit_refresh','core_audit_provider_probe','core_audit_cron_test_start','core_audit_cron_test_cancel');
+    const ACTIONS=array('core_audit_quick','core_audit_custom','core_audit_deep','core_audit_continue','core_audit_cancel','core_audit_refresh','core_audit_provider_probe','core_audit_cron_test_start','core_audit_cron_test_cancel','core_audit_function_tests','core_audit_cache_test','core_audit_media_test');
     const ACTIVE=array('quick_a','quick_b','security_audit','updates','manifest','hash','inventory','finalize','file_survey','file_finalize','vulnerabilities','vulnerability_nvd');
     private static $reason='storage_unavailable';
     public static function reason(): string { return self::$reason; }
@@ -260,6 +260,11 @@ final class CoreWorkflow
         self::$reason='storage_unavailable';
         if (!current_user_can('manage_options')||!in_array($action,self::ACTIONS,true)) return self::refused('capability');
         if ($action==='core_audit_custom'&&!in_array($choice,CoreAudit::CATEGORIES,true)) return 'restricted';
+        if(in_array($action,array('core_audit_function_tests','core_audit_cache_test','core_audit_media_test'),true)){
+            require_once __DIR__.'/CoreFunctionTests.php';
+            if(!CoreFunctionTests::allowed())return self::refused('capability');
+            return CoreFunctionTests::run($action);
+        }
         if(in_array($action,array('core_audit_cron_test_start','core_audit_cron_test_cancel'),true)){
             require_once __DIR__.'/CoreCronProbe.php';
             if(!CoreCronProbe::allowed())return self::refused('capability');
@@ -327,6 +332,18 @@ final class CoreWorkflow
                     $out['detail_key']=$detail;$out['detail']=$reports->get($detail);
                 }
             } elseif ($detail==='cron') { $out['detail_key']='cron';$out['detail']=$reports->get('cron'); }
+            if($detail==='functions'&&CoreAudit::networkAccess()){
+                require_once __DIR__.'/CoreFunctionTests.php';
+                if(CoreFunctionTests::allowed()){
+                    $out['detail_key']='functions';$out['function_reports']=CoreFunctionTests::read();
+                    $out['function_related']=array();
+                    $saved=(new Storage($wpdb))->recent();
+                    foreach($saved['findings']??array() as $row){
+                        $id=$row['check_id']??'';
+                        if(in_array($id,array('database.connection','health.rest_availability','health.loopback_requests','health.dotorg_communication'),true))$out['function_related'][$id]=$row;
+                    }
+                }
+            }
             if($detail==='cron'&&CoreAudit::networkAccess()){
                 require_once __DIR__.'/CoreCronProbe.php';$out['cron_probe']=CoreCronProbe::read();
             }
