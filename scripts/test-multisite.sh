@@ -31,7 +31,7 @@ for mode in directory subdomain; do
     work="$(mktemp -d)"
     php -S 127.0.0.1:80 -t "$site" >"$work/server.log" 2>&1 &
     pid=$!
-    cleanup(){ kill "$pid" 2>/dev/null || true; rm -rf "$site" "$work"; }
+    cleanup(){ kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf "$site" "$work"; }
     trap cleanup EXIT
     request(){ curl --noproxy '*' --resolve "$host:80:127.0.0.1" --max-time 25 "$@"; }
     ready=false
@@ -44,7 +44,14 @@ for mode in directory subdomain; do
         local label="$1" key
         request -fsS -D "$work/$label.headers" -o "$work/$label.html" "http://$host/"
         awk 'tolower($1)=="x-wpi-boot-queries:" {gsub(/\r/,"",$2);print $2}' "$work/$label.headers" >"$work/$label.count"
-        grep -Eq '^[0-9]+
+        grep -Eq '^[0-9]+$' "$work/$label.count"
+        for key in x-wpi-admin-loaded: x-wpi-plugin-http: x-wpi-storage-queries: x-wpi-engine-loaded:; do
+            [[ "$(awk -v key="$key" 'tolower($1)==key {gsub(/\r/,"",$2);print $2}' "$work/$label.headers")" == 0 ]]
+        done
+        ! grep -Eiq '<(script|link)[^>]+(wp-internals/|wp-internals[^>]*\.(css|js))' "$work/$label.html"
+    }
+    sample baseline
+    wp_test plugin install "$baseline"
     if [[ "$mode" == subdomain ]]; then wp_test plugin activate wp-internals --network; else wp_test plugin activate wp-internals; fi
     [[ "$(wp_test plugin get wp-internals --field=version)" == 0.0.34 ]]
     wp_test eval-file "$root/tests/core-multisite-wordpress.php" seed
@@ -88,29 +95,10 @@ for mode in directory subdomain; do
     [[ "$status" == 409 ]]
     grep -Fq '"reason":"capability"' "$work/denied.json"
     ! grep -Fq 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' "$work/denied.json"
-    wp_test eval 'require_once WP_PLUGIN_DIR."/wp-internals/src/Diagnostics/CoreReportStore.php"; global $wpdb; $r=(new UIBMS\\WPInternals\\Diagnostics\\CoreReportStore($wpdb))->get("session"); if(($r["scan_id"]??"")!==str_repeat("a",32)||($r["phase"]??"")!=="quick_a")exit(1);'
+    wp_test eval 'require_once WP_PLUGIN_DIR."/wp-internals/src/Diagnostics/CoreReportStore.php"; global $wpdb; $r=(new UIBMS\WPInternals\Diagnostics\CoreReportStore($wpdb))->get("session"); if(($r["scan_id"]??"")!==str_repeat("a",32)||($r["phase"]??"")!=="quick_a")exit(1);'
     echo 'PASS: multisite native admin HTTP capability, nonce and continuation boundaries; public query and asset parity.'
     (cd "$site" && sha256sum --quiet -c /opt/uibms/wordpress.SHA256SUMS)
     printf 'PASS: disposable %s multisite fixture with retained prior data and correct activation scope.\n' "$mode"
     cleanup
     trap - EXIT
-done
- "$work/$label.count"
-        for key in x-wpi-admin-loaded: x-wpi-plugin-http: x-wpi-storage-queries: x-wpi-engine-loaded:; do
-            [[ "$(awk -v key="$key" 'tolower($1)==key {gsub(/\r/,"",$2);print $2}' "$work/$label.headers")" == 0 ]]
-        done
-        ! grep -Eiq '<(script|link)[^>]+(wp-internals/|wp-internals[^>]*\.(css|js))' "$work/$label.html"
-    }
-    sample baseline
-    wp_test plugin install "$baseline"
-    if [[ "$mode" == subdomain ]]; then wp_test plugin activate wp-internals --network; else wp_test plugin activate wp-internals; fi
-    [[ "$(wp_test plugin get wp-internals --field=version)" == 0.0.34 ]]
-    wp_test eval-file "$root/tests/core-multisite-wordpress.php" seed
-    wp_test plugin install "$archive" --force
-    [[ "$(wp_test plugin get wp-internals --field=version)" == "$(bash "$root/scripts/version.sh")" ]]
-    wp_test plugin is-active wp-internals
-    wp_test eval-file "$root/tests/core-multisite-wordpress.php"
-    (cd "$site" && sha256sum --quiet -c /opt/uibms/wordpress.SHA256SUMS)
-    printf 'PASS: disposable %s multisite fixture with retained prior data and correct activation scope.\n' "$mode"
-    rm -rf "$site"
 done
