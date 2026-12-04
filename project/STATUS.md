@@ -1,6 +1,6 @@
 # Current project status
 
-Snapshot: 2026-12-04 — DIA-00 through DIA-05 validated and merged on main. v0.0.33 is the formal main checkpoint and verified demo product. [PR #58](https://github.com/UIBMS/WPInternals/pull/58), [exact-head 9/9 CI](https://github.com/UIBMS/WPInternals/actions/runs/47347967423) passed, including real PHP/Site Health integration and prior main upgrade. Owner-approved original roadmap restored; WPDI-06 deferred. Verify live GitHub state each session. See [completion handover](handovers/DIA-05-consolidation-2026-12-04.md).
+Snapshot: 2026-12-04 — DIA-00 through DIA-05 validated and merged on main. v0.0.34 Core polishing is now merged and validated on main; the last verified demo remains v0.0.33. See [Core polishing validation](handovers/CORE-polish-validation-2026-12-04.md). [PR #58](https://github.com/UIBMS/WPInternals/pull/58), [exact-head 9/9 CI](https://github.com/UIBMS/WPInternals/actions/runs/47347967423) passed, including real PHP/Site Health integration and prior main upgrade. Owner-approved original roadmap restored; WPDI-06 deferred. Verify live GitHub state each session. See [completion handover](handovers/DIA-05-consolidation-2026-12-04.md).
 
 | Item | Last verified state |
 |---|---|
@@ -9,14 +9,14 @@ Snapshot: 2026-12-04 — DIA-00 through DIA-05 validated and merged on main. v0.
 | Repository | UIBMS/WPInternals (private) |
 | Target branch | main |
 | Completed batch | DIA-05 — PHP Diagnostics and Upgrade Advisor |
-| Software pull requests | [PR #58](https://github.com/UIBMS/WPInternals/pull/58); refocus [#57](https://github.com/UIBMS/WPInternals/pull/57) |
-| Tested head | af2a1387109109820d860bee6dfb5f92fe8530aa |
-| Software merge commit | bba50c7a8b94328561f75d69451805d136da30bc |
-| Application CI | [47347967423](https://github.com/UIBMS/WPInternals/actions/runs/47347967423), 9/9 jobs passed (8 standard + extended review) |
+| Software pull requests | [PR #62](https://github.com/UIBMS/WPInternals/pull/62) Core polishing; [PR #58](https://github.com/UIBMS/WPInternals/pull/58) DIA-05 consolidation; refocus [#57](https://github.com/UIBMS/WPInternals/pull/57) |
+| Tested head | b9edd6d081327715785534eb8eb277b2ff52ab13 |
+| Software merge commit | 6d93d1a080bd727ecccc7c77a652d4986992eb4f |
+| Application CI | [47351671770](https://github.com/UIBMS/WPInternals/actions/runs/47351671770), 9/9 jobs passed (8 standard + extended review) |
 | Image publication | [46947689002](https://github.com/UIBMS/WPInternals/actions/runs/46947689002), 7/7 |
-| Build | 0.0.33; [ZIP artifact](https://github.com/UIBMS/WPInternals/actions/runs/47347967423/artifacts/15849095701) |
+| Build | 0.0.34 main; [ZIP artifact](https://github.com/UIBMS/WPInternals/actions/runs/47351671770/artifacts/15850732560); demo v0.0.33 |
 | Completed batches | 6 of 12 |
-| Current batch | WordPress Core completion/polishing gate (before DIA-06; not a new feature batch) |
+| Current batch | WordPress Core completion gate — main corrections merged and verified; demo promotion and final live acceptance pending |
 
 ## Demo history and verified checkpoint
 
@@ -36,7 +36,7 @@ Snapshot: 2026-12-04 — DIA-00 through DIA-05 validated and merged on main. v0.
 - Previous demo v0.0.17 / INF-001 deployed and verified: [PR #26](https://github.com/UIBMS/WPInternals/pull/26), [63 existing + 116 infrastructure browser cases](https://github.com/UIBMS/WPInternals/actions/runs/47109823387), [deployment and live read-only snapshot passed](https://github.com/UIBMS/WPInternals/actions/runs/47110089722) at 2c13dd4f74e35ce91d8ae64088c1bc0f682903a0. Universal native-only infrastructure module, seven mockup sections, optional live view, bounded storage inventory. Actual provider quotas/inodes and cache server connectivity remain unavailable without adapters. See [handover](handovers/INF-001-2026-12-03.md).
 - Previous demo v0.0.16 / UI-017 deployed and verified: [PR #24](https://github.com/UIBMS/WPInternals/pull/24), [63/63 browser fixture cases](https://github.com/UIBMS/WPInternals/actions/runs/47101720188), [deployment passed](https://github.com/UIBMS/WPInternals/actions/runs/47101930909) at 36a27d725a85253e135ffd71e2384ec9b2986305. Component descriptions have no redundant prefix; declared product links use Website. See [handover](handovers/UI-017-2026-12-03.md).
 - Previous demo v0.0.15 / UI-016 deployed and verified: [PR #22](https://github.com/UIBMS/WPInternals/pull/22), [63/63 browser fixture cases](https://github.com/UIBMS/WPInternals/actions/runs/47098224732), [deployment passed](https://github.com/UIBMS/WPInternals/actions/runs/47098504963) at 35f0d014bf7a678bb9c84597413bf4272613f5dc. Category headlines are matching static summary cards with one reported fact, no unverified health status. See [handover](handovers/UI-016-2026-12-03.md).
-- Previous main v0.0.7 was consolidated into v0.0.33 by [PR #58](https://github.com/UIBMS/WPInternals/pull/58); 9/9 passed and exact product tree matches current demo.
+- Previous main v0.0.7 was consolidated into v0.0.33 by [PR #58](https://github.com/UIBMS/WPInternals/pull/58); 9/9 passed and exact product tree matched the v0.0.33 demo at consolidation.
 - Previous demo v0.0.14 / UI-015 was deployed and verified on btcy.eu: [PR #20](https://github.com/UIBMS/WPInternals/pull/20), [review](https://github.com/UIBMS/WPInternals/actions/runs/47095091199) 63/63 rendered cases, [deployment](https://github.com/UIBMS/WPInternals/actions/runs/47095399595) passed at 2a9fd064a5c79d2b03415020f23decd74a484b5b.
 - DIA-05A runtime/Upgrade Advisor, native Site Health, Site Information, UX-014 and owner-approved grouped workspace are consolidated on main. Main CI acceptance complete; remaining release gates are separate.
 - Superseded deployment PR #19 must not be merged as a new deployment. See [UI-015 completion handover](handovers/UI-015-2026-12-03-02.md).
@@ -57,4 +57,4 @@ Original PR #15 was merged before CI finished; its first run failed seven runtim
 - Branch protection settings and measured CI billing savings remain to be verified. CI artifact expires after seven days; not a public release. Public distribution, license, naming clearance and support claims are not finalized. Do not modify production sites.
 
 ## Next action
-Owner requested a final focused WordPress Core completion and polishing pass before DIA-06. See [core acceptance review](handovers/CORE-final-acceptance-2026-12-04.md). Preserve the completed DIA-00 through DIA-05 checkpoint, existing 13 categories/11 Quick checks/eight Deep stages, and all ten principles. Correct demonstrated defects and ambiguous evidence, validate the exact software candidate, and record any remaining limitations before considering the core module ready for the initial release. WPDI-06 remains deferred, no new network probes, malware scanner, scheduling, automatic repairs or theme/plugin expansion. No unapproved active live tests. Resume DIA-06 scope approval only after this gate is closed.
+Core polishing v0.0.34 passed exact-head CI and merged in [PR #62](https://github.com/UIBMS/WPInternals/pull/62). See [source review](handovers/CORE-final-acceptance-2026-12-04.md) and [validation handover](handovers/CORE-polish-validation-2026-12-04.md). Next: exact-product-tree demo promotion with pinned archive and verified recovery, then separately authorized final live acceptance of the existing Core scope. No deployment or active live test was performed during this correction. Retain the 13 categories/11 Quick checks/eight Deep stages (legacy seven), all ten principles, and the original DIA sequence. Old saved reports are not retroactively corrected. Earlier unavailable provider/stage results remain honest unavailable evidence. WPDI-06 remains deferred; no new network probes, malware scanner, scheduling, automatic repairs or theme/plugin expansion. Resume DIA-06 scope approval only after Core acceptance closes.
