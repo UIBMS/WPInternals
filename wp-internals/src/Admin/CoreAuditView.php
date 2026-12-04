@@ -233,6 +233,7 @@ final class CoreAuditView
             <?php if(in_array($id,array('core.audit_integrity','core.audit_permissions'),true)&&CoreAudit::networkAccess()): ?><a href="<?php echo self::url(array('wpi_detail'=>'file_latest','wpi_category'=>$id),'#wpi-core-report'); ?>"><?php esc_html_e('File changes and recursive permissions','wp-internals'); ?></a><?php endif; ?>
             <?php if(in_array($id,array('core.audit_security','core.audit_roles'),true)&&CoreAudit::networkAccess()&&current_user_can('list_users')): ?><a href="<?php echo self::url(array('wpi_detail'=>'security_latest','wpi_category'=>$id),'#wpi-core-report'); ?>"><?php esc_html_e('Advanced security and account privileges','wp-internals'); ?></a><?php endif; ?>
             <?php if ($id==='core.audit_vulnerabilities'): ?><a href="https://www.wpvulnerability.com/" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Advisory source: WPVulnerability','wp-internals'); ?></a><?php endif; ?>
+            <?php if($id==='core.audit_functionality'&&CoreAudit::networkAccess()): ?><a href="<?php echo self::url(array('wpi_detail'=>'functions','wpi_category'=>$id),'#wpi-core-report'); ?>"><?php esc_html_e('Open internal function tests','wp-internals'); ?></a><?php endif; ?>
             <?php if ($id==='core.audit_cron'||$id==='core.audit_functionality'): ?><a href="<?php echo esc_url(admin_url('admin.php?page=wp-internals&wpi_view=health')); ?>"><?php esc_html_e('Related native Site Health tests','wp-internals'); ?></a><?php endif; ?>
         </div>
         <?php
@@ -424,12 +425,54 @@ final class CoreAuditView
         }
         echo '</section>';
     }
+    private static function functionReport(array $state): void
+    {
+        $reports=$state['function_reports']??array();
+        $labels=array('function.json'=>'JSON round-trip','function.serialization'=>'Serialization round-trip','function.text_html'=>'Text, UTF-8 and HTML processing','function.blocks'=>'Block parser and serializer','function.shortcode'=>'Shortcode attribute parser','function.url_date'=>'URL and date utilities','function.metadata'=>'Options and content metadata','function.cache'=>'Object cache round-trip','function.media'=>'Media editor resize');
+        $status=array('healthy'=>'Observed success','information'=>'Observed information','warning'=>'Observed mismatch or cleanup concern','restricted'=>'Prerequisite restricted or unavailable','not_verified'=>'Not verified');
+        $explain=array('function_test_observed'=>'Controlled operation matched the expected result.','function_test_mismatch'=>'Controlled result differed from the expected fixture. Review native filters, overrides and runtime support.','function_test_metadata_observed'=>'Selected native metadata APIs returned valid shapes; feature settings may legitimately vary.','function_test_metadata_unverified'=>'Selected metadata was unavailable or unexpected. Review site configuration.','function_test_cache_unverified'=>'Cache add or read was not confirmed. No existing application key was overwritten or deleted.','function_test_cleanup_unverified'=>'Deletion of the exact owned cache key was not confirmed. Review the cache backend; no flush was attempted.','function_test_fixture_unverified'=>'Bundled fixture could not be verified. Check plugin installation.','function_test_editor_unavailable'=>'Native PNG editor support unavailable; optional support is not assumed.','function_test_editor_unverified'=>'The native editor could not open the fixed image. Review media capabilities.','function_test_resize_unverified'=>'In-memory resize could not be verified. Review native editor support.','budget_exhausted'=>'Cooperative test budget exceeded; this result is incomplete.','prerequisite_unavailable'=>'Required native functions unavailable.','check_failed'=>'Test did not return verifiable evidence. Review the relevant native API.');
+        echo '<section id="wpi-function-tests"><h3>'.esc_html(__('Internal function tests','wp-internals')).'</h3><p class="wpi-muted">'.esc_html(__('These explicit tests use small synthetic fixtures. Routine scans only observe configuration. Results are saved for this site and do not certify every WordPress operation.','wp-internals')).'</p>';
+        foreach(array('function_latest'=>array('Local functional tests','core_audit_function_tests','Run local function tests','Seven bounded local operations; no active cache or media probe.'),
+                      'function_usable'=>array('Last usable local result','','','Retained when a newer local suite is incomplete.'),
+                      'function_cache'=>array('Isolated object cache test','core_audit_cache_test','Test object cache','Adds one synthetic key with a requested 60-second expiry, reads and removes only that key. Same-request evidence does not establish cross-request persistence.'),
+                      'function_media'=>array('Isolated media processing test','core_audit_media_test','Test media processing','Decodes and resizes one bundled 16 × 16 PNG in memory. No upload, attachment, output file or user media access.')) as $slot=>$group){
+            $r=$reports[$slot]??null;
+            echo '<section class="wpi-core-history-row" id="wpi-'.$slot.'" data-state="'.(is_array($r)?(!empty($r['complete'])?'complete':'partial'):'not_tested').'"><h3>'.esc_html(__($group[0],'wp-internals')).'</h3><p class="wpi-muted">'.esc_html(__($group[3],'wp-internals')).'</p>';
+            if(is_array($r)){
+                echo '<p class="wpi-muted">'.esc_html(sprintf(__('Recorded %s UTC · current site','wp-internals'),$r['checked_at']??'')).' · '.esc_html(!empty($r['complete'])?__('All test outcomes recorded','wp-internals'):__('Incomplete evidence','wp-internals')).'</p>';
+                self::tableStart(array(__('Test','wp-internals'),__('Result','wp-internals'),__('Explanation','wp-internals'),__('Duration (ms)','wp-internals')));
+                $rows=$r['results']??array();
+                usort($rows,static function($a,$b){$rank=static function($r){return in_array($r['status']??'',array('restricted','not_verified'),true)?1:0;};return $rank($a)<=>$rank($b);});
+                foreach($rows as $row){
+                    $id=$row['check_id']??'';if(!isset($labels[$id]))continue;
+                    $e=json_decode($row['evidence']??'{}',true);
+                    $note=__($explain[$row['code']??'']??'Not verified','wp-internals');
+                    if($id==='function.cache'&&isset($e['cleanup_verified']))$note.=' '.__($e['cleanup_verified']?'Owned key cleanup verified.':'Owned key cleanup not verified.','wp-internals');
+                    if($id==='function.cache'&&isset($e['external_cache']))$note.=' '.__($e['external_cache']?'External object cache active.':'Native request cache context.','wp-internals');
+                    self::row(array(__($labels[$id],'wp-internals'),__($status[$row['status']??'']??'Not verified','wp-internals'),$note,$e['duration_ms']??__('Not available','wp-internals')));
+                }
+                self::tableEnd();
+            }else echo '<p>'.esc_html(__('Not tested — no readable saved result.','wp-internals')).'</p>';
+            if($group[1]!==''){self::startForm();self::button($group[1],__($group[2],'wp-internals'),$slot==='function_latest');echo '</form>';}
+            echo '</section>';
+        }
+        echo '<h3>'.esc_html(__('Related existing diagnostics','wp-internals')).'</h3><p class="wpi-muted">'.esc_html(__('These are previously saved results from their original modules, not new functional tests.','wp-internals')).'</p>';
+        self::tableStart(array(__('Check','wp-internals'),__('Saved status','wp-internals'),__('Recorded (UTC)','wp-internals'),__('Scope','wp-internals')));
+        foreach(array('database.connection'=>'Database connection','health.rest_availability'=>'REST API','health.loopback_requests'=>'Loopback','health.dotorg_communication'=>'WordPress.org connection') as $id=>$label){
+            $r=$state['function_related'][$id]??null;
+            self::row(array(__($label,'wp-internals'),$r['status']??__('Not tested','wp-internals'),$r['measured_at']??__('Not available','wp-internals'),$r['scope']??__('Not available','wp-internals')));
+        }
+        self::tableEnd();
+        echo '<div class="wpi-core-links"><a href="'.esc_url(admin_url('admin.php?page=wp-internals&wpi_view=database')).'">'.esc_html(__('Open Database diagnostics','wp-internals')).'</a><a href="'.esc_url(admin_url('admin.php?page=wp-internals&wpi_view=health')).'">'.esc_html(__('Open native Site Health tests','wp-internals')).'</a></div></section>';
+    }
     public static function details(array $state): void
     {
         $key=$state['detail_key']??'';
         if (in_array($key,array('integrity','integrity_previous','vulnerabilities','vulnerabilities_previous','vulnerabilities_wpv','vulnerabilities_nvd','cron','updates','file_latest','file_usable','security_latest','security_usable'),true)) {
             $r=$state['detail']??null;
             echo '<section id="wpi-core-report" class="panel wpi-core-report"><h2>'.esc_html(__('Saved detailed report','wp-internals')).'</h2>';
+            if($key==='functions'){self::functionReport($state);}
+            else {
             if (strpos($key,'integrity')===0||strpos($key,'vulnerabilities')===0) {
                 $base=strpos($key,'integrity')===0?'integrity':'vulnerabilities';$category='core.audit_'.$base;
                 echo '<div class="wpi-core-links"><a href="'.self::url(array('wpi_detail'=>$base,'wpi_category'=>$category),'#wpi-core-report').'">'.esc_html(__('Latest report','wp-internals')).'</a><a href="'.self::url(array('wpi_detail'=>$base.'_previous','wpi_category'=>$category),'#wpi-core-report').'">'.esc_html(__('Previous usable report','wp-internals')).'</a>';
@@ -458,6 +501,7 @@ final class CoreAuditView
                 }
             }
             if($key==='cron')self::cronProbe($state['cron_probe']??null);
+            }
             echo '</section>';
         }
         if (isset($state['history_key'])&&in_array($state['history_key'],CoreAudit::CATEGORIES,true)) {
