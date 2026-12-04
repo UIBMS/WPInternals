@@ -16,7 +16,7 @@ Snapshot: 2026-12-04 — DIA-00 through DIA-05 validated and merged on main. v0.
 | Image publication | [46947689002](https://github.com/UIBMS/WPInternals/actions/runs/46947689002), 7/7 |
 | Build | 0.0.33; [ZIP artifact](https://github.com/UIBMS/WPInternals/actions/runs/47347967423/artifacts/15849095701) |
 | Completed batches | 6 of 12 |
-| Current batch | DIA-06 — Theme and plugin diagnostics; next, scope approval required |
+| Current batch | WordPress Core completion/polishing gate (before DIA-06; not a new feature batch) |
 
 ## Demo history and verified checkpoint
 
@@ -57,4 +57,4 @@ Original PR #15 was merged before CI finished; its first run failed seven runtim
 - Branch protection settings and measured CI billing savings remain to be verified. CI artifact expires after seven days; not a public release. Public distribution, license, naming clearance and support claims are not finalized. Do not modify production sites.
 
 ## Next action
-Read the approved principles and latest [DIA-05 consolidation handover](handovers/DIA-05-consolidation-2026-12-04.md). DIA-05 is complete on main; prepare focused DIA-06 theme/plugin diagnostics scope and obtain explicit owner approval before new implementation. Keep the original DIA sequence; [WPDI-06 proposal #56](https://github.com/UIBMS/WPInternals/pull/56) closed unmerged, INF-006 and further advanced diagnostics deferred. Maintain exact-head CI, PHP 7.4-compatible core, explicit authorization, frontend isolation and verified recovery. No new live deployment or public release authorized by consolidation.
+Owner requested a final focused WordPress Core completion and polishing pass before DIA-06. See [core acceptance review](handovers/CORE-final-acceptance-2026-12-04.md). Preserve the completed DIA-00 through DIA-05 checkpoint, existing 13 categories/11 Quick checks/eight Deep stages, and all ten principles. Correct demonstrated defects and ambiguous evidence, validate the exact software candidate, and record any remaining limitations before considering the core module ready for the initial release. WPDI-06 remains deferred, no new network probes, malware scanner, scheduling, automatic repairs or theme/plugin expansion. No unapproved active live tests. Resume DIA-06 scope approval only after this gate is closed.
