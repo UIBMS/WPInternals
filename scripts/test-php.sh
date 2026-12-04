@@ -21,3 +21,4 @@ php "$root/tests/core-functions.php"
 php "$root/tests/cron-bootstrap.php" cron
 php "$root/tests/cron-bootstrap.php" cli
 php "$root/tests/diagnostic-presentation.php"
+php "$root/tests/automation.php"

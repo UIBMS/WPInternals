@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: WP Internals by UIBMS
- * Description: WordPress diagnostics, optimization and repair. On-demand diagnostic foundation.
- * Version: 0.0.35
+ * Description: WordPress diagnostics, optimization and repair. On-demand and optional scheduled diagnostics.
+ * Version: 0.0.36
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: UIBMS
@@ -22,6 +22,14 @@ if ((defined('DOING_CRON') && DOING_CRON) || (defined('WP_CLI') && WP_CLI)) {
         require_once __DIR__ . '/src/Diagnostics/CoreCronProbe.php';
         Diagnostics\CoreCronProbe::observe($token);
     }, 10, 1);
+    add_action('uibms_wpi_automation_dispatch', static function ($token) {
+        require_once __DIR__.'/src/Automation/Scheduler.php';
+        Automation\Scheduler::dispatch($token);
+    },10,1);
+    add_action('uibms_wpi_automation_digest', static function ($token) {
+        require_once __DIR__.'/src/Automation/Scheduler.php';
+        Automation\Scheduler::digest($token);
+    },10,1);
     if (defined('DOING_CRON') && DOING_CRON) {
         return;
     }
@@ -29,7 +37,20 @@ if ((defined('DOING_CRON') && DOING_CRON) || (defined('WP_CLI') && WP_CLI)) {
 
 // Ordinary public requests load nothing else. AJAX, network and user admin
 // are intentionally excluded; this batch exposes a site-level dashboard only.
-if (!is_admin() || wp_doing_ajax() || is_network_admin() || is_user_admin()) {
+$wpiAdmin=is_admin();
+// Native lifecycle registration only in administration/CLI, no frontend I/O.
+// Activation/deactivation callbacks load automation only on the exact native hook.
+if (($wpiAdmin || (defined('WP_CLI') && WP_CLI)) && function_exists('register_activation_hook') && function_exists('register_deactivation_hook')) {
+    register_activation_hook(__FILE__,static function($networkWide=false){
+        require_once __DIR__.'/src/Automation/Scheduler.php';
+        Automation\Scheduler::lifecycle((bool)$networkWide,true);
+    });
+    register_deactivation_hook(__FILE__,static function($networkWide=false){
+        require_once __DIR__.'/src/Automation/Scheduler.php';
+        Automation\Scheduler::lifecycle((bool)$networkWide,false);
+    });
+}
+if (!$wpiAdmin || wp_doing_ajax() || is_network_admin() || is_user_admin()) {
     return;
 }
 
@@ -51,4 +72,9 @@ add_action('admin_post_wpi_run_diagnostics', static function () {
 add_action('admin_post_wpi_infra_sample', static function () {
     require_once __DIR__ . '/src/Admin/Infrastructure.php';
     Admin\Infrastructure::handleSample();
+});
+
+add_action('admin_post_wpi_automation',static function(){
+    require_once __DIR__.'/src/Admin/Automation.php';
+    Admin\Automation::handle();
 });

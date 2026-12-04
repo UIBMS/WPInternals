@@ -116,6 +116,23 @@ for mode in directory subdomain; do
     ! grep -Fq 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' "$work/denied.json"
     wp_test eval 'require_once WP_PLUGIN_DIR."/wp-internals/src/Diagnostics/CoreReportStore.php"; global $wpdb; $r=(new UIBMS\WPInternals\Diagnostics\CoreReportStore($wpdb))->get("session"); if(($r["scan_id"]??"")!==str_repeat("a",32)||($r["phase"]??"")!=="quick_a")exit(1);'
     echo 'PASS: multisite native admin HTTP capability, nonce and continuation boundaries; public query and asset parity.'
+    wp_test config set WPI_AUTOMATION_FIXTURE true --raw --type=constant
+    cp "$root/tests/automation-mu.php" "$site/wp-content/mu-plugins/wpi-ci-automation.php"
+    wp_test eval '_set_cron_array(array());'
+    sample automation_disabled
+    wp_test eval-file "$root/tests/automation-multisite.php" setup
+    sample automation || { grep -i '^x-wpi-' "$work/automation.headers"; exit 1; }
+    cmp "$work/automation_disabled.count" "$work/automation.count" || { cat "$work/automation_disabled.count" "$work/automation.count"; exit 1; }
+    wp_test cron event run uibms_wpi_automation_dispatch
+    wp_test eval-file "$root/tests/automation-multisite.php" observed
+    if [[ "$mode" == subdomain ]]; then
+        wp_test plugin deactivate wp-internals --network
+        wp_test plugin activate wp-internals --network
+    else
+        wp_test plugin deactivate wp-internals
+        wp_test plugin activate wp-internals
+    fi
+    wp_test eval-file "$root/tests/automation-multisite.php" reactivated
     (cd "$site" && sha256sum --quiet -c /opt/uibms/wordpress.SHA256SUMS)
     printf 'PASS: disposable %s multisite fixture with retained prior data and correct activation scope.\n' "$mode"
     cleanup
