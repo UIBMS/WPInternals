@@ -51,8 +51,14 @@ def main():
         context.route("**/*",lambda route:route.continue_() if urllib.parse.urlsplit(route.request.url).scheme=="https" and urllib.parse.urlsplit(route.request.url).netloc=="btcy.eu" else route.abort())
         page=context.new_page()
         events=[];errors=[];failed=[];wrong_endpoints=[];last_packet={}
+        def scanner_post(req):
+            if req.method!="POST":return False
+            # Distinguish the diagnostic form from WordPress Heartbeat and
+            # unrelated admin plugins. Never print request bodies or URLs.
+            body=req.post_data or ""
+            return "wpi_run_diagnostics" in body and "core_audit_" in body
         def finished(req):
-            if req.method!="POST":return
+            if not scanner_post(req):return
             if urllib.parse.urlsplit(req.url).path!="/wp-admin/admin-post.php":
                 wrong_endpoints.append(True);emit("wrong_endpoint",{"unexpected_post":True});return
             res=req.response()
@@ -68,7 +74,7 @@ def main():
                 emit("post",packet)
             last_packet.clear();last_packet.update(packet)
         def request_failed(req):
-            if req.method=="POST":
+            if scanner_post(req):
                 failed.append("scanner_post_failed");emit("network",{"scanner_post_failed":True})
         page.on("requestfinished",finished);page.on("requestfailed",request_failed)
         page.on("pageerror",lambda e:errors.append("browser_script_error"))
@@ -101,6 +107,7 @@ def main():
                 page.wait_for_timeout(250)
                 try:s2=snap(page)
                 except Error:continue
+                if not s2["id"]:continue  # transient document reload
                 if s2["id"]!=sid:raise Stop("Saved session changed concurrently; stopped.")
                 if s2["steps"]>before or s2["status"] in bad or not s2["active"]:break
             emit("manual",{"advanced_once":s2["steps"]==before+1,**safe(s2)})
@@ -120,6 +127,7 @@ def main():
                 page.wait_for_timeout(300)
                 try:s=snap(page)
                 except Error:continue
+                if not s["id"]:continue  # transient document reload
                 if s["id"]!=sid:raise Stop("Saved session changed concurrently; stopped.")
                 if s["steps"]!=last:last=s["steps"];last_change=time.monotonic()
                 if not s["active"]:break
@@ -153,6 +161,7 @@ def main():
             page.wait_for_timeout(250)
             try:s=snap(page)
             except Error:continue
+            if not s["id"]:continue
             if s["id"]!=fresh_id:raise Stop("Fresh session changed concurrently.")
             if s["steps"]>1 or s["status"] in bad:break
         emit("fresh_automatic_start",safe(s))
