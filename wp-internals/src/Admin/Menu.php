@@ -10,7 +10,7 @@ final class Menu
 {
     const CAPABILITY = 'manage_options';
     const SLUG = 'wp-internals';
-    const VERSION = '0.0.28';
+    const VERSION = '0.0.29';
 
     public static function register($pluginFile)
     {
@@ -111,7 +111,7 @@ final class Menu
             require_once __DIR__.'/CoreAuditView.php';
             $state=\UIBMS\WPInternals\Diagnostics\CoreWorkflow::read();
             $session=$state['session']??null;
-            if ($outcome!=='saved'||!is_array($session)||($session['scan_id']??null)!==$scanId) { wp_send_json_error(array('outcome'=>$outcome),409);return; }
+            if ($outcome!=='saved'||!is_array($session)||($session['scan_id']??null)!==$scanId) { wp_send_json_error(array('outcome'=>$outcome,'reason'=>\UIBMS\WPInternals\Diagnostics\CoreWorkflow::reason()),409);return; }
             wp_send_json_success(array('session'=>$session,'phase_label'=>CoreAuditView::phase($session['phase']),'active'=>\UIBMS\WPInternals\Diagnostics\CoreWorkflow::active($session),'wait_seconds'=>\UIBMS\WPInternals\Diagnostics\CoreWorkflow::continuationDelay($session)));return;
         }
         // Internal allowlisted codes only, not request-controlled redirect destinations.
@@ -120,7 +120,18 @@ final class Menu
         }
         $view = strpos($group, 'health_') === 0 ? 'health' : ($group === 'integrity' || strpos($group,'core_audit_')===0 ? 'core' : ($group === 'php' ? 'runtime' : $group));
         $category=$group==='core_audit_provider_probe'?'&wpi_category=core.audit_vulnerabilities':'';
-        wp_safe_redirect(admin_url('admin.php?page=wp-internals&wpi_view=' . $view . '&wpi_run=' . $outcome . $category), 303);
+        $extra='';
+        if(strpos($group,'core_audit_')===0){
+            if($outcome==='restricted')$extra.='&wpi_reason='.\UIBMS\WPInternals\Diagnostics\CoreWorkflow::reason();
+            if($outcome==='saved'&&$group==='core_audit_quick')$extra.='&wpi_quick=1';
+            $token=$_POST['wpi_auto_token']??'';
+            if($outcome==='saved'&&in_array($group,array('core_audit_deep','core_audit_custom'),true)&&is_string($token)&&preg_match('/\A[a-f0-9]{32}\z/D',$token)){
+                $state=\UIBMS\WPInternals\Diagnostics\CoreWorkflow::read();
+                $session=$state['session']??null;
+                if(\UIBMS\WPInternals\Diagnostics\CoreWorkflow::active($session))$extra.='&wpi_autostart='.$token.'&wpi_auto_scan='.$session['scan_id'];
+            }
+        }
+        wp_safe_redirect(admin_url('admin.php?page=wp-internals&wpi_view=' . $view . '&wpi_run=' . $outcome . $category . $extra), 303);
         exit;
     }
 }

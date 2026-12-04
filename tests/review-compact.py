@@ -29,7 +29,8 @@ with sync_playwright() as p:
         assert session.locator("#wpi-core-auto").bounding_box()["height"]>=44
         assert not session.locator("#wpi-core-pause").is_visible()
         assert session.locator("button.primary:visible").count()==1
-        assert not session.locator('button[value="core_audit_continue"]').is_visible()
+        assert session.locator('button[value="core_audit_continue"]').is_visible()
+        assert page.locator("#wpi-core-quick-paused").is_visible()
         if width==1440:
             s=session.bounding_box(); summary=page.locator("#wpi-diagnostic-summary").bounding_box()
             assert abs(s["y"]-summary["y"])<=1 and abs(s["height"]-summary["height"])<=1,(s,summary)

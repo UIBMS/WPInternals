@@ -1131,3 +1131,11 @@
 #wpi-dashboard .wpi-core-provider-summary { display:grid; gap:calc(var(--wpi-space)*.35); font-size:.8125rem; }
 #wpi-dashboard .wpi-core-provider-summary p { font-size:inherit; }
 #wpi-dashboard .wpi-core-kev { font-size:.75rem; font-weight:650; color:#794500; }
+
+
+/* WPDI-02 scan correction: compact phase-specific progress and native controls. */
+#wpi-dashboard .wpi-core-auto-choice { display:inline-flex; align-items:center; gap:calc(var(--wpi-space)*.35); font-size:.8125rem; min-block-size:var(--wpi-target); }
+#wpi-dashboard .wpi-core-auto-choice input { flex:none; }
+#wpi-dashboard .wpi-core-phase-metrics,#wpi-dashboard #wpi-core-quick-result { font-size:.8125rem; line-height:1.5; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+#wpi-dashboard .wpi-core-phase-metrics strong { font-weight:650; }
+#wpi-dashboard .wpi-core-resume-actions form { margin:0; }

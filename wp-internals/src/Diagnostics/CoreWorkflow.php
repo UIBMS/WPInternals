@@ -14,6 +14,9 @@ final class CoreWorkflow
 {
     const ACTIONS=array('core_audit_quick','core_audit_custom','core_audit_deep','core_audit_continue','core_audit_cancel','core_audit_refresh','core_audit_provider_probe');
     const ACTIVE=array('quick_a','quick_b','updates','manifest','hash','inventory','finalize','file_survey','file_finalize','vulnerabilities','vulnerability_nvd');
+    private static $reason='storage_unavailable';
+    public static function reason(): string { return self::$reason; }
+    private static function refused(string $reason): string { self::$reason=$reason;return 'restricted'; }
     public static function active(?array $session): bool
     { return $session!==null&&in_array($session['phase']??'',self::ACTIVE,true); }
     private static function saveFinding(Finding $finding): string
@@ -21,7 +24,7 @@ final class CoreWorkflow
         global $wpdb;
         return (new Storage($wpdb))->record(static function() use ($finding){return array($finding);});
     }
-    private static function collect(array $ids,CoreReportStore $reports): string
+    private static function collect(array $ids,CoreReportStore $reports,?array &$stats=null): string
     {
         global $wpdb;
         $registry=new Registry();$checks=array();$results=array();
@@ -29,6 +32,12 @@ final class CoreWorkflow
         $out=(new Storage($wpdb))->record(static function() use($registry,$ids,$wpdb,&$results){
             $results=Runner::execute($registry,$ids,static function()use($wpdb){return $wpdb->num_queries;});return $results;
         });
+        if($out==='saved'&&$stats!==null){
+            foreach($results as $finding){
+                $row=$finding->data();++$stats['recorded'];
+                if(in_array($row['status'],array('not_verified','restricted'),true))++$stats['unavailable'];
+            }
+        }
         if ($out==='saved'&&isset($checks['core.audit_cron'])) {
             $details=$checks['core.audit_cron']->cronDetails();
             foreach ($results as $finding) {
@@ -43,6 +52,7 @@ final class CoreWorkflow
     private static function commitSession(CoreReportStore $reports,array $session,string $phase): string
     {
         $session['phase']=$phase;$session['updated_at']=gmdate('Y-m-d H:i:s');
+        if(!in_array($phase,array('cancelled','invalidated'),true))$session['saved_steps']=(int)($session['saved_steps']??0)+1;
         $reports->put('session',$session);return 'saved';
     }
     public static function continuationDelay(?array $session): int
@@ -54,7 +64,7 @@ final class CoreWorkflow
     {
         return array('scan_id'=>bin2hex(random_bytes(16)),'mode'=>$mode,'phase'=>$phase,
             'version'=>CoreIntegrityScan::version(),'locale'=>CoreIntegrityScan::locale(),'started_at'=>gmdate('Y-m-d H:i:s'),
-            'updated_at'=>gmdate('Y-m-d H:i:s'),'completed_stages'=>0,'expected'=>0,'processed'=>0,'inventory_entries'=>0,'unavailable_stages'=>0);
+            'updated_at'=>gmdate('Y-m-d H:i:s'),'saved_steps'=>0,'completed_stages'=>0,'expected'=>0,'processed'=>0,'inventory_entries'=>0,'unavailable_stages'=>0);
     }
     private static function nextAfterIntegrity(array $session): string
     { return 'file_survey'; }
@@ -97,11 +107,15 @@ final class CoreWorkflow
             case 'hash':
             case 'inventory':
                 $work=$reports->get('working');
-                if ($work===null||($work['scan_id']??null)!==$id||($work['version']??null)!==$version||($work['locale']??null)!==$locale) return 'restricted';
+                if ($work===null||($work['scan_id']??null)!==$id||($work['version']??null)!==$version||($work['locale']??null)!==$locale) return self::refused('working_state_missing');
                 // A failed session metadata write after a successful working-state write is recoverable.
-                if (in_array($work['phase']??'',array('hash','inventory'),true)) $work=CoreIntegrityScan::slice($work);
+                if (in_array($work['phase']??'',array('hash','inventory'),true)) {
+                    $next=CoreIntegrityScan::slice($work);
+                    if($next===$work)return self::refused('no_progress');
+                    $work=$next;
+                }
                 $reports->put('working',$work);
-                $session['processed']=$work['cursor'];$session['expected']=count($work['expected']);$session['inventory_entries']=$work['inventory_count'];
+                $session['processed']=$work['cursor'];$session['expected']=count($work['expected']);$session['inventory_entries']=$work['inventory_count'];$session['checksum_bytes']=$work['bytes'];
                 return self::commitSession($reports,$session,in_array($work['phase'],array('hash','inventory'),true)?$work['phase']:'finalize');
             case 'finalize':
                 $work=$reports->get('working');
@@ -117,13 +131,17 @@ final class CoreWorkflow
                 $work=$reports->get('file_work');
                 if(!is_array($work)||($work['scan_id']??null)!==$id)$work=CoreFilesystemSurvey::start($id,$version,$locale);
                 if(($work['format']??null)!==CoreFilesystemSurvey::FORMAT||($work['version']??null)!==$version||($work['locale']??null)!==$locale)return 'restricted';
-                if($work['phase']==='survey')$work=CoreFilesystemSurvey::slice($work);
+                if($work['phase']==='survey'){
+                    $next=CoreFilesystemSurvey::slice($work);
+                    if($next===$work)return self::refused('no_progress');
+                    $work=$next;
+                }
                 $reports->put('file_work',$work);
-                $session['file_entries']=$work['visited'];$session['file_bytes']=$work['bytes'];
+                $session['file_entries']=$work['visited'];$session['file_bytes']=$work['bytes'];$session['file_dirs_done']=$work['dir_index'];
                 return self::commitSession($reports,$session,$work['phase']==='complete'?'file_finalize':'file_survey');
             case 'file_finalize':
                 $work=$reports->get('file_work');
-                if(!is_array($work)||($work['scan_id']??null)!==$id||($work['phase']??null)!=='complete')return 'restricted';
+                if(!is_array($work)||($work['scan_id']??null)!==$id||($work['phase']??null)!=='complete')return self::refused('working_state_missing');
                 $result=$reports->get('file_latest');
                 if(!is_array($result)||($result['scan_id']??null)!==$id){
                     $result=CoreFilesystemSurvey::summarize($work,$reports->get('file_baseline'));
@@ -218,7 +236,8 @@ final class CoreWorkflow
 
     public static function run(string $action,string $choice='',string $scanId=''): string
     {
-        if (!current_user_can('manage_options')||!in_array($action,self::ACTIONS,true)) return 'restricted';
+        self::$reason='storage_unavailable';
+        if (!current_user_can('manage_options')||!in_array($action,self::ACTIONS,true)) return self::refused('capability');
         if ($action==='core_audit_custom'&&!in_array($choice,CoreAudit::CATEGORIES,true)) return 'restricted';
         try {
             global $wpdb;
@@ -232,15 +251,24 @@ final class CoreWorkflow
                     return 'saved';
                 }
                 if (in_array($action,array('core_audit_continue','core_audit_cancel'),true)) {
-                    if (!CoreAudit::networkAccess()||!self::active($session)||!preg_match('/\A[a-f0-9]{32}\z/D',$scanId)||($session['scan_id']??null)!==$scanId) return 'restricted';
+                    if (!CoreAudit::networkAccess())return self::refused('capability');
+                    if(!self::active($session)||!preg_match('/\A[a-f0-9]{32}\z/D',$scanId)||($session['scan_id']??null)!==$scanId)return self::refused('session_changed');
                     if ($action==='core_audit_cancel') return self::commitSession($reports,$session,'cancelled');
                     return self::advance($reports,$session);
                 }
-                if (self::active($session)) return 'busy';
+                // The same request lock serializes quick and deep work. A quick
+                // check never replaces the long-scan session.
                 if ($action==='core_audit_quick') {
-                    $out=self::collect(CoreAudit::QUICK_A,$reports);
-                    return $out==='saved'?self::collect(CoreAudit::QUICK_B,$reports):$out;
+                    $quick=array('scan_id'=>bin2hex(random_bytes(16)),'started_at'=>gmdate('Y-m-d H:i:s'),'updated_at'=>gmdate('Y-m-d H:i:s'),'state'=>'running','recorded'=>0,'unavailable'=>0,'intended'=>count(CoreAudit::QUICK_A)+count(CoreAudit::QUICK_B));
+                    $reports->put('quick_latest',$quick);
+                    $out=self::collect(CoreAudit::QUICK_A,$reports,$quick);
+                    if($out==='saved')$out=self::collect(CoreAudit::QUICK_B,$reports,$quick);
+                    $quick['updated_at']=gmdate('Y-m-d H:i:s');
+                    $quick['state']=$out!=='saved'?'incomplete':($quick['unavailable']>0||$quick['recorded']!==$quick['intended']?'partial':'complete');
+                    $reports->put('quick_latest',$quick);
+                    return $out;
                 }
+                if (self::active($session)) return 'busy';
                 if ($action==='core_audit_custom'&&!in_array($choice,array('core.audit_integrity','core.audit_permissions','core.audit_vulnerabilities'),true)) return self::collect(array($choice),$reports);
                 if (!CoreAudit::networkAccess()) return 'restricted';
                 if ($action==='core_audit_deep') $session=self::newSession('deep','quick_a');
@@ -262,6 +290,7 @@ final class CoreWorkflow
             global $wpdb;
             $out=array();
             $reports=new CoreReportStore($wpdb);
+            $out['quick']=$reports->get('quick_latest');
             if (CoreAudit::networkAccess()) {
                 $out['session']=$reports->get('session');
                 $out['providers']=array();

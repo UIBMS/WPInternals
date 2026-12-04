@@ -324,9 +324,12 @@ final class Dashboard
                     </nav>
                 </header>
                 <?php if ($storage === 'restricted') : ?><div class="wpi-notice" role="status"><?php self::icon('warning'); ?><p><?php esc_html_e('Diagnostic storage is unavailable or restricted. Missing data is not a healthy result.', 'wp-internals'); ?></p></div><?php endif; ?>
-                <?php $outcome = $_GET['wpi_run'] ?? ''; if ($outcome === 'saved') : ?><div class="wpi-notice" role="status"><?php self::icon('check'); ?><p><?php esc_html_e('Diagnostic results saved. Review the latest available records below.', 'wp-internals'); ?></p></div>
-                <?php elseif ($outcome === 'busy') : ?><div class="wpi-notice" role="status"><?php self::icon('clock'); ?><p><?php esc_html_e('A diagnostic request is already running. Try again later.', 'wp-internals'); ?></p></div>
-                <?php elseif ($outcome === 'restricted') : ?><div class="wpi-notice" role="status"><?php self::icon('warning'); ?><p><?php esc_html_e('Results could not be saved. Check storage availability or permissions.', 'wp-internals'); ?></p></div><?php endif; ?>
+                <?php $outcome = $_GET['wpi_run'] ?? ''; if ($outcome === 'saved') : ?><div class="wpi-notice" role="status"><?php self::icon('check'); ?><p><?php esc_html_e('Diagnostic results saved. Review the session progress and latest available records below.', 'wp-internals'); ?></p></div>
+                <?php elseif ($outcome === 'busy') : ?><div class="wpi-notice" role="status"><?php self::icon('clock'); ?><p><?php esc_html_e('A diagnostic request or saved scan is already active. Resume the saved scan or retry after the request finishes.', 'wp-internals'); ?></p></div>
+                <?php elseif ($outcome === 'restricted') : ?><div class="wpi-notice" role="status"><?php self::icon('warning'); ?><p><?php
+                    $reasons=array('session_changed'=>__('The saved scan changed. Refresh before continuing.','wp-internals'),'no_progress'=>__('The scanner made no progress in this step. Saved evidence is retained; retry once or review host limits.','wp-internals'),'working_state_missing'=>__('Required working data is missing. Earlier reports remain intact.','wp-internals'),'capability'=>__('Required diagnostic permissions are unavailable.','wp-internals'));
+                    $reason=$_GET['wpi_reason']??'';
+                    echo esc_html(is_string($reason)&&isset($reasons[$reason])?$reasons[$reason]:__('Results could not be saved. Check storage availability or permissions.','wp-internals')); ?></p></div><?php endif; ?>
                 <?php if ($active === 'overview') : ?>
                     <section class="panel wpi-hero" aria-labelledby="wpi-overview-heading">
                         <div class="wpi-hero-copy"><span class="wpi-eyebrow"><?php esc_html_e('YOUR WEBSITE AT A GLANCE', 'wp-internals'); ?></span><h2 id="wpi-overview-heading"><?php esc_html_e('Know your website better.', 'wp-internals'); ?></h2>

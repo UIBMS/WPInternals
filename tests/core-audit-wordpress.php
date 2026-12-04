@@ -49,6 +49,7 @@ $mock=static function($pre,$args,$url)use($version,$locale,$manifest,&$requests)
 add_filter('pre_http_request',$mock,10,3);
 wpdi_expect(Service::run('core_audit_quick')==='saved','Quick groups save');
 wpdi_expect($requests===0,'Quick groups no explicit external requests');
+$quick=$reports->get('quick_latest');wpdi_expect($quick['recorded']===11&&$quick['intended']===11&&in_array($quick['state'],array('complete','partial'),true),'Independent Quick check summary records all intended categories');
 $rows=array_column(Service::read()['findings'],null,'check_id');
 foreach(array_merge(CoreAudit::QUICK_A,CoreAudit::QUICK_B) as $id)wpdi_expect(isset($rows[$id]),'Quick finding stored '.$id);
 wpdi_expect(Service::run('core_audit_custom','core.audit_security')==='saved','Custom local selection');
@@ -60,6 +61,8 @@ $id=$session['scan_id'];
 wpdi_expect(Service::run('core_audit_continue','',str_repeat('0',32))==='restricted','Stale scan ID rejected');
 wpdi_expect(Service::run('core_audit_deep')==='busy','No replacement of active scan');
 wpdi_expect($reports->get('session')===$session,'Read-only pause retains exact session');
+wpdi_expect(Service::run('core_audit_quick')==='saved'&&$reports->get('session')===$session&&$reports->get('quick_latest')['recorded']===11,'Quick check does not replace paused deep scan');
+wpdi_expect($requests===0,'Separate quick check uses no explicit external requests');
 wpdi_expect(Service::run('core_audit_provider_probe','nvd')==='saved'&&$reports->get('probe_nvd')['state']==='parsed'&&$reports->get('session')===$session,'Provider verification leaves active session intact');
 wpdi_expect(Service::run('core_audit_provider_probe','unknown')==='restricted','Unapproved provider rejected');
 $requests=0;
@@ -67,8 +70,10 @@ wpdi_expect(Service::run('core_audit_cancel','',$id)==='saved'&&$reports->get('s
 wpdi_expect(Service::run('core_audit_deep')==='saved','Restart after cancellation');
 $session=$reports->get('session');$id=$session['scan_id'];$steps=0;
 while(CoreWorkflow::active($session)&&$steps++<350){
+    $savedSteps=$session['saved_steps'];
     wpdi_expect(Service::run('core_audit_continue','',$id)==='saved','Advance '.$session['phase']);
     $session=$reports->get('session');
+    wpdi_expect($session['saved_steps']===$savedSteps+1,'Every successful manual continuation advances its saved step counter');
 }
 wpdi_expect($session['phase']==='complete'&&$steps>5,'Deep session completed in bounded stages');
 $ir=$reports->get('integrity');$vr=$reports->get('vulnerabilities');

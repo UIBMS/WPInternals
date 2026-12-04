@@ -1,0 +1,80 @@
+name: WPDI-02 scan controller review
+on:
+  push:
+    branches: ['wpdi/02-scan-controller']
+    paths:
+      - 'wp-internals/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'ci/demo/**'
+      - '.github/workflows/scan-controller-review.yml'
+permissions:
+  contents: read
+concurrency:
+  group: scan-controller-review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  review:
+    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/wpdi/02-scan-controller'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Package exact reviewed plugin tree
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          version="$(bash scripts/version.sh)"
+          git archive --format=zip --output="dist/wp-internals-$version.zip" HEAD wp-internals
+          unzip -tq "dist/wp-internals-$version.zip"
+          python3 ci/demo/verify-preview.py "dist/wp-internals-$version.zip"
+          sha256sum "dist/wp-internals-$version.zip"
+          git rev-parse HEAD:wp-internals
+      - name: All isolated diagnostic contracts
+        run: |
+          set -euo pipefail
+          bash scripts/test-php.sh
+          python3 tests/cache-protocol.py
+          python3 -m unittest discover -s ci/demo -p 'test_*.py'
+      - name: Set up Chromium fixture dependencies
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/wpi-browser"
+          "$RUNNER_TEMP/wpi-browser/bin/pip" install --timeout 30 --retries 2 playwright==1.57.0
+          # Keep the identical pinned headless Chromium used by the fixture suite.
+          # Ubuntu-hosted runners already provide browser libraries; install OS
+          # dependencies only if the real smoke launch reports a missing library.
+          "$RUNNER_TEMP/wpi-browser/bin/python" -m playwright install --only-shell chromium
+          cat > "$RUNNER_TEMP/wpi-browser/smoke.py" <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True, args=["--no-sandbox","--disable-gpu"])
+              page = browser.new_page()
+              page.set_content("<p>Chromium smoke</p>")
+              assert page.locator("p").inner_text() == "Chromium smoke"
+              browser.close()
+          PY
+          if ! "$RUNNER_TEMP/wpi-browser/bin/python" "$RUNNER_TEMP/wpi-browser/smoke.py"; then
+            timeout 150 "$RUNNER_TEMP/wpi-browser/bin/python" -m playwright install-deps chromium
+            "$RUNNER_TEMP/wpi-browser/bin/python" "$RUNNER_TEMP/wpi-browser/smoke.py"
+          fi
+      - name: Browser fixture review
+        env:
+          WPI_REVIEW_OUTPUT: ${{ runner.temp }}/wpi-review
+        run: |
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-compact.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-filesystem.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-infrastructure.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scan-controller-review
+          path: |
+            ${{ runner.temp }}/wpi-review/*.png
+            dist/wp-internals-*.zip
+          if-no-files-found: ignore
+          retention-days: 7
