@@ -136,7 +136,7 @@ final class Contract
         if($type==='b')return is_bool($v)?$v:null;
         if($type==='i')return self::unsigned($v)?$v:null;
         if($type==='n')return self::numeric($v)?$v:null;
-        if($type==='l')return is_int($v)&&$v>=-1?$v:null;
+        if($type==='l')return is_int($v)&&$v>=-1&&(!in_array($key,array('upload_bytes','post_bytes','execution_seconds'),true)||$v>=0)?$v:null;
         if($type==='v')return is_int($v)&&$v>=10000&&$v<=99999999?array(intdiv($v,10000),intdiv($v%10000,100),$v%100):null;
         return null;
     }
@@ -198,11 +198,50 @@ final class Contract
         $expected=($method==='database'?array('wordpress_database','database'):($method==='runtime'?array('php_runtime','runtime'):array('wordpress','site')));
         if(array($row['source'],$row['scope'])!==$expected||self::coverage($row)===null)return false;
         $warning=in_array($row['code'],array('core_update_reported','core_audit_debug_attention','runtime_php_eol','runtime_php_near_eol','runtime_mariadb_eol'),true);
-        if($warning!==($row['status']==='warning')||$row['status']==='critical')return false;
+        $expectedStatus=$warning?'warning':'information';
+        $e=json_decode($row['evidence'],true);
+        if($id==='database.transients'&&($e['expired_markers']??0)>0)$expectedStatus='optimization';
+        if($id==='runtime.wordpress'&&$row['code']==='runtime_wordpress_php_baseline')$expectedStatus='optimization';
+        if($row['status']!==$expectedStatus)return false;
+        if($id==='core.audit_configuration'){
+            $debug=$e['environment_code']===4&&$e['wp_debug']&&$e['debug_display'];
+            if($debug!==($row['code']==='core_audit_debug_attention'))return false;
+        }
+        if($id==='database.connection'&&self::metric($row,'round_trip_ms')===null)return false;
+        if($id==='database.tables'){
+            foreach(array('non_innodb_tables','collation_variants','non_utf8mb4_tables') as $k){
+                if(!self::unsigned($e[$k]??null)||$e[$k]>10)return false;
+            }
+            if(self::metric($row,'estimated_data_index_bytes')===null)return false;
+        }
+        if($id==='database.options'){
+            foreach(array('payload_bytes','largest_option_bytes','autoload_bytes','largest_autoload_bytes') as $k)if(self::metric($row,$k)===null)return false;
+            if($e['largest_option_bytes']>$e['payload_bytes']||$e['autoload_bytes']>$e['payload_bytes']||
+                $e['largest_autoload_bytes']>$e['autoload_bytes']||$e['largest_autoload_bytes']>$e['largest_option_bytes']||
+                ($e['autoload_rows']===0&&($e['autoload_bytes']!=0||$e['largest_autoload_bytes']!=0)))return false;
+        }
+        if($id==='runtime.lifecycle'){
+            $end=$e['security_end']??null;
+            $date=is_int($end)?\DateTimeImmutable::createFromFormat('!Ymd',(string)$end,new \DateTimeZone('UTC')):false;
+            if(!$date||$date->format('Ymd')!==(string)$end)return false;
+            $day=new \DateTimeImmutable(substr($row['measured_at'],0,10),new \DateTimeZone('UTC'));
+            if(($day>$date)!==($row['code']==='runtime_php_eol')||
+                ($day<=$date&&$day->modify('+90 days')>=$date)!==($row['code']==='runtime_php_near_eol'))return false;
+        }
+        if($id==='runtime.database_advisor'){
+            $maria=in_array($row['code'],array('runtime_mariadb_eol','runtime_mariadb_maintained'),true);
+            if(($e['mariadb_reported']??null)!==$maria)return false;
+            if($maria){
+                $end=$e['community_end']??null;
+                $date=is_int($end)?\DateTimeImmutable::createFromFormat('!Ymd',(string)$end,new \DateTimeZone('UTC')):false;
+                if(!$date||$date->format('Ymd')!==(string)$end)return false;
+                if((substr($row['measured_at'],0,10)>$date->format('Y-m-d'))!==($row['code']==='runtime_mariadb_eol'))return false;
+            }
+        }
         if(in_array($id,array('core.audit_version','database.version','runtime.database_advisor'),true)&&self::metric($row,'version')===null)return false;
         if(in_array($id,array('database.version','runtime.database_advisor'),true)&&self::metric($row,'mariadb_reported')===null)return false;
         if(in_array($id,array('runtime.php_version','runtime.lifecycle','runtime.wordpress'),true)&&self::metric($row,'php_version_id')===null)return false;
-        if($id==='runtime.wordpress'&&self::metric($row,'wp_version')===null)return false;
+        if($id==='runtime.wordpress'&&(self::metric($row,'wp_version')===null||($e['php_version_id']<80300)!==($row['code']==='runtime_wordpress_php_baseline')))return false;
         if($id==='runtime.memory'&&self::metric($row,'php_memory_bytes')===null)return false;
         if($id==='runtime.extensions'||$id==='runtime.request_limits'){
             foreach(self::fields($id) as $key=>$type)if(self::metric($row,$key)===null)return false;

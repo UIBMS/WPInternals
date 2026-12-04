@@ -71,6 +71,7 @@ final class History
                 'runtime_database_below_baseline'=>'Below database advisory baseline','runtime_database_vendor_unknown'=>'Database vendor support unverified');
             return self::t($labels[$value]??'Not verified');
         }
+        if($key==='post_bytes'&&$value===0)return self::t('No PHP post-size limit');
         foreach(EvidenceText::rows($row,true) as $fact)if($fact[4]===$key)return $fact[1];
         if(is_array($value))return implode('.',$value);
         if(is_bool($value))return self::t($value?'Yes':'No');
@@ -237,7 +238,7 @@ final class History
                 <section class="panel stack"><h3><?php self::e(self::t('Timeline')); ?></h3>
                     <?php $dates=array_column(array_column($points,'finding'),'measured_at'); ?>
                     <p><?php self::e(sprintf(self::t('%d retained observations in this selection.'),count($points))); ?> <?php self::e(self::date(min($dates))); ?> — <?php self::e(self::date(max($dates))); ?></p>
-                    <p class="wpi-muted"><?php self::e(self::t('Retention and collection limits can shorten this period. No missing observations have been fabricated.')); ?></p>
+                    <p class="wpi-muted"><?php self::e(self::t('Retention and collection limits can shorten this period. Coverage before the first retained point and uncaptured attempts is unknown. No missing observations have been fabricated.')); ?></p>
                     <?php foreach($points as $p)self::evidence($p,'Recorded observation'); ?>
                 </section>
             <?php endif; ?>
