@@ -72,7 +72,11 @@ for mode in directory subdomain; do
     wp_test eval-file "$root/tests/core-multisite-wordpress.php" seed
     wp_test plugin install "$archive" --force
     [[ "$(wp_test plugin get wp-internals --field=version)" == "$(bash "$root/scripts/version.sh")" ]]
-    wp_test plugin is-active wp-internals
+    if [[ "$mode" == subdomain ]]; then
+        wp_test plugin is-active wp-internals --network
+    else
+        wp_test plugin is-active wp-internals
+    fi
     wp_test eval-file "$root/tests/core-multisite-wordpress.php"
     sample active
     cmp "$work/baseline.count" "$work/active.count"
