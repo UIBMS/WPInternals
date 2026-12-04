@@ -72,7 +72,7 @@ final class CoreAuditView
                         <option value="core_audit_refresh"<?php if(!$network)echo ' disabled'; ?>><?php esc_html_e('Check for updates','wp-internals'); ?></option>
                     </select>
                     <label class="wpi-core-select-label" for="wpi-core-choice" data-core-custom><?php esc_html_e('Category','wp-internals'); ?></label>
-                    <select id="wpi-core-choice" name="wpi_choice" data-core-custom><?php foreach (CoreAudit::CATEGORIES as $id): ?><option value="<?php echo esc_html($id); ?>"<?php if(!$network&&in_array($id,array('core.audit_integrity','core.audit_permissions','core.audit_vulnerabilities'),true))echo ' disabled'; ?>><?php echo esc_html(CoreText::title($id)); ?></option><?php endforeach; ?></select>
+                    <select id="wpi-core-choice" name="wpi_choice" data-core-custom><?php foreach (CoreAudit::CATEGORIES as $id): ?><option value="<?php echo esc_html($id); ?>"<?php if(!$network&&in_array($id,\UIBMS\WPInternals\Diagnostics\CoreAccess::NETWORK_CHECKS,true))echo ' disabled'; ?>><?php echo esc_html(CoreText::title($id)); ?></option><?php endforeach; ?></select>
                     <label class="wpi-core-auto-choice" id="wpi-core-auto-choice" hidden><input type="checkbox" id="wpi-core-autocontinue" checked> <?php esc_html_e('Run automatically','wp-internals'); ?></label>
                     <button class="primary" type="submit" id="wpi-core-start"><?php esc_html_e('Run check','wp-internals'); ?></button>
                     </form>
@@ -231,7 +231,7 @@ final class CoreAuditView
         if (!in_array($id,CoreAudit::CATEGORIES,true)) return;
         ?>
         <div class="wpi-core-links">
-            <a href="<?php echo self::url(array('wpi_history'=>$id,'wpi_category'=>$id),'#wpi-core-history'); ?>"><?php esc_html_e('Saved check history','wp-internals'); ?></a>
+            <?php if (CoreAudit::networkAccess() || !in_array($id,\UIBMS\WPInternals\Diagnostics\CoreAccess::NETWORK_CHECKS,true)): ?><a href="<?php echo self::url(array('wpi_history'=>$id,'wpi_category'=>$id),'#wpi-core-history'); ?>"><?php esc_html_e('Saved check history','wp-internals'); ?></a><?php endif; ?>
             <?php if (isset(self::REPORTS[$id])&&($id==='core.audit_cron'||CoreAudit::networkAccess())): $key=self::REPORTS[$id]; ?>
                 <a href="<?php echo self::url(array('wpi_detail'=>$key,'wpi_category'=>$id),'#wpi-core-report'); ?>"><?php esc_html_e('Open saved detailed report','wp-internals'); ?></a>
             <?php endif; ?>
