@@ -179,6 +179,15 @@ final class Dashboard
         return null;
     }
 
+    private static function coreObservationSource(array $finding): string
+    {
+        if(($finding['measured_at']??'')===''||strpos($finding['check_id']??'','core.audit_')!==0)return '';
+        $source=$finding['source']??'';
+        $labels=array('wordpress_checksums'=>'Official checksum comparison','core_filesystem_survey'=>'Bounded local filesystem survey','core_security_audit'=>'Bounded stored-privilege and security survey','core_advisory_sources'=>'Advisory provider responses','wpvulnerability'=>'Advisory provider attempt');
+        if(isset($labels[$source]))return __($labels[$source],'wp-internals');
+        if($source==='wordpress')return strpos($finding['code']??'','core_audit_update_')===0?__('WordPress.org update-service attempt','wp-internals'):__('Local configuration snapshot','wp-internals');
+        return '';
+    }
     private static function diagnosticScope(array $finding): string
     {
         $labels = array('site'=>__('WordPress site','wp-internals'),'database'=>__('Database','wp-internals'),'runtime'=>__('PHP runtime','wp-internals'));
@@ -246,7 +255,7 @@ final class Dashboard
                         <article class="wpi-result wpi-diagnostic-pane" id="wpi-diagnostic-pane-<?php echo esc_html($i); ?>" aria-labelledby="wpi-diagnostic-title-<?php echo esc_html($i); ?>">
                             <header class="panel wpi-diagnostic-selected">
                                 <div class="wpi-diagnostic-heading-copy"><div class="wpi-diagnostic-heading-line"><?php self::icon(DiagnosticPresentation::nav($finding['check_id'],self::group($finding['check_id']))[1]); ?><h3 id="wpi-diagnostic-title-<?php echo esc_html($i); ?>"><?php echo esc_html(self::title($finding)); ?></h3><?php self::status($finding['status'],false,$finding['measured_at']===''); ?></div>
-                                    <p class="wpi-muted wpi-diagnostic-recorded"><?php echo esc_html(self::diagnosticScope($finding)); ?> · <?php echo esc_html($finding['measured_at']!==''?sprintf(__('Recorded %s UTC','wp-internals'),$finding['measured_at']):__('Not run yet','wp-internals')); ?><?php if ($finding['source']==='wordpress_site_health') echo ' · '.esc_html(__('WordPress Site Health','wp-internals')); ?></p>
+                                    <p class="wpi-muted wpi-diagnostic-recorded"><?php echo esc_html(self::diagnosticScope($finding)); ?> · <?php echo esc_html($finding['measured_at']!==''?sprintf(__('Recorded %s UTC','wp-internals'),$finding['measured_at']):__('Not run yet','wp-internals')); ?><?php if ($finding['source']==='wordpress_site_health') echo ' · '.esc_html(__('WordPress Site Health','wp-internals')); $observed=self::coreObservationSource($finding);if($observed!=='')echo ' · '.esc_html($observed); ?></p>
                                     <div class="wpi-diagnostic-context"><p><?php echo esc_html(self::explanation($finding)); ?></p>
                                     <?php if ($finding['check_id']==='core.connectivity' && current_user_can('view_site_health_checks')): ?><a class="wpi-text-action" href="<?php echo self::link('health'); ?>"><?php esc_html_e('Open Site Health','wp-internals'); ?><?php self::icon('arrow'); ?></a><?php endif; ?>
                                     </div>

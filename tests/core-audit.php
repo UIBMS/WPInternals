@@ -16,7 +16,7 @@ function get_site_option($key,$default=false){return array('registration'=>'none
 function get_bloginfo($key){return '6.4.3';}
 function get_locale(){return 'en_US';}
 function get_site_transient($key){return (object)array('last_checked'=>time(),'version_checked'=>'6.4.3','updates'=>array((object)array('response'=>'latest')));}
-function wp_get_environment_type(){return 'production';}
+function wp_get_environment_type(){return $GLOBALS['fixture_env']??'production';}
 function wp_convert_hr_to_bytes($v){return (int)$v*1048576;}
 function wp_is_file_mod_allowed($context){return true;}
 function wp_get_upload_dir(){return array('basedir'=>WP_CONTENT_DIR.'/uploads','baseurl'=>'https://fixture.invalid/uploads','error'=>false);}
@@ -31,10 +31,10 @@ function has_filter($hook){return false;}
 function has_action($hook){return $hook==='wp_version_check';}
 function wp_is_application_passwords_supported(){return true;}
 function wp_parse_url($url,$component=-1){return parse_url($url,$component);}
-function home_url($path=''){return 'https://fixture.invalid/';}
-function site_url($path=''){return 'https://fixture.invalid/wp/';}
+function home_url($path=''){return $GLOBALS['fixture_home']??'https://fixture.invalid/';}
+function site_url($path=''){return $GLOBALS['fixture_site']??'https://fixture.invalid/wp/';}
 function is_ssl(){return true;}
-function get_post($id){return (object)array('post_type'=>'page','post_status'=>'publish');}
+function get_post($id){return $GLOBALS['fixture_pages'][$id]??(object)array('post_type'=>'page','post_status'=>'publish','post_password'=>'');}
 function get_intermediate_image_sizes(){return array('thumbnail','medium');}
 function wp_is_recovery_mode(){return false;}
 function wp_using_ext_object_cache(){return false;}
@@ -80,6 +80,23 @@ foreach(array_merge(CoreAudit::QUICK_A,CoreAudit::QUICK_B) as $id){
     aexpect(strpos($result['evidence'],'PRIVATE')===false&&strpos($result['evidence'],'fixture-secret')===false&&strpos($result['evidence'],$root)===false,'No private data in '.$id);
 }
 aexpect(count($calls)===0,'Quick categories make no explicit network requests');
+$urlCheck=new CoreAudit('core.audit_urls');
+aexpect($urlCheck->run()->data()['status']==='information','HTTPS subdirectory with published pages is valid configuration');
+$fixture_home='http://fixture.invalid/';$fixture_site='http://fixture.invalid/wp/';
+aexpect($urlCheck->run()->data()['status']==='warning','Production HTTP-only URL settings need review');
+$fixture_env='local';aexpect($urlCheck->run()->data()['status']==='information','Local HTTP-only setup is not automatically a fault');
+unset($fixture_home,$fixture_site,$fixture_env);
+$fixture_pages=array(1=>(object)array('post_type'=>'page','post_status'=>'draft','post_password'=>''),2=>(object)array('post_type'=>'page','post_status'=>'publish','post_password'=>'PRIVATE_PASSWORD'));
+$url=$urlCheck->run()->data();$ue=json_decode($url['evidence'],true);
+aexpect($url['status']==='warning'&&$ue['front_page_valid']&&!$ue['front_page_public']&&!$ue['posts_page_public'],'Separate page existence and publication/protection');
+aexpect(strpos($url['evidence'],'PRIVATE_PASSWORD')===false&&count($ue)<=16,'No page secrets or evidence cap violation');
+$opts['show_on_front']='posts';$fixture_pages[2]=(object)array('post_type'=>'page','post_status'=>'trash','post_password'=>'');
+aexpect($urlCheck->run()->data()['status']==='information','Unused static assignments do not warn');
+$opts['show_on_front']='page';unset($fixture_pages);
+chmod(ABSPATH.'wp-config.php',0644);clearstatcache(true,ABSPATH.'wp-config.php');$permission=(new CoreAudit('core.audit_permissions'))->run()->data();
+aexpect($permission['status']==='warning'&&json_decode($permission['evidence'],true)['config_world_readable'],'Config other-read observation warrants review, not external exposure claim');
+chmod(ABSPATH.'wp-config.php',0600);clearstatcache(true,ABSPATH.'wp-config.php');
+aexpect(count($calls)===0,'Additional local checks never perform explicit HTTP');
 $sec=(new CoreAudit('core.audit_security'))->run()->data();
 aexpect($sec['status']==='warning'&&json_decode($sec['evidence'],true)['auth_duplicate_constants']===1,'Risk metadata without secret');
 $cron=new CoreAudit('core.audit_cron');$cr=$cron->run()->data();$ce=json_decode($cr['evidence'],true);
@@ -108,6 +125,19 @@ aexpect($report['counts']['modified']===1&&$report['counts']['missing']===1&&$re
 aexpect(isset($report['unexpected']['wp-includes/extra.php'])&&in_array('wp-includes/writable.php',$report['world_writable'],true),'Unexpected and permission observations');
 aexpect(strpos(json_encode($report),'PRIVATE_UPLOAD')===false&&strpos(json_encode($report),'PRIVATE_CONFIG_CONTENT')===false,'No content in report');
 aexpect(CoreIntegrityScan::finding($report)->data()['status']==='warning','Integrity warning, not malware assertion');
+aexpect(!CoreIntegrityScan::complete($report),'Warning does not erase unverified checksum coverage');
+// Exercise exactly the directory cap at a slice boundary with a small
+// final slice near its cap; fixture filenames and metadata only.
+$limitDir=ABSPATH.'wp-includes/cap-fixture';mkdir($limitDir);
+for($i=0;$i<CoreIntegrityScan::MAX_DIR_ENTRIES;++$i)touch($limitDir.'/entry-'.$i);
+$cap=CoreIntegrityScan::start(str_repeat('e',32),'6.4.3','en_US',array('expected'=>array(),'expected_dirs'=>array(),'excluded'=>0));
+$cap['phase']='inventory';$cap['queue']=array('wp-includes/cap-fixture');$cap['dir_offset']=CoreIntegrityScan::MAX_DIR_ENTRIES-250;
+$exact=CoreIntegrityScan::slice($cap);
+aexpect($exact['phase']==='complete'&&$exact['inventory_complete']&&$exact['inventory_unverified']===0,'Exactly at directory cap is complete when no entry remains');
+touch($limitDir.'/entry-over-cap');$over=CoreIntegrityScan::slice($cap);
+aexpect($over['phase']==='complete'&&!$over['inventory_complete']&&$over['inventory_unverified']===1,'Directory cap at slice boundary records incomplete coverage once');
+aexpect(!CoreIntegrityScan::complete(CoreIntegrityScan::report($over)),'Truncated inventory cannot be complete');
+foreach(new FilesystemIterator($limitDir,FilesystemIterator::SKIP_DOTS) as $entry)unlink($entry->getPathname());rmdir($limitDir);
 $advisories=array('error'=>0,'updated'=>time(),'data'=>array('version'=>'6.4.3','vulnerability'=>array(
     array('name'=>'Fixture advisory CVE-2026-12345','link'=>'https://example.invalid/advisory','operator'=>array('min_operator'=>'ge','min_version'=>'6.0','max_operator'=>'lt','max_version'=>'6.4.4','unfixed'=>0),'impact'=>array('cvss'=>array('score'=>9.1))),
     array('name'=>'Duplicate CVE-2026-12345','link'=>'https://example.invalid/duplicate','impact'=>array('cvss'=>array('score'=>8.0))),
