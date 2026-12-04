@@ -33,7 +33,11 @@ UI-019 implements owner-approved Option B for WordPress, Database, PHP and Site 
 | WPDI-04 | Cron execution monitoring | v0.0.32 deployed; [PR #51](https://github.com/UIBMS/WPInternals/pull/51), [live isolated callback observed](https://github.com/UIBMS/WPInternals/actions/runs/47324740520), [handover](handovers/WPDI-04-2026-12-04.md) |
 | WPDI-05 | Internal WordPress function tests | v0.0.33 deployed; [scope approval #53](https://github.com/UIBMS/WPInternals/pull/53), [PR #54](https://github.com/UIBMS/WPInternals/pull/54), [live local/cache/media acceptance](https://github.com/UIBMS/WPInternals/actions/runs/47335533370), [handover](handovers/WPDI-05-2026-12-04.md) |
 
-Demo milestones do not mark DIA-05 complete on main. The separate Security workspace and heavier malware scanning remain future scope. No new product decision is authorized by this checkpoint.
+Demo milestones do not mark DIA-05 complete on main. The separate Security workspace and heavier malware scanning remain future scope.
+
+## Owner-approved scope refocus — 2026-12-04
+
+Return to the original DIA-05 through DIA-11 sequence and prioritize explanation, optimization and safe remediation over expanding scanner breadth. [WPDI-06 proposal #56](https://github.com/UIBMS/WPInternals/pull/56) is deferred, without implementation approval. Keep the existing basic URL/HTTPS diagnostics; reconsider only relevant, bounded public routing or mixed-content observations as part of the future DIA-07 scope, not an automatic commitment to the advanced proposal. SEO/canonical auditing, unrestricted crawling, heavier malware scanning, expanded infrastructure adapters (INF-006 onward), and scheduled/history extensions are not current alpha blockers. No previously approved functionality is removed by this decision. The immediate task is clean DIA-05 main consolidation with mandatory exact-head validation; do not merge until gates pass. No automatic upgrades or public release. See [refocus handover](handovers/DIA-05-refocus-2026-12-04.md).
 
 ## Batch acceptance
 

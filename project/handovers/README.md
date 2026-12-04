@@ -4,6 +4,7 @@ Read these records alongside [the current status](../STATUS.md) and live GitHub 
 
 | Date | Batch | Record | Recorded state |
 |---|---|---|---|
+| 2026-12-04 | DIA-05 refocus | [Return to original roadmap](DIA-05-refocus-2026-12-04.md) | Owner approved; WPDI-06 deferred; DIA-05 consolidation next, main and live plugin unchanged |
 | 2026-12-04 | WPDI-05 / DIA-05 | [Internal WordPress function tests](WPDI-05-2026-12-04.md) | v0.0.33; exact-head 8/8, 305 browser + 19 protocol/UI cases, positive native GD, recovery, live Quick 11/11, seven local tests and separate cache/media success |
 | 2026-12-04 | WPDI-04 / DIA-05 | [Cron execution monitoring](WPDI-04-2026-12-04.md) | v0.0.32; exact-head 8/8, 302 browser + 19 protocol/UI cases, recovery, live installation, Quick 11/11 and isolated callback verified |
 | 2026-12-04 | WPDI-03 corrective | [Scanner endpoint and acceptance tooling](WPDI-03-scanner-correction-2026-12-04.md) | 0.0.31 deployed, two live 8/8 scans, owner confirms working; exact-head PR #49 passed and merged; strict live acceptance passed |
