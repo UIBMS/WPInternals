@@ -1,0 +1,184 @@
+name: WPDI-01 authenticated Wordfence verification
+on:
+  push:
+    branches: ['wpdi/01-wordfence-verification']
+    paths: ['.github/workflows/wordfence-verification.yml']
+permissions: {}
+jobs:
+  verify:
+    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/wpdi/01-wordfence-verification'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify fixed Wordfence production feed (aggregate diagnostics only)
+        env:
+          WORDFENCE_API_KEY: ${{ secrets.WORDFENCE_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          # One explicit, authenticated feed probe on the trusted GitHub runner.
+          # No checkout, raw feed output, artifacts, site inventory, or persisted credential.
+          import json, os, re, ssl, time, urllib.error, urllib.request, uuid
+          
+          LIMIT = 256 * 1024 * 1024
+          URL = "https://www.wordfence.com/api/intelligence/v3/vulnerabilities/production"
+          VERSIONS = ("6.4.3", "7.1.5")
+          
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          
+          def outcome(state, code=1, **fields):
+              print("WORDFENCE_VERIFY " + json.dumps({"state": state, **fields}, sort_keys=True), flush=True)
+              raise SystemExit(code)
+          
+          def numeric(value):
+              if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,6}){0,5}", value):
+                  return None
+              return tuple(map(int, value.split(".")))
+          
+          def interval_matches(interval, version):
+              if not isinstance(interval, dict):
+                  return None
+              lower, upper = interval.get("from_version"), interval.get("to_version")
+              li, ui = interval.get("from_inclusive"), interval.get("to_inclusive")
+              if type(li) is not bool or type(ui) is not bool:
+                  return None
+              v = numeric(version)
+              lo = None if lower == "*" else numeric(lower)
+              hi = None if upper == "*" else numeric(upper)
+              if v is None or (lower != "*" and lo is None) or (upper != "*" and hi is None):
+                  return None
+              if lo is not None and hi is not None and (lo > hi or (lo == hi and not (li and ui))):
+                  return None
+              return (lo is None or (v >= lo if li else v > lo)) and (hi is None or (v <= hi if ui else v < hi))
+          
+          def unique_object(pairs):
+              out = {}
+              for key, value in pairs:
+                  if key in out:
+                      raise ValueError("duplicate key")
+                  out[key] = value
+              return out
+          
+          assert interval_matches({"from_version":"6.4.0","from_inclusive":True,"to_version":"6.4.4","to_inclusive":False},"6.4.3") is True
+          assert interval_matches({"from_version":"*","from_inclusive":True,"to_version":"6.4.3","to_inclusive":False},"6.4.3") is False
+          assert interval_matches({"from_version":"6.4-beta","from_inclusive":True,"to_version":"*","to_inclusive":True},"6.4.3") is None
+          assert interval_matches({"from_version":"*","from_inclusive":True,"to_version":"*","to_inclusive":True},"7.1.5") is True
+          
+          key = os.environ.pop("WORDFENCE_API_KEY", "")
+          if not key:
+              outcome("secret_unavailable")
+          if "\r" in key or "\n" in key or len(key) > 4096:
+              outcome("invalid_secret_format")
+          
+          opener = urllib.request.build_opener(
+              urllib.request.ProxyHandler({}),
+              NoRedirect(),
+              urllib.request.HTTPSHandler(context=ssl.create_default_context()),
+          )
+          request = urllib.request.Request(URL, headers={
+              "Authorization": "Bearer " + key,
+              "Accept": "application/json",
+              "Accept-Encoding": "identity",
+              "User-Agent": "WP Internals CI provider verification",
+          }, method="GET")
+          del key
+          started = time.monotonic()
+          payload = bytearray()
+          try:
+              with opener.open(request, timeout=20) as response:
+                  if response.status != 200:
+                      outcome("http_error", http=response.status)
+                  if response.geturl() != URL:
+                      outcome("unexpected_destination")
+                  if response.headers.get("Content-Encoding","identity").lower() != "identity":
+                      outcome("unsupported_encoding")
+                  raw_length = response.headers.get("Content-Length")
+                  expected = int(raw_length) if raw_length and raw_length.isdecimal() else None
+                  if expected is not None and expected > LIMIT:
+                      outcome("response_limit", http=200)
+                  while True:
+                      if time.monotonic() - started > 120:
+                          outcome("download_deadline", http=200, bytes_received=len(payload))
+                      block = response.read(min(1024*1024, LIMIT+1-len(payload)))
+                      if not block:
+                          break
+                      payload.extend(block)
+                      if len(payload) > LIMIT:
+                          outcome("response_limit", http=200)
+                  if expected is not None and len(payload) != expected:
+                      outcome("incomplete_response", http=200)
+          except urllib.error.HTTPError as error:
+              code = error.code
+              outcome("authentication_rejected" if code in (401,403) else "rate_limited" if code == 429 else "http_error", http=code)
+          except (OSError, ValueError, TimeoutError):
+              outcome("connection_unavailable")
+          finally:
+              del request
+          
+          size = len(payload)
+          try:
+              feed = json.loads(payload, object_pairs_hook=unique_object, parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
+          except (ValueError, UnicodeError, RecursionError, MemoryError):
+              outcome("invalid_json", http=200, bytes_received=size)
+          del payload
+          if not isinstance(feed, dict) or not feed:
+              outcome("invalid_feed_envelope", http=200, bytes_received=size)
+          
+          # Only aggregate contract and sizing diagnostics. No source record contents
+          # or derived advisory database is written, uploaded, printed or deployed.
+          bad = 0
+          core = 0
+          core_unknown_identity = 0
+          core_unknown_ranges = 0
+          core_with_copyright = 0
+          core_with_score = 0
+          core_with_cve = 0
+          matches = {version: 0 for version in VERSIONS}
+          for record_id, record in feed.items():
+              try:
+                  valid_id = str(uuid.UUID(record_id)) == record_id.lower()
+              except (ValueError, AttributeError, TypeError):
+                  valid_id = False
+              if not valid_id or not isinstance(record, dict) or record.get("id") != record_id or not isinstance(record.get("software"), list) or not record["software"]:
+                  bad += 1
+                  continue
+              if any(not isinstance(s, dict) or s.get("type") not in ("core","plugin","theme") for s in record["software"]):
+                  bad += 1
+                  continue
+              items = [s for s in record["software"] if s["type"] == "core"]
+              if not items:
+                  continue
+              core += 1
+              core_with_copyright += int(isinstance(record.get("copyrights"), dict))
+              score = record.get("cvss")
+              core_with_score += int(isinstance(score, dict) and type(score.get("score")) in (float,int) and 0 <= score["score"] <= 10)
+              core_with_cve += int(isinstance(record.get("cve"), str) and re.fullmatch(r"CVE-[0-9]{4}-[0-9]{4,10}", record["cve"]) is not None)
+              if any(s.get("slug") != "wordpress" for s in items):
+                  core_unknown_identity += 1
+              ranges = []
+              uncertain = False
+              for s in items:
+                  if s.get("slug") != "wordpress":
+                      continue
+                  affected = s.get("affected_versions")
+                  if not isinstance(affected, dict) or not affected:
+                      uncertain = True
+                      continue
+                  ranges.extend(affected.values())
+              if not ranges or any(interval_matches(r, VERSIONS[0]) is None for r in ranges):
+                  uncertain = True
+              core_unknown_ranges += int(uncertain)
+              for version in VERSIONS:
+                  if any(interval_matches(r, version) is True for r in ranges):
+                      matches[version] += 1
+          # A schema probe is not a security clearance for any particular installation.
+          outcome("parsed" if not bad and core else "partial_schema", 0 if not bad and core else 1,
+                  http=200, bytes_received=size, feed_records=len(feed),
+                  invalid_records=bad, core_records=core,
+                  core_unknown_identity=core_unknown_identity, core_unknown_ranges=core_unknown_ranges,
+                  core_with_copyright=core_with_copyright, core_with_cvss=core_with_score,
+                  core_with_cve=core_with_cve, numeric_reference_matches=matches)
+          PY
