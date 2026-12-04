@@ -1,7 +1,7 @@
 name: WPDI-03 scanner endpoint review
 on:
   push:
-    branches: ['wpdi/03-scanner-endpoint-fix']
+    branches: ['wpdi/03-scanner-endpoint-fix','wpdi/03-demo-runner-fix']
     paths:
       - 'wp-internals/**'
       - 'tests/**'
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   review:
-    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/wpdi/03-scanner-endpoint-fix'
+    if: github.repository == 'UIBMS/WPInternals' && (github.ref == 'refs/heads/wpdi/03-scanner-endpoint-fix' || github.ref == 'refs/heads/wpdi/03-demo-runner-fix')
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
