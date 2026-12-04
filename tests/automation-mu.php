@@ -14,7 +14,7 @@ add_filter('pre_wp_mail',static function($pre,$atts){
         $count=(int)get_option('wpi_ci_auto_mail_count',0);
         update_option('wpi_ci_auto_mail_count',$count+1,false);
         $valid=is_string($atts['to'])&&substr($atts['to'],-16)==='@example.invalid'
-            &&is_string($atts['message'])&&strpos($atts['message'],'wpi_view=automation')!==false
+            &&is_string($atts['message'])&&strpos($atts['message'],'wpi_view=settings&wpi_settings_category=automation&wpi_tab=notifications')!==false
             &&strpos($atts['message'],'core_update_reported')===false
             &&strpos($atts['message'],'PRIVATE')===false;
         update_option('wpi_ci_auto_mail_valid',$valid,false);
