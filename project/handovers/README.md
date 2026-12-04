@@ -4,6 +4,8 @@ Read these records alongside [the current status](../STATUS.md) and live GitHub 
 
 | Date | Batch | Record | Recorded state |
 |---|---|---|---|
+| 2026-12-04 | Settings refinement | [Automation relocation](SETTINGS-automation-2026-12-04.md) | v0.0.38; main 9/9 merged; demo validation pending |
+| 2026-12-04 | WPDI-08 | [Historical diagnostics](WPDI-08-2026-12-04.md) | v0.0.37; main 9/9, demo 8/8 and live verified; schedules/mail off |
 | 2026-12-04 | WPDI-07 | [Universal scheduling and notifications](WPDI-07-2026-12-04.md) | v0.0.36; main 9/9, demo 8/8 + pinned review; installed, active, all schedules and email off verified; next WPDI-08 scope |
 | 2026-12-04 | WPDI-11 complete | [Multisite/Core acceptance](WPDI-11-2026-12-04.md) | v0.0.35; main 9/9, demo 8/8 + pinned review; installed, active and verified; next proposed WPDI-07 scope |
 | 2026-12-04 | WPDI-11A | [Deployment reconciliation](WPDI-11A-2026-12-04.md) | v0.0.34 demo verified; obsolete workflow removed, 9/9 passed; v0.0.35 candidate pending |

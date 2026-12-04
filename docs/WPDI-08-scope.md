@@ -1,6 +1,6 @@
 # WPDI-08 — Universal Historical Diagnostics and Change Detection
 
-Date: 2026-12-04. Status: PROPOSED — detailed owner approval required before software implementation. Proposed development version 0.0.37, not a public release.
+Date: 2026-12-04. Status: APPROVED AND IMPLEMENTED — owner approved full scope in PR #80; v0.0.37 validated, merged and deployed. See [completion handover](../project/handovers/WPDI-08-2026-12-04.md) for verified evidence and remaining limits. Not a public release.
 
 ## 1. Verified prerequisite and governing principles
 
