@@ -2,7 +2,7 @@ name: WPDI-03 live browser scanner reproduction
 on:
   push:
     branches: ['wpdi/03-live-scanner-review']
-    paths: ['.github/workflows/wpdi03-live-scanner-review.yml','ci/demo/wpdi03-transport-probe.py']
+    paths: ['.github/workflows/wpdi03-live-scanner-review.yml','ci/demo/verify-live-scanner.py']
 permissions:
   contents: read
 concurrency:
@@ -12,7 +12,7 @@ jobs:
   reproduce:
     if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/wpdi/03-live-scanner-review'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 16
     environment: btcy.eu
     steps:
       - uses: actions/checkout@v4
@@ -30,4 +30,4 @@ jobs:
           WP_LOGIN_PASSWORD: ${{ secrets.USER_PASSWORD }}
           WP_LOGIN_EMAIL: ${{ secrets.USER_EMAIL }}
         run: |
-          "$RUNNER_TEMP/wpi-live/bin/python" ci/demo/wpdi03-transport-probe.py
+          "$RUNNER_TEMP/wpi-live/bin/python" ci/demo/verify-live-scanner.py
