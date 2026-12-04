@@ -34,10 +34,10 @@ final class Notifications
         $store->prune($now);
         $mail=Grant::address($s['mail'])!==null;
         foreach($snapshot['findings'] as $row){
-            $id=$row['check_id'];
+            $id=State::conditionKey($profile,$row['check_id'],$snapshot['context']);
             list($next,$fresh)=self::change($p['conditions'][$id]??null,$row,$complete);
             if($fresh&&($s['severity']==='warning'||$row['status']==='critical')){
-                if(!$store->insert($profile,$row,$snapshot['run'],$now,$mail)){
+                if(!$store->insert($profile,$row,$snapshot['run'],$now,$mail,$snapshot['context'])){
                     $s['alert_status']='capacity';
                     // Retain previous suppression state so a later verified run
                     // can report the condition if storage becomes available.
