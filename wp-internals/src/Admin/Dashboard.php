@@ -19,6 +19,7 @@ final class Dashboard
             'health' => '<path d="M3 12h4l3-7 4 14 3-7h4"/><rect x="2" y="2" width="20" height="20" rx="2"/>',
             'site_info' => '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
             'infrastructure' => '<rect x="3" y="4" width="18" height="7"/><rect x="3" y="13" width="18" height="7"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/>',
+            'automation' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-9 3v4l3 2"/>',
             'settings' => '<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/><circle cx="12" cy="12" r="8"/>',
             'findings' => '<path d="M14 3H5v18h14V8zM14 3v5h5M8 12h8M8 16h8"/>',
             'arrow' => '<path d="M4 12h15m-6-6 6 6-6 6"/>',
@@ -302,7 +303,7 @@ final class Dashboard
             'database' => array('title' => __('Database', 'wp-internals'), 'description' => __('Storage, options, transients and revisions.', 'wp-internals'), 'action' => __('Run database checks', 'wp-internals'), 'intro' => __('Understand the database behind your site with bounded, read-only measurements.', 'wp-internals')),
             'runtime' => array('title' => __('PHP', 'wp-internals'), 'description' => __('Runtime settings, extensions and upgrade guidance.', 'wp-internals'), 'action' => __('Run PHP diagnostics', 'wp-internals'), 'intro' => __('Understand your PHP environment and plan safer software upgrades. No configuration is changed.', 'wp-internals')),
         );
-        $navigation = array('overview' => __('Overview', 'wp-internals'), 'core' => $modules['core']['title'], 'database' => $modules['database']['title'], 'runtime' => $modules['runtime']['title'], 'health' => __('Site Health', 'wp-internals'), 'site_info' => __('Site information', 'wp-internals'), 'infrastructure' => __('Infrastructure', 'wp-internals'), 'findings' => __('Findings', 'wp-internals'), 'settings' => __('Settings', 'wp-internals'));
+        $navigation = array('overview' => __('Overview', 'wp-internals'), 'core' => $modules['core']['title'], 'database' => $modules['database']['title'], 'runtime' => $modules['runtime']['title'], 'health' => __('Site Health', 'wp-internals'), 'site_info' => __('Site information', 'wp-internals'), 'infrastructure' => __('Infrastructure', 'wp-internals'), 'findings' => __('Findings', 'wp-internals'), 'automation' => __('Automation', 'wp-internals'), 'settings' => __('Settings', 'wp-internals'));
         $requested = $_GET['wpi_view'] ?? 'overview';
         $active = is_string($requested) && isset($navigation[$requested]) ? $requested : 'overview';
         $storage = $view['storage'];
@@ -325,7 +326,7 @@ final class Dashboard
             <div id="wpi-dashboard" class="stack" data-uibms data-theme="light" data-palette="custom" data-density="compact" data-shape="sharp" data-border="subtle" data-shadow="default" data-typography="default" data-effects="minimal" data-material="default">
                 <header class="wpi-header panel">
                     <div class="wpi-identity"><span class="wpi-brand"><?php self::icon('brand'); ?></span><div><h1><?php esc_html_e('WP Internals', 'wp-internals'); ?></h1><p><?php esc_html_e('Website intelligence by UIBMS', 'wp-internals'); ?></p></div></div>
-                    <div class="wpi-header-meta"><span class="wpi-version">v<?php echo esc_html(Menu::VERSION); ?></span><span class="wpi-local"><?php self::icon('shield'); ?><?php esc_html_e('On-demand diagnostics', 'wp-internals'); ?></span></div>
+                    <div class="wpi-header-meta"><span class="wpi-version">v<?php echo esc_html(Menu::VERSION); ?></span><span class="wpi-local"><?php self::icon('shield'); ?><?php esc_html_e('Local diagnostics', 'wp-internals'); ?></span></div>
                     <nav class="wpi-nav" aria-label="<?php esc_html_e('WP Internals sections', 'wp-internals'); ?>">
                         <?php foreach ($navigation as $key => $label) : ?>
                             <a href="<?php echo self::link($key); ?>"<?php if ($key === $active) echo ' aria-current="page"'; ?>><?php self::icon($key); ?><span><?php echo esc_html($label); ?></span></a>
@@ -344,7 +345,7 @@ final class Dashboard
                         <div class="wpi-hero-copy"><span class="wpi-eyebrow"><?php esc_html_e('YOUR WEBSITE AT A GLANCE', 'wp-internals'); ?></span><h2 id="wpi-overview-heading"><?php esc_html_e('Know your website better.', 'wp-internals'); ?></h2>
                             <p class="wpi-intro"><?php esc_html_e('Understand what is working, what needs attention and where to start. You decide when to run a check.', 'wp-internals'); ?></p>
                             <?php self::form('core_audit_quick', __('Run WordPress quick check', 'wp-internals')); ?>
-                            <p class="wpi-footnote"><?php self::icon('shield'); ?><?php esc_html_e('No automatic scans or changes to your site settings.', 'wp-internals'); ?></p>
+                            <p class="wpi-footnote"><?php self::icon('shield'); ?><?php esc_html_e('Automatic diagnostics are optional; no automatic repairs or setting changes.', 'wp-internals'); ?></p>
                         </div>
                         <aside class="wpi-overview-state" aria-label="<?php esc_html_e('Recent diagnostic activity', 'wp-internals'); ?>">
                             <span class="wpi-eyebrow"><?php esc_html_e('RECENT ACTIVITY', 'wp-internals'); ?></span>
@@ -369,6 +370,7 @@ final class Dashboard
                     <section class="panel wpi-environment" aria-labelledby="wpi-environment-heading"><header class="wpi-section-head"><div><h2 id="wpi-environment-heading"><?php esc_html_e('Your environment', 'wp-internals'); ?></h2><p class="wpi-muted"><?php esc_html_e('Reported software versions, not compatibility assessments.', 'wp-internals'); ?></p></div></header><dl class="wpi-environment-grid"><div><dt><?php esc_html_e('WordPress', 'wp-internals'); ?></dt><dd><?php echo esc_html(get_bloginfo('version')); ?></dd></div><div><dt><?php esc_html_e('PHP', 'wp-internals'); ?></dt><dd><?php echo esc_html(PHP_VERSION); ?></dd></div><div><dt><?php esc_html_e('Latest finding', 'wp-internals'); ?></dt><dd class="wpi-last"><?php echo esc_html($last); ?></dd></div></dl></section>
                 <?php elseif ($active === 'site_info') : require_once __DIR__ . '/SiteInformation.php'; SiteInformation::render(); ?>
                 <?php elseif ($active === 'infrastructure') : require_once __DIR__ . '/Infrastructure.php'; Infrastructure::render(); ?>
+                <?php elseif ($active === 'automation') : require_once __DIR__ . '/Automation.php'; Automation::render(); ?>
                 <?php elseif ($active === 'settings') : require_once __DIR__ . '/InfrastructureSettings.php'; InfrastructureSettings::render(); ?>
                 <?php elseif ($active === 'health') : $cached=HealthText::cachedSummary(); ?>
                     <section class="panel wpi-module-hero"><div class="wpi-module-intro"><span class="wpi-module-icon"><?php self::icon('health'); ?></span><div><h2><?php esc_html_e('Site Health','wp-internals'); ?></h2><p><?php esc_html_e('Review selected native WordPress checks without changing your site.','wp-internals'); ?></p></div></div><span class="wpi-footnote"><?php self::icon('shield'); ?><?php esc_html_e('Explicit tests only','wp-internals'); ?></span></section>
@@ -413,7 +415,7 @@ final class Dashboard
                     <section class="panel wpi-module-hero"><div class="wpi-module-intro"><span class="wpi-module-icon"><?php self::icon('findings'); ?></span><div><h2><?php esc_html_e('Recorded findings', 'wp-internals'); ?></h2><p><?php esc_html_e('Review evidence from recent diagnostics, with technical details when you need them.', 'wp-internals'); ?></p></div></div><a class="wpi-text-action" href="<?php echo self::link('overview'); ?>"><?php esc_html_e('Explore diagnostics', 'wp-internals'); ?><?php self::icon('arrow'); ?></a></section>
                     <?php self::findings($records, __('Recent findings', 'wp-internals'), __('Choose a diagnostic area to collect your first findings.', 'wp-internals')); ?>
                 <?php endif; ?>
-                <footer class="wpi-footer"><span><?php self::icon('shield'); ?><?php esc_html_e('WP Internals by UIBMS', 'wp-internals'); ?></span><details><summary><?php esc_html_e('About diagnostic data', 'wp-internals'); ?></summary><p><?php esc_html_e('Your first run initializes two dedicated database tables. Results stay local to this site. Up to 500 findings are retained. The latest attempt and last usable observation per check are protected from routine pruning; older history has 30-day retention. Detailed core reports use separate bounded storage. No automatic scans, optimizer or repairs are active.', 'wp-internals'); ?></p></details></footer>
+                <footer class="wpi-footer"><span><?php self::icon('shield'); ?><?php esc_html_e('WP Internals by UIBMS', 'wp-internals'); ?></span><details><summary><?php esc_html_e('About diagnostic data', 'wp-internals'); ?></summary><p><?php esc_html_e('Your first run initializes two dedicated database tables. Results stay local to this site. Up to 500 findings are retained. The latest attempt and last usable observation per check are protected from routine pruning; older history has 30-day retention. Detailed core reports use separate bounded storage. Scheduled diagnostics are opt-in and stored separately. No automatic optimizer or repairs are active.', 'wp-internals'); ?></p></details></footer>
             </div>
         </div>
         <?php

@@ -13,5 +13,5 @@ function is_admin(){
     return false;
 }
 require ABSPATH.'wp-internals/wp-internals.php';
-if($hooks!==array(array('uibms_wpi_cron_probe',10,1,true))||class_exists('UIBMS\\WPInternals\\Diagnostics\\CoreCronProbe',false)||class_exists('UIBMS\\WPInternals\\Admin\\Menu',false))exit(1);
+if($hooks!==array(array('uibms_wpi_cron_probe',10,1,true),array('uibms_wpi_automation_dispatch',10,1,true),array('uibms_wpi_automation_digest',10,1,true))||class_exists('UIBMS\\WPInternals\\Diagnostics\\CoreCronProbe',false)||class_exists('UIBMS\\WPInternals\\Automation\\Scheduler',false)||class_exists('UIBMS\\WPInternals\\Admin\\Menu',false))exit(1);
 echo 'PASS: lazy isolated Cron callback registration in '.$mode.' context; no diagnostic classes or I/O.'.PHP_EOL;

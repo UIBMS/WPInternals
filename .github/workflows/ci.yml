@@ -161,6 +161,8 @@ jobs:
           echo "PASS: pinned WordPress fixture files unchanged after testing."
       - name: Disposable multisite permission, upgrade and HTTP regressions
         run: bash scripts/test-multisite.sh
+      - name: Disposable native scheduling, notifications and lifecycle
+        run: bash scripts/test-automation.sh
 
   review:
     needs: [package]
@@ -231,6 +233,7 @@ jobs:
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-functions.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-core-polish.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-infrastructure.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-automation.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

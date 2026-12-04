@@ -68,7 +68,7 @@ if ($context !== 'site') {
     printf("PASS: %s context excluded.\n", $context);
     exit(0);
 }
-expect(array_keys($actions) === array('admin_menu', 'admin_post_wpi_run_diagnostics', 'admin_post_wpi_infra_sample'), 'Only site admin hooks registered');
+expect(array_keys($actions) === array('admin_menu', 'admin_post_wpi_run_diagnostics', 'admin_post_wpi_infra_sample','admin_post_wpi_automation'), 'Only site admin hooks registered');
 $_SERVER['REQUEST_METHOD'] = 'POST';
 try {
     $actions['admin_post_wpi_run_diagnostics'][0]();
@@ -133,7 +133,7 @@ foreach (array('theme="light"', 'palette="custom"', 'density="compact"', 'shape=
     'shadow="default"', 'typography="default"', 'effects="minimal"', 'material="default"') as $attribute) {
     expect(strpos($html, 'data-' . $attribute) !== false, 'Custom dashboard appearance: ' . $attribute);
 }
-expect(strpos($html, 'Not yet analyzed') !== false && strpos($html, 'No automatic scans or changes to your site settings.') !== false, 'Honest empty state');
+expect(strpos($html, 'Not yet analyzed') !== false && strpos($html, 'Automatic diagnostics are optional; no automatic repairs or setting changes.') !== false, 'Honest empty state');
 expect(strpos($html, 'Not available in this build') === false, 'No obsolete placeholder modules');
 expect(strpos($html, '<details>') !== false && strpos($html, '<summary>') !== false, 'Native disclosure');
 expect(strpos($html, '&lt;script&gt;unsafe&lt;/script&gt;') !== false && strpos($html, '<script>') === false, 'Escaped runtime fact');
