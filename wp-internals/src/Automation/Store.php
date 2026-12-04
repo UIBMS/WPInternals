@@ -161,7 +161,7 @@ final class Store
                 if(!State::validToken($r['id'])||!State::validToken($r['run_id'])||!isset(State::PROFILES[$r['profile']])
                     ||!in_array($r['check_id'],State::PROFILES[$r['profile']],true)||!is_string($r['code'])
                     ||!\UIBMS\WPInternals\Diagnostics\Finding::validIdentifier($r['code'])
-                    ||!in_array($r['severity'],array('warning','critical'),true)||!in_array($r['state'],array('unread','read','dismissed'),true)
+                    ||!preg_match('/\A[1-9][0-9]{0,11}\z/D',(string)$r['created_at'])||!in_array($r['severity'],array('warning','critical'),true)||!in_array($r['state'],array('unread','read','dismissed'),true)
                     ||!in_array($r['delivery'],array('pending','claimed','accepted','failed','unknown','suppressed'),true))
                     throw new \RuntimeException('Malformed automation alert');
             }
@@ -189,7 +189,7 @@ final class Store
     public function mark(string $id,string $state): void
     {
         if(!State::validToken($id)||!in_array($state,array('read','dismissed'),true)||!$this->owns())throw new \RuntimeException('Invalid inbox action');
-        $this->query($this->db->prepare("UPDATE \x60$this->alerts\x60 SET state=%s,delivery=CASE WHEN %s='dismissed' AND delivery='pending' THEN 'suppressed' ELSE delivery END WHERE id=%s AND state!='dismissed' AND IS_USED_LOCK(%s)=CONNECTION_ID()",$state,$state,$id,$this->lock));
+        if($this->query($this->db->prepare("UPDATE \x60$this->alerts\x60 SET state=%s,delivery=CASE WHEN %s='dismissed' AND delivery='pending' THEN 'suppressed' ELSE delivery END WHERE id=%s AND state!='dismissed' AND IS_USED_LOCK(%s)=CONNECTION_ID()",$state,$state,$id,$this->lock))!==1)throw new \RuntimeException('Notification action not confirmed');
     }
     public function delivery(array $ids,string $from,string $to): void
     {
