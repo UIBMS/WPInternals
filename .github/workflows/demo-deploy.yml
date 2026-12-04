@@ -1,0 +1,82 @@
+name: Demo WordPress deployment
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'ci/demo/**'
+      - '.github/workflows/demo-deploy.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/demo-deploy.yml'
+      - 'ci/demo/release.json'
+  workflow_dispatch:
+    inputs:
+      preflight_only:
+        description: 'Check login and installer without changing plugin files'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: demo-btcy-eu
+  cancel-in-progress: false
+jobs:
+  contract:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s ci/demo -p 'test_*.py'
+  deploy:
+    needs: contract
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: btcy.eu
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate trusted successful CI provenance
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 ci/demo/verify-release.py >> "$GITHUB_OUTPUT"
+      - name: Fetch exact validated release
+        uses: actions/download-artifact@v4
+        with:
+          name: wp-internals-zip
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.release.outputs.run }}
+          path: candidate
+      - name: Fetch previous validated release for recovery
+        uses: actions/download-artifact@v4
+        with:
+          name: wp-internals-zip
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.release.outputs.previous_run }}
+          path: previous
+      - name: Verify artifact and merged source bytes
+        run: |
+          set -euo pipefail
+          (cd candidate && sha256sum --strict -c SHA256SUMS)
+          (cd previous && sha256sum --strict -c SHA256SUMS)
+          python3 ci/demo/verify-release.py --files
+      - name: Authenticate, preflight, deploy and verify
+        env:
+          WP_LOGIN_USER: ${{ secrets.USER_NAME }}
+          WP_LOGIN_PASSWORD: ${{ secrets.USER_PASSWORD }}
+          PREFLIGHT_ONLY: ${{ inputs.preflight_only }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$PREFLIGHT_ONLY" == true ]]; then args+=(--preflight); fi
+          python3 ci/demo/deploy.py --target candidate/wp-internals-0.0.7.zip --target-sha 07fa28b585b8fc069222e2ce9d0197b5c33f4e221a392a25f9e855ffe5fe04a3 --previous previous/wp-internals-0.0.6.zip --previous-sha 0ec57e95b05e7630b579577166199e96119dc34fac4a3f39fcc5314e7274a60e "${args[@]}"

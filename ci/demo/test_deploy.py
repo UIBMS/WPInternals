@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+import unittest
+from deploy import Page, Stop, state, upload_form, overwrite_link, action_link, multipart, url, PLUGIN
+class Contract(unittest.TestCase):
+    def test_origin(self):
+        self.assertEqual(url("/wp-admin/"), "https://btcy.eu/wp-admin/")
+        for bad in ["https://evil.invalid/", "http://btcy.eu/", "https://btcy.eu@evil.invalid/", "//evil.invalid/", "https://btcy.eu:443/", "https://btcy.eu\\@evil.invalid/"]:
+            with self.assertRaises(Stop):
+                url(bad)
+    def test_upload(self):
+        html=b'<form method="post" enctype="multipart/form-data" action="/wp-admin/update.php?action=upload-plugin"><input type="hidden" name="_wpnonce" value="abcdef1234"><input type="file" name="pluginzip"></form>'
+        action, fields=upload_form(Page(html))
+        self.assertEqual(action,"https://btcy.eu/wp-admin/update.php?action=upload-plugin")
+        body, kind=multipart(fields,"wp-internals-0.0.7.zip",b"fixture")
+        self.assertIn(b'name="pluginzip"; filename="wp-internals-0.0.7.zip"',body)
+        self.assertIn(b"fixture",body)
+        self.assertIn("multipart/form-data",kind)
+        with self.assertRaises(Stop):
+            upload_form(Page(html.replace(b"/wp-admin/update.php",b"https://evil.invalid/update.php")))
+    def test_state(self):
+        self.assertIsNone(state(Page(b'<tbody id="the-list"><tr></tr></tbody>')))
+        with self.assertRaises(Stop):
+            state(Page(b'<form id="loginform"></form>'))
+        row=Page(b'<tbody id="the-list"><tr class="inactive" data-plugin="wp-internals/wp-internals.php"><a href="/wp-admin/plugins.php?action=activate&amp;plugin=wp-internals%2Fwp-internals.php&amp;_wpnonce=abcdef1234">Activate</a><div class="plugin-version-author-uri">Version 0.0.7 | By UIBMS</div></tr></tbody>')
+        plugin=state(row)
+        self.assertEqual(plugin["version"],"0.0.7")
+        self.assertFalse(plugin["active"])
+        self.assertIn("action=activate",action_link(plugin["links"],"activate"))
+        self.assertIn("/wp-admin/plugins.php?",action_link([{"href":plugin["links"][0]["href"].replace("/wp-admin/", "")}],"activate"))
+        with self.assertRaises(Stop):
+            action_link(plugin["links"],"deactivate")
+    def test_overwrite(self):
+        html=b'<a class="button update-from-upload-overwrite" href="/wp-admin/update.php?action=upload-plugin&amp;package=123&amp;overwrite=update-plugin&amp;_wpnonce=abcdef1234">Replace</a>'
+        self.assertIn("package=123",overwrite_link(Page(html),"update-plugin"))
+        self.assertIn("/wp-admin/update.php?",overwrite_link(Page(html.replace(b"/wp-admin/update.php",b"update.php")),"update-plugin"))
+        with self.assertRaises(Stop):
+            overwrite_link(Page(html),"downgrade-plugin")
+        with self.assertRaises(Stop):
+            overwrite_link(Page(html.replace(b"package=123",b"package=bad")),"update-plugin")
+        self.assertIsNone(overwrite_link(Page(b"<p>Installed</p>"),"update-plugin"))
+if __name__ == "__main__":
+    unittest.main()
