@@ -15,6 +15,7 @@ final class Store
     private $alerts;
     private $lock;
     private $site;
+    private $prefix;
     private $locked=false;
     public function __construct($db)
     {
@@ -22,9 +23,10 @@ final class Store
         if(!is_string($prefix)||!preg_match('/\A[A-Za-z0-9_]+\z/D',$prefix)||strlen($prefix.'uibms_wpi_schedule')>64)
             throw new \RuntimeException('Unsupported automation prefix');
         $this->db=$db;$this->state=$prefix.'uibms_wpi_schedule';$this->alerts=$prefix.'uibms_wpi_alerts';
-        $this->site=(int)get_current_blog_id();
+        $this->site=(int)get_current_blog_id();$this->prefix=$prefix;
         $this->lock='wpa:'.substr(hash('sha256',DB_NAME.':'.$prefix),0,60);
     }
+    private function sameSite(): bool {return $this->db->prefix===$this->prefix&&(int)get_current_blog_id()===$this->site;}
     private function query(string $sql)
     {
         $v=$this->db->query($sql);
@@ -73,20 +75,22 @@ final class Store
         $exists=self::initialized();
         if(!$exists){
             if(!$create)throw new \RuntimeException('Automation not initialized');
+            require_once __DIR__.'/Grant.php';
+            if(!current_user_can('manage_options')||!Grant::account(get_current_user_id()))throw new \RuntimeException('Automation initialization not authorized');
             $charset=$this->db->get_charset_collate();
             $this->query("CREATE TABLE IF NOT EXISTS \x60$this->state\x60 (
                 slot varchar(16) NOT NULL, payload mediumtext NOT NULL, PRIMARY KEY(slot)
             ) ENGINE=InnoDB $charset");
             $this->query("CREATE TABLE IF NOT EXISTS \x60$this->alerts\x60 (
                 id char(32) NOT NULL, profile varchar(16) NOT NULL, check_id varchar(64) NOT NULL,
-                code varchar(64) NOT NULL, severity varchar(12) NOT NULL, run_id char(32) NOT NULL,
+                code varchar(64) NOT NULL, severity varchar(12) NOT NULL, run_id char(32) NOT NULL, context varchar(4) NOT NULL,
                 created_at bigint unsigned NOT NULL, state varchar(12) NOT NULL, delivery varchar(12) NOT NULL,
                 PRIMARY KEY(id), KEY created_at(created_at,id), KEY delivery(delivery,created_at,id)
             ) ENGINE=InnoDB $charset");
         }
         $this->verify($this->state,array('slot'=>'/^varchar\(16\)$/D','payload'=>'/^mediumtext$/D'),array('PRIMARY'=>array('slot')));
         $this->verify($this->alerts,array('id'=>'/^char\(32\)$/D','profile'=>'/^varchar\(16\)$/D',
-            'check_id'=>'/^varchar\(64\)$/D','code'=>'/^varchar\(64\)$/D','severity'=>'/^varchar\(12\)$/D','run_id'=>'/^char\(32\)$/D',
+            'check_id'=>'/^varchar\(64\)$/D','code'=>'/^varchar\(64\)$/D','severity'=>'/^varchar\(12\)$/D','run_id'=>'/^char\(32\)$/D','context'=>'/^varchar\(4\)$/D',
             'created_at'=>'/^bigint(?:\(20\))? unsigned$/D','state'=>'/^varchar\(12\)$/D','delivery'=>'/^varchar\(12\)$/D'),
             array('PRIMARY'=>array('id'),'created_at'=>array('created_at','id'),'delivery'=>array('delivery','created_at','id')));
         if(!$exists){
@@ -100,10 +104,11 @@ final class Store
     }
     public function owns(): bool
     {
-        return $this->locked&&(string)$this->scalar($this->db->prepare('SELECT IS_USED_LOCK(%s)=CONNECTION_ID()',$this->lock))==='1';
+        return $this->sameSite()&&$this->locked&&(string)$this->scalar($this->db->prepare('SELECT IS_USED_LOCK(%s)=CONNECTION_ID()',$this->lock))==='1';
     }
     public function exclusive(callable $fn,bool $create=false)
     {
+        if(!$this->sameSite())return 'restricted';
         $previous=$this->db->suppress_errors(true);
         try{
             $r=$this->scalar($this->db->prepare('SELECT GET_LOCK(%s,0)',$this->lock));
@@ -120,6 +125,7 @@ final class Store
     /** GET does not initialize, migrate, prune, repair or schedule. */
     public function load(): array
     {
+        if(!$this->sameSite())throw new \RuntimeException('Automation site context changed');
         $previous=$this->db->suppress_errors(true);
         try{
             if(!self::initialized())return State::defaults($this->site);
@@ -152,16 +158,17 @@ final class Store
     }
     public function inbox(): array
     {
+        if(!$this->sameSite())throw new \RuntimeException('Automation site context changed');
         if(!self::initialized())return array();
         $previous=$this->db->suppress_errors(true);
         try{
-            $rows=$this->rows("SELECT id,profile,check_id,code,severity,run_id,created_at,state,delivery FROM \x60$this->alerts\x60 ORDER BY created_at DESC,id DESC LIMIT 101");
+            $rows=$this->rows("SELECT id,profile,check_id,code,severity,run_id,context,created_at,state,delivery FROM \x60$this->alerts\x60 ORDER BY created_at DESC,id DESC LIMIT 101");
             if(count($rows)>self::MAX_ALERTS)throw new \RuntimeException('Automation alert capacity exceeded');
             foreach($rows as $r){
                 if(!State::validToken($r['id'])||!State::validToken($r['run_id'])||!isset(State::PROFILES[$r['profile']])
                     ||!in_array($r['check_id'],State::PROFILES[$r['profile']],true)||!is_string($r['code'])
                     ||!\UIBMS\WPInternals\Diagnostics\Finding::validIdentifier($r['code'])
-                    ||!preg_match('/\A[1-9][0-9]{0,11}\z/D',(string)$r['created_at'])||!in_array($r['severity'],array('warning','critical'),true)||!in_array($r['state'],array('unread','read','dismissed'),true)
+                    ||!preg_match('/\A[1-9][0-9]{0,11}\z/D',(string)$r['created_at'])||!in_array($r['context'],array('cron','cli'),true)||!in_array($r['severity'],array('warning','critical'),true)||!in_array($r['state'],array('unread','read','dismissed'),true)
                     ||!in_array($r['delivery'],array('pending','claimed','accepted','failed','unknown','suppressed'),true))
                     throw new \RuntimeException('Malformed automation alert');
             }
@@ -175,15 +182,15 @@ final class Store
             ORDER BY created_at,id LIMIT %d",max(0,$now-self::RETENTION),$this->lock,self::PRUNE));
     }
     /** Returns false on full inbox. Do not silently evict recent alerts. */
-    public function insert(string $profile,array $finding,string $run,int $now,bool $mail): bool
+    public function insert(string $profile,array $finding,string $run,int $now,bool $mail,string $context): bool
     {
-        if(!$this->owns())throw new \RuntimeException('Automation lock lost');
+        if(!$this->owns()||!in_array($context,array('cron','cli'),true))throw new \RuntimeException('Automation lock or context unavailable');
         if($this->scalar("SELECT id FROM \x60$this->alerts\x60 ORDER BY created_at,id LIMIT 1 OFFSET ".(self::MAX_ALERTS-1))!==null)return false;
         $id=State::token();
         if($this->query($this->db->prepare("INSERT INTO \x60$this->alerts\x60
-            (id,profile,check_id,code,severity,run_id,created_at,state,delivery)
-            SELECT %s,%s,%s,%s,%s,%s,%d,'unread',%s WHERE IS_USED_LOCK(%s)=CONNECTION_ID()",
-            $id,$profile,$finding['check_id'],$finding['code'],$finding['status'],$run,$now,$mail?'pending':'suppressed',$this->lock))!==1)throw new \RuntimeException('Alert insertion unconfirmed');
+            (id,profile,check_id,code,severity,run_id,context,created_at,state,delivery)
+            SELECT %s,%s,%s,%s,%s,%s,%s,%d,'unread',%s WHERE IS_USED_LOCK(%s)=CONNECTION_ID()",
+            $id,$profile,$finding['check_id'],$finding['code'],$finding['status'],$run,$context,$now,$mail?'pending':'suppressed',$this->lock))!==1)throw new \RuntimeException('Alert insertion unconfirmed');
         return true;
     }
     public function mark(string $id,string $state): void
