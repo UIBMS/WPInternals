@@ -89,7 +89,7 @@ final class CoreAuditView
         $label=$active?__('Awaiting continuation','wp-internals'):($phase==='complete'?__('Finished','wp-internals'):($phase==='cancelled'?__('Cancelled','wp-internals'):__('Invalidated','wp-internals')));
         $expected=max(0,(int)($session['expected']??0));$processed=max(0,min($expected,(int)($session['processed']??0)));
         ?>
-        <section id="wpi-core-session" class="panel wpi-core-session wpi-core-session-compact" aria-labelledby="wpi-core-session-heading" data-active="<?php echo $active?'1':'0'; ?>" data-phase="<?php echo esc_html($phase); ?>" data-saved="<?php echo esc_html($session['updated_at']??''); ?>" data-scan-id="<?php echo esc_html($session['scan_id']??''); ?>">
+        <section id="wpi-core-session" class="panel wpi-core-session wpi-core-session-compact" aria-labelledby="wpi-core-session-heading" data-active="<?php echo $active?'1':'0'; ?>" data-phase="<?php echo esc_html($phase); ?>" data-saved="<?php echo esc_html($session['updated_at']??''); ?>" data-wait-seconds="<?php echo esc_html($phase==='vulnerability_nvd'?max(0,min(6,(int)($session['nvd_next_at']??0)-time())):0); ?>" data-scan-id="<?php echo esc_html($session['scan_id']??''); ?>">
             <div class="wpi-core-session-top">
                 <div class="wpi-core-session-main">
                     <div class="wpi-core-session-title"><h2 id="wpi-core-session-heading"><?php echo esc_html(self::modeName((string)($session['mode']??''))); ?></h2><span id="wpi-core-state" class="wpi-core-state" data-running="<?php esc_html_e('Running','wp-internals'); ?>" data-paused="<?php esc_html_e('Awaiting continuation','wp-internals'); ?>"><?php echo esc_html($label); ?></span></div>
@@ -109,12 +109,12 @@ final class CoreAuditView
                 <progress id="wpi-core-progress-bar" max="<?php echo esc_html(max(1,$expected)); ?>" value="<?php echo esc_html($processed); ?>"><?php echo esc_html($processed.' / '.$expected); ?></progress>
             </div>
             <?php if($active&&$network&&is_string($session['scan_id']??null)): ?>
-                <p id="wpi-core-auto-status" class="wpi-muted" role="status" aria-live="polite" data-running="<?php esc_html_e('Running next bounded step…','wp-internals'); ?>" data-paused="<?php esc_html_e('Paused. Completed steps are saved.','wp-internals'); ?>" data-error="<?php esc_html_e('The next step could not be confirmed. Refresh or continue manually.','wp-internals'); ?>"></p>
+                <p id="wpi-core-auto-status" class="wpi-muted" role="status" aria-live="polite" data-running="<?php esc_html_e('Running next bounded step…','wp-internals'); ?>" data-waiting="<?php esc_html_e('Waiting for the next permitted NVD request…','wp-internals'); ?>" data-paused="<?php esc_html_e('Paused. Completed steps are saved.','wp-internals'); ?>" data-error="<?php esc_html_e('The next step could not be confirmed. Refresh or continue manually.','wp-internals'); ?>"></p>
             <?php endif; ?>
             <details class="wpi-core-session-detail"><summary><?php esc_html_e('Session details','wp-internals'); ?></summary>
                 <div class="wpi-core-detailbody">
                     <dl class="wpi-core-progress-facts">
-                    <?php foreach (array('mode'=>__('Mode','wp-internals'),'version'=>__('WordPress version','wp-internals'),'started_at'=>__('Started (UTC)','wp-internals'),'updated_at'=>__('Last saved (UTC)','wp-internals'),'completed_stages'=>__('Stages completed','wp-internals'),'unavailable_stages'=>__('Unavailable stages','wp-internals'),'inventory_entries'=>__('Inventory entries visited','wp-internals')) as $key=>$name): ?>
+                    <?php foreach (array('mode'=>__('Mode','wp-internals'),'version'=>__('WordPress version','wp-internals'),'started_at'=>__('Started (UTC)','wp-internals'),'updated_at'=>__('Last saved (UTC)','wp-internals'),'completed_stages'=>__('Stages completed','wp-internals'),'unavailable_stages'=>__('Unavailable stages','wp-internals'),'inventory_entries'=>__('Inventory entries visited','wp-internals'),'nvd_pages'=>__('NVD pages read','wp-internals'),'nvd_received'=>__('NVD records read','wp-internals'),'nvd_total'=>__('NVD reported total','wp-internals')) as $key=>$name): ?>
                         <div><dt><?php echo esc_html($name); ?></dt><dd<?php if($key!=='mode')echo ' data-core-field="'.esc_html($key).'"'; ?>><?php echo esc_html($key==='mode'?self::modeName((string)($session[$key]??'')):(isset($session[$key])&&is_scalar($session[$key])?$session[$key]:__('Not available','wp-internals'))); ?></dd></div>
                     <?php endforeach; ?>
                     </dl>
@@ -126,6 +126,31 @@ final class CoreAuditView
             </details>
         </section>
         <?php
+    }
+    private static function providerReason(array $attempt): string
+    {
+        $labels=array(
+            'invalid_envelope'=>__('Unexpected API response envelope','wp-internals'),
+            'provider_error'=>__('Provider reported an API error','wp-internals'),
+            'missing_product_data'=>__('No product data returned; coverage unknown','wp-internals'),
+            'version_mismatch'=>__('Returned product version could not be matched','wp-internals'),
+            'missing_advisory_list'=>__('Expected advisory list missing','wp-internals'),
+            'null_advisory_list'=>__('Provider returned an ambiguous null list','wp-internals'),
+            'invalid_advisory_list'=>__('Invalid advisory list type','wp-internals'),
+            'record_limit'=>__('Provider record limit exceeded','wp-internals'),
+            'invalid_timestamp'=>__('Missing or invalid provider timestamp','wp-internals'),
+            'empty_body'=>__('Empty response body','wp-internals'),
+            'invalid_json'=>__('Response was not supported JSON','wp-internals'),
+            'response_limit'=>__('Response exceeded the safe size limit','wp-internals'),
+            'invalid_nvd_page'=>__('NVD pagination or response format could not be validated','wp-internals'),
+            'more_pages'=>__('More NVD pages remain; use a vulnerability scan to retrieve them','wp-internals'),
+            'last_page'=>__('Last page observed','wp-internals'),
+            'inconsistent'=>__('NVD result set changed or contained duplicate records','wp-internals'),
+            'page_failed'=>__('A later NVD page was unavailable; earlier observations retained','wp-internals'),
+            'page_limit'=>__('Maximum pages reached; coverage incomplete','wp-internals'),
+            'storage_limit'=>__('Local report capacity reached; coverage incomplete','wp-internals')
+        );
+        return $labels[$attempt['reason']??'']??'';
     }
     public static function providers(array $state): void
     {
@@ -141,6 +166,8 @@ final class CoreAuditView
                     ?>
                     <div class="wpi-core-provider" id="wpi-provider-<?php echo esc_html($provider); ?>" data-state="<?php echo esc_html($status); ?>" data-attempt="<?php echo esc_html($attempt['attempt_id']??''); ?>">
                         <div><strong><?php echo esc_html($name); ?></strong><p><?php echo esc_html($labels[$status]); ?><?php if(isset($attempt['http_status']))echo ' · HTTP '.esc_html((int)$attempt['http_status']); ?></p>
+                        <?php if(is_array($attempt)&&self::providerReason($attempt)!==''): ?><p><?php echo esc_html(self::providerReason($attempt)); ?></p><?php endif; ?>
+                        <?php if(isset($attempt['received'],$attempt['total'])): ?><p class="wpi-muted"><?php echo esc_html(sprintf(__('%d / %d records observed · %d page(s)','wp-internals'),$attempt['received'],$attempt['total'],$attempt['pages']??1)); ?></p><?php endif; ?>
                         <?php if(isset($attempt['checked_at'])): ?><p class="wpi-muted"><?php echo esc_html($attempt['checked_at'].' UTC · '.($attempt['version']??__('Unknown version','wp-internals'))); ?></p><?php endif; ?></div>
                         <?php self::startForm(); ?><input type="hidden" name="wpi_choice" value="<?php echo esc_html($provider); ?>"><?php self::button('core_audit_provider_probe',__('Verify','wp-internals'));echo '</form>'; ?>
                     </div>
@@ -211,11 +238,16 @@ final class CoreAuditView
         echo esc_html(!empty($report['fresh'])&&empty($report['partial'])?__('Recorded response complete within its scope.','wp-internals'):__('Provider data is stale or incomplete.','wp-internals')).'</p>';
         if(isset($report['provider_attempts'])&&is_array($report['provider_attempts'])){
             echo '<div class="wpi-core-provider-summary">';
-            foreach($report['provider_attempts'] as $attempt)if(is_array($attempt))echo '<p>'.esc_html(($attempt['provider']==='nvd'?'NVD':'WPVulnerability').' · '.($attempt['state']??'unknown').' · '.($attempt['checked_at']??'').' UTC').'</p>';
+            foreach($report['provider_attempts'] as $attempt)if(is_array($attempt)){
+                echo '<p>'.esc_html(($attempt['provider']==='nvd'?'NVD':'WPVulnerability').' · '.($attempt['state']??'unknown').' · '.($attempt['checked_at']??'').' UTC');
+                if(isset($attempt['received'],$attempt['total']))echo ' · '.esc_html(sprintf(__('%d / %d records, %d pages','wp-internals'),$attempt['received'],$attempt['total'],$attempt['pages']??1));
+                $reason=self::providerReason($attempt);if($reason!=='')echo ' · '.esc_html($reason);
+                echo '</p>';
+            }
             echo '</div>';
         }
         if (isset($report['source_updated'])&&is_int($report['source_updated'])) echo '<p class="wpi-muted">'.esc_html(sprintf((($report['timestamp_kind']??'')==='response_generated'?__('NVD response generated: %s UTC','wp-internals'):__('Provider data timestamp: %s UTC','wp-internals')),gmdate('Y-m-d H:i:s',$report['source_updated']))).'</p>';
-        echo '<p class="wpi-muted">'.esc_html(__('Known version-level advisory candidates, not proof of exploitability or compromise. Product/configuration prerequisites may apply. CVSS and CISA KEV indicators reflect reported data; review vendor patches. No report is a security guarantee.','wp-internals')).'</p>';
+        echo '<p class="wpi-muted">'.esc_html(__('Known version-level advisory candidates, not proof of exploitability or compromise. Product/configuration prerequisites may apply. CVSS and CISA KEV indicators reflect reported data; review vendor patches. NVD response generation time does not certify database freshness. No report is a security guarantee.','wp-internals')).'</p>';
         $page=self::paginate($rows,$key,'core.audit_vulnerabilities','all');
         self::tableStart(array(__('Advisory','wp-internals'),__('CVSS','wp-internals'),__('Affected range','wp-internals'),__('References','wp-internals')));
         foreach ($page as $entry) {

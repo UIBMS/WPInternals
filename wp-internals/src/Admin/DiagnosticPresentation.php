@@ -85,7 +85,7 @@ final class DiagnosticPresentation
         'recovery_mode_active'=>'Recovery mode','fatal_handler_disabled'=>'Fatal-error handler','external_object_cache_active'=>'External object cache','object_cache_present'=>'Object-cache drop-in',
         'advanced_cache_present'=>'Advanced-cache drop-in','rest_url_available'=>'REST URL function','roles_sample_complete'=>'Role sample complete','multisite_enabled'=>'Multisite',
         'inventory_complete'=>'Inventory complete','matched'=>'Matching files','mismatched'=>'Modified files','missing_files'=>'Missing files','unverified'=>'Unverified files',
-        'vulnerability_count'=>'Applicable advisories','advisory_data_fresh'=>'Provider data freshness','advisory_malformed'=>'Malformed advisory records'
+        'vulnerability_count'=>'Applicable advisories','advisory_data_fresh'=>'Response recency and coverage','advisory_malformed'=>'Malformed advisory records'
     );
     public static function nav(string $id,string $fallback): array
     {
@@ -135,7 +135,7 @@ final class DiagnosticPresentation
                 elseif (in_array($key,array('front_page_valid','posts_page_valid'),true)) $pair=array('Observed','Not verified');
                 elseif ($key==='comment_registration') $pair=array('Required','Not required');
                 elseif (in_array($key,array('recovery_mode_active','external_object_cache_active','external_object_cache'),true)) $pair=array('Active','Inactive');
-                elseif ($key==='advisory_data_fresh') $pair=array('Within seven days','Stale');
+                elseif ($key==='advisory_data_fresh') $pair=array('Recent / usable','Incomplete or stale');
                 elseif ($key==='inventory_complete'||$key==='cron_sample_complete'||$key==='roles_sample_complete') $pair=array('Completed','Partial');
                 elseif ($key==='successful') $pair=array('Completed','Failed');
                 if ($pair!==null) $row[1]=__($pair[$value?0:1],'wp-internals');

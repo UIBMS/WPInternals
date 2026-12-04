@@ -137,6 +137,34 @@ $p=wpdi_nvd_fixture('6.4.3');$p['totalResults']=51;
 aexpect(!CoreIntelligence::usable(CoreIntelligence::parseNvd($p,'6.4.3','x')),'NVD truncated page remains partial');
 $p=wpdi_nvd_fixture('6.4.4');
 aexpect(!CoreIntelligence::usable(CoreIntelligence::parseNvd($p,'6.4.3','x')),'NVD unmatched version not complete');
+// WPDI-01: safe rejection reasons and bounded multi-page NVD coverage.
+aexpect(CoreIntelligence::wpvIssue(array('error'=>1,'data'=>null),'6.4.3')==='provider_error','Provider error never interpreted as zero');
+aexpect(CoreIntelligence::wpvIssue(array('error'=>0,'data'=>null),'6.4.3')==='missing_product_data','Unknown product never interpreted as zero');
+aexpect(CoreIntelligence::wpvIssue(array('error'=>0,'data'=>array('version'=>'6.4.3','vulnerability'=>null),'updated'=>time()),'6.4.3')==='null_advisory_list','Null list remains ambiguous');
+aexpect(CoreIntelligence::wpvIssue(array('error'=>0,'data'=>array('version'=>'6.4.4','vulnerability'=>array()),'updated'=>time()),'6.4.3')==='version_mismatch','Version mismatch explained');
+aexpect(CoreIntelligence::decodeProviderBody('<html>blocked</html>')[0]==='invalid_json','HTML rejection without body persistence');
+aexpect(CoreIntelligence::decodeProviderBody(str_repeat('x',CoreIntelligence::MAX_RESPONSE))[0]==='response_limit','Bounded response');
+function wpdi_page(int $start,int $total,int $count): array {
+    $out=wpdi_nvd_fixture('6.4.3');$out['startIndex']=$start;$out['totalResults']=$total;$out['resultsPerPage']=$count;
+    $entry=$out['vulnerabilities'][0];$out['vulnerabilities']=array();
+    for($i=0;$i<$count;++$i){$entry['cve']['id']='CVE-2026-'.(10000+$start+$i);$out['vulnerabilities'][]=$entry;}
+    return $out;
+}
+$page1=CoreIntelligence::parseNvd(wpdi_page(0,51,50),'6.4.3','paged');
+$page2=CoreIntelligence::parseNvd(wpdi_page(50,51,1),'6.4.3','paged',50);
+$pending=CoreIntelligence::appendNvd(null,$page1);
+aexpect($pending['pagination_state']==='more_pages'&&$pending['next_index']===50&&!CoreIntelligence::usable($pending),'First page is incomplete');
+$complete=CoreIntelligence::appendNvd(json_decode(json_encode($pending),true),$page2);
+aexpect(CoreIntelligence::usable($complete)&&$complete['pages']===2&&$complete['received']===51&&count($complete['advisories'])===51,'Persisted pages combine without lost CVEs');
+$drift=CoreIntelligence::parseNvd(wpdi_page(50,52,2),'6.4.3','paged',50);
+aexpect(CoreIntelligence::appendNvd($pending,$drift)['pagination_state']==='inconsistent','Changing source total not clean');
+$repeat=wpdi_page(50,51,1);$repeat['vulnerabilities'][0]=$page1===null?array():wpdi_page(0,51,50)['vulnerabilities'][0];
+aexpect(CoreIntelligence::appendNvd($pending,CoreIntelligence::parseNvd($repeat,'6.4.3','paged',50))['pagination_state']==='inconsistent','Duplicate across pages not clean');
+aexpect(CoreIntelligence::parseNvd(wpdi_page(50,51,1),'6.4.3','paged',0)===null,'Wrong returned offset rejected');
+$stalled=CoreIntelligence::parseNvd(wpdi_page(50,51,0),'6.4.3','paged',50);
+aexpect(CoreIntelligence::appendNvd($pending,$stalled)['pagination_state']==='inconsistent','Empty nonfinal page not clean');
+$bounded=null;for($i=0;$i<CoreIntelligence::NVD_MAX_PAGES;++$i)$bounded=CoreIntelligence::appendNvd($bounded,CoreIntelligence::parseNvd(wpdi_page($i*50,501,50),'6.4.3','limit',$i*50));
+aexpect($bounded['pagination_state']==='page_limit'&&$bounded['received']===500&&!CoreIntelligence::usable($bounded),'Bounded pagination remains partial at cap');
 $u=CoreIntelligence::updates('6.4.3','en_US',str_repeat('c',32));
 aexpect($u!==null&&CoreIntelligence::updateFinding($u,'6.4.3')->data()['status']==='warning'&&strpos(json_encode($u),'untrusted.invalid')===false,'Fresh offers, no package URL retained');
 $iterator=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root,FilesystemIterator::SKIP_DOTS),RecursiveIteratorIterator::CHILD_FIRST);

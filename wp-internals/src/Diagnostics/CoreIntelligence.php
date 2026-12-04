@@ -13,6 +13,8 @@ final class CoreIntelligence
     const FRESH_SECONDS=604800;
     const PROVIDERS=array('wpvulnerability','nvd');
     const NVD_PAGE=50;
+    const NVD_MAX_PAGES=10;
+    const NVD_PAGE_INTERVAL=6;
     private static function options(): array
     {
         return array('timeout'=>3,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>self::MAX_RESPONSE,'user-agent'=>'WP Internals/0.0.24','cookies'=>array());
@@ -81,16 +83,36 @@ final class CoreIntelligence
         foreach ($candidates as $v) if ((is_int($v)||is_float($v)||(is_string($v)&&preg_match('/\A\d{1,2}(?:\.\d{1,2})?\z/D',$v)))&&is_finite((float)$v)&&(float)$v>=0&&(float)$v<=10) $scores[]=(float)$v;
         return $scores?max($scores):null;
     }
+    /** Closed vocabulary only: never retain a provider error message or raw payload. */
+    public static function wpvIssue(array $response,string $version): ?string
+    {
+        if(!self::stable($version))return 'unsupported_version';
+        if(!array_key_exists('error',$response)||!in_array($response['error'],array(0,'0',1,'1'),true))return 'invalid_envelope';
+        if(!in_array($response['error'],array(0,'0'),true))return 'provider_error';
+        if(!array_key_exists('data',$response)||!is_array($response['data']))return 'missing_product_data';
+        $data=$response['data'];
+        foreach(array('version','core') as $field)if(isset($data[$field])&&(!is_string($data[$field])||!self::stable($data[$field])||version_compare($data[$field],$version,'!=')))return 'version_mismatch';
+        if(!array_key_exists('vulnerability',$data))return 'missing_advisory_list';
+        if($data['vulnerability']===null)return 'null_advisory_list';
+        if(!is_array($data['vulnerability']))return 'invalid_advisory_list';
+        if(count($data['vulnerability'])>self::MAX_ADVISORIES)return 'record_limit';
+        $updated=$response['updated']??null;
+        if(!is_int($updated)&&!(is_string($updated)&&preg_match('/\A\d{1,10}\z/D',$updated)))return 'invalid_timestamp';
+        if((int)$updated<=0||(int)$updated>time()+300)return 'invalid_timestamp';
+        return null;
+    }
+    public static function decodeProviderBody($body): array
+    {
+        if(!is_string($body)||$body==='')return array('empty_body',null);
+        if(strlen($body)>=self::MAX_RESPONSE)return array('response_limit',null);
+        $data=json_decode($body,true,16);
+        if(!is_array($data)||json_last_error()!==JSON_ERROR_NONE)return array('invalid_json',null);
+        return array(null,$data);
+    }
     public static function parseVulnerabilities(array $response,string $version,string $scanId): ?array
     {
-        if (!self::stable($version)||!isset($response['error'])||!in_array($response['error'],array(0,'0'),true)||!isset($response['data'])||!is_array($response['data'])) return null;
-        $data=$response['data'];
-        foreach (array('version','core') as $field) if (isset($data[$field])&&(!is_string($data[$field])||!self::stable($data[$field])||version_compare($data[$field],$version,'!='))) return null;
-        if (!array_key_exists('vulnerability',$data)||!is_array($data['vulnerability'])||count($data['vulnerability'])>self::MAX_ADVISORIES) return null;
-        $updated=$response['updated']??null;
-        if (!is_int($updated)&&!(is_string($updated)&&preg_match('/\A\d{1,10}\z/D',$updated))) return null;
-        $updated=(int)$updated;
-        if ($updated<=0||$updated>time()+300) return null;
+        if(self::wpvIssue($response,$version)!==null)return null;
+        $data=$response['data'];$updated=(int)$response['updated'];
         $records=array();$malformed=0;$notApplicable=0;
         foreach ($data['vulnerability'] as $entry) {
             if (!is_array($entry)) { ++$malformed;continue; }
@@ -175,7 +197,9 @@ final class CoreIntelligence
         $a['kev']=!empty($a['kev'])||!empty($b['kev']);
         if(($b['epss']??null)!==null&&(($a['epss']??null)===null||$b['epss']>$a['epss']))$a['epss']=$b['epss'];
         // A disagreement about remediation cannot be resolved by a numeric score.
-        if(($a['unfixed']??null)!==($b['unfixed']??null))$a['unfixed']=null;
+        if(!empty($a['remediation_conflict'])||!empty($b['remediation_conflict'])){$a['unfixed']=null;$a['remediation_conflict']=true;}
+        elseif(($a['unfixed']??null)===null)$a['unfixed']=$b['unfixed']??null;
+        elseif(($b['unfixed']??null)!==null&&$a['unfixed']!==$b['unfixed']){$a['unfixed']=null;$a['remediation_conflict']=true;}
         return $a;
     }
     private static function countRecords(array $rows): array
@@ -207,22 +231,24 @@ final class CoreIntelligence
         }
         return false;
     }
-    public static function nvdUrl(string $version): string
+    public static function nvdUrl(string $version,int $startIndex=0): string
     {
-        return 'https://services.nvd.nist.gov/rest/json/cves/2.0?cpeName='.rawurlencode('cpe:2.3:a:wordpress:wordpress:'.$version.':*:*:*:*:*:*:*').'&isVulnerable&noRejected&resultsPerPage='.self::NVD_PAGE.'&startIndex=0';
+        return 'https://services.nvd.nist.gov/rest/json/cves/2.0?cpeName='.rawurlencode('cpe:2.3:a:wordpress:wordpress:'.$version.':*:*:*:*:*:*:*').'&isVulnerable&noRejected&resultsPerPage='.self::NVD_PAGE.'&startIndex='.$startIndex;
     }
-    public static function parseNvd(array $response,string $version,string $scanId): ?array
+    public static function parseNvd(array $response,string $version,string $scanId,int $startIndex=0): ?array
     {
-        if(!self::stable($version)||($response['format']??null)!=='NVD_CVE'||($response['version']??null)!=='2.0'||($response['startIndex']??null)!==0||!is_int($response['totalResults']??null)||$response['totalResults']<0||!is_array($response['vulnerabilities']??null)||count($response['vulnerabilities'])>self::NVD_PAGE||count($response['vulnerabilities'])>$response['totalResults'])return null;
+        if(!self::stable($version)||($response['format']??null)!=='NVD_CVE'||($response['version']??null)!=='2.0'||($response['startIndex']??null)!==$startIndex||!is_int($response['totalResults']??null)||$response['totalResults']<0||!is_array($response['vulnerabilities']??null)||count($response['vulnerabilities'])>self::NVD_PAGE||$startIndex<0||$startIndex>=$response['totalResults']&&$startIndex!==0||$startIndex+count($response['vulnerabilities'])>$response['totalResults'])return null;
+        if(isset($response['resultsPerPage'])&&(!is_int($response['resultsPerPage'])||$response['resultsPerPage']!==count($response['vulnerabilities'])))return null;
         $timestamp=$response['timestamp']??null;
         if(!is_string($timestamp)||!preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z)?\z/D',$timestamp))return null;
         $updated=strtotime(rtrim($timestamp,'Z').' UTC');
         if($updated===false||$updated<=0||$updated>time()+300)return null;
-        $rows=array();$malformed=0;$notApplicable=0;
+        $rows=array();$seen=array();$malformed=0;$notApplicable=0;
         foreach($response['vulnerabilities'] as $entry){
             $cve=is_array($entry)?($entry['cve']??null):null;
             $id=is_array($cve)?($cve['id']??null):null;
             if(!is_string($id)||!preg_match('/\ACVE-\d{4}-\d{4,10}\z/D',$id)){++$malformed;continue;}
+            if(isset($seen[$id])){++$malformed;continue;}$seen[$id]=true;
             if(($cve['vulnStatus']??null)==='Rejected'){++$notApplicable;continue;}
             $matched=false;$budget=1000;
             foreach(is_array($cve['configurations']??null)?$cve['configurations']:array() as $config){
@@ -243,28 +269,70 @@ final class CoreIntelligence
             $rows[$id]=isset($rows[$id])?self::mergeRecord($rows[$id],$record):$record;
         }
         $rows=array_values($rows);
-        return array('scan_id'=>$scanId,'version'=>$version,'provider'=>'NVD','source_updated'=>$updated,'timestamp_kind'=>'response_generated','checked_at'=>gmdate('Y-m-d H:i:s'),'fresh'=>time()-$updated<=self::FRESH_SECONDS,'counts'=>self::countRecords($rows),'malformed'=>$malformed,'not_applicable'=>$notApplicable,'advisories'=>$rows,'partial'=>$response['totalResults']!==count($response['vulnerabilities']),'provider_total'=>$response['totalResults']);
+        $received=count($response['vulnerabilities']);$next=$startIndex+$received;
+        $partial=$next!==$response['totalResults']||$startIndex!==0;
+        return array('start_index'=>$startIndex,'page_received'=>$received,'received'=>$received,'next_index'=>$next,'pages'=>1,'seen_ids'=>array_keys($seen),'pagination_state'=>$next===$response['totalResults']?'last_page':($received===0?'inconsistent':'more_pages'),'scan_id'=>$scanId,'version'=>$version,'provider'=>'NVD','source_updated'=>$updated,'timestamp_kind'=>'response_generated','checked_at'=>gmdate('Y-m-d H:i:s'),'fresh'=>time()-$updated<=self::FRESH_SECONDS,'counts'=>self::countRecords($rows),'malformed'=>$malformed,'not_applicable'=>$notApplicable,'advisories'=>$rows,'partial'=>$partial,'provider_total'=>$response['totalResults']);
     }
+    /** Incremental normalized pages. Never claim completeness after a changed
+     * total, duplicate CVE, unexpected offset, stalled cursor or bounded stop.
+     * API timestamps describe response generation, not database refresh. */
+    public static function appendNvd(?array $prior,array $page): array
+    {
+        if($prior===null){
+            $out=$page;
+            if($page['start_index']!==0){$out['partial']=true;$out['pagination_state']='inconsistent';return $out;}
+        }else{
+            $out=$prior;
+            if(($prior['pagination_state']??'')!=='more_pages'||$prior['next_index']!==$page['start_index']||$prior['provider_total']!==$page['provider_total']||$prior['scan_id']!==$page['scan_id']||$prior['version']!==$page['version']||array_intersect($prior['seen_ids'],$page['seen_ids'])){
+                $out['partial']=true;$out['pagination_state']='inconsistent';return $out;
+            }
+            $out['pages']=(int)$prior['pages']+1;
+            $out['received']=(int)$prior['received']+$page['page_received'];
+            $out['next_index']=$page['next_index'];
+            $out['seen_ids']=array_merge($prior['seen_ids'],$page['seen_ids']);
+            $out['advisories']=array_merge($prior['advisories'],$page['advisories']);
+            $out['malformed']=(int)$prior['malformed']+$page['malformed'];
+            $out['not_applicable']=(int)$prior['not_applicable']+$page['not_applicable'];
+            $out['counts']=self::countRecords($out['advisories']);
+            $out['fresh']=!empty($prior['fresh'])&&!empty($page['fresh']);
+            $out['source_updated']=min($prior['source_updated'],$page['source_updated']);
+            $out['checked_at']=$page['checked_at'];
+        }
+        if($page['pagination_state']==='inconsistent'||$out['received']>$out['provider_total']){
+            $out['partial']=true;$out['pagination_state']='inconsistent';
+        }elseif($out['received']===$out['provider_total']){
+            $out['partial']=false;$out['pagination_state']='complete';
+        }elseif($out['pages']>=self::NVD_MAX_PAGES){
+            $out['partial']=true;$out['pagination_state']='page_limit';
+        }else{
+            $out['partial']=true;$out['pagination_state']='more_pages';
+        }
+        return $out;
+    }
+
     public static function usable(?array $report): bool
     { return $report!==null&&!empty($report['fresh'])&&($report['malformed']??1)===0&&empty($report['partial']); }
 
     /** One explicit bounded request; safe status only, no raw response/error retained. */
-    public static function queryProvider(string $provider,?string $version,string $scanId): array
+    public static function queryProvider(string $provider,?string $version,string $scanId,int $startIndex=0): array
     {
         $attempt=array('provider'=>$provider,'version'=>$version,'checked_at'=>gmdate('Y-m-d H:i:s'),'attempt_id'=>bin2hex(random_bytes(16)),'state'=>'unsupported_version');
         if(!in_array($provider,self::PROVIDERS,true)||!self::stable($version))return array($attempt,null);
-        $url=$provider==='nvd'?self::nvdUrl($version):'https://www.wpvulnerability.net/core/'.rawurlencode($version).'/';
+        if($startIndex<0||$startIndex>=self::NVD_PAGE*self::NVD_MAX_PAGES||($provider!=='nvd'&&$startIndex!==0))return array($attempt,null);
+        $url=$provider==='nvd'?self::nvdUrl($version,$startIndex):'https://www.wpvulnerability.net/core/'.rawurlencode($version).'/';
         $response=wp_safe_remote_get($url,self::options());
         if(is_wp_error($response)){$attempt['state']='unreachable';return array($attempt,null);}
         $status=(int)wp_remote_retrieve_response_code($response);
         $attempt['http_status']=$status;
         if($status!==200){$attempt['state']=$status===429?'rate_limited':'http_error';return array($attempt,null);}
-        $data=self::body($response);
-        $report=$data===null?null:($provider==='nvd'?self::parseNvd($data,$version,$scanId):self::parseVulnerabilities($data,$version,$scanId));
-        if($report===null){$attempt['state']='invalid_response';return array($attempt,null);}
+        list($reason,$data)=self::decodeProviderBody(wp_remote_retrieve_body($response));
+        if($reason===null&&$provider==='wpvulnerability')$reason=self::wpvIssue($data,$version);
+        $report=$reason!==null?null:($provider==='nvd'?self::parseNvd($data,$version,$scanId,$startIndex):self::parseVulnerabilities($data,$version,$scanId));
+        if($report===null){$attempt['state']='invalid_response';$attempt['reason']=$reason??'invalid_nvd_page';return array($attempt,null);}
         $attempt['state']=!empty($report['fresh'])?(self::usable($report)?'parsed':'partial'):'stale';
         $attempt['matches']=count($report['advisories']);
         $attempt['source_updated']=$report['source_updated'];
+        if($provider==='nvd'){$attempt['received']=$report['received'];$attempt['total']=$report['provider_total'];$attempt['pages']=1;if($report['partial'])$attempt['reason']=$report['pagination_state'];}
         return array($attempt,$report);
     }
 

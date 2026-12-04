@@ -60,7 +60,9 @@
     if (!auto||!pause||!status||!submit||!cancel||!submit.form||typeof fetch!=='function') return;
     const form=submit.form,action=new URL(form.action,location.href);
     if (action.origin!==location.origin) return;
-    let running=false,inFlight=false;
+    let running=false,inFlight=false,generation=0;
+    let delay=Math.max(0,Math.min(6,Number(panel.dataset.waitSeconds)||0))*1000;
+    const deadline=()=>new Promise(resolve=>setTimeout(resolve,delay));
     const controls=()=>{
         auto.hidden=running;
         auto.disabled=running||inFlight;
@@ -71,7 +73,7 @@
         submit.disabled=running||inFlight;
         cancel.disabled=running||inFlight;
     };
-    const stop=()=>{running=false;controls();status.textContent=status.dataset.paused;};
+    const stop=()=>{running=false;generation++;controls();status.textContent=status.dataset.paused;};
     const update=(s,label)=>{
         const title=panel.querySelector('.wpi-core-phase strong');
         if(title)title.textContent=label;
@@ -87,8 +89,10 @@
     };
     const run=async()=>{
         if(running||inFlight||document.visibilityState!=='visible')return;
-        running=true;controls();
-        while(running&&document.visibilityState==='visible'){
+        running=true;const token=++generation;controls();
+        while(running&&token===generation&&document.visibilityState==='visible'){
+            if(delay>0){status.textContent=status.dataset.waiting||status.dataset.running;await deadline();}
+            if(!running||token!==generation||document.visibilityState!=='visible')break;
             inFlight=true;controls();status.textContent=status.dataset.running;
             try{
                 const fields=new FormData(form);fields.set('wpi_group','core_audit_continue');fields.set('wpi_async','1');
@@ -96,15 +100,16 @@
                 const body=await response.json();
                 if(!response.ok||body.success!==true||!body.data||!body.data.session)throw new Error('step not confirmed');
                 update(body.data.session,body.data.phase_label||'');
+                delay=Math.max(0,Math.min(6,Number(body.data.wait_seconds)||0))*1000;
                 inFlight=false;
                 if(body.data.active!==true){running=false;controls();location.reload();return;}
                 controls();
             }catch(_){running=false;inFlight=false;controls();status.textContent=status.dataset.error;return;}
-            if(running&&document.visibilityState==='visible')await new Promise(resolve=>setTimeout(resolve,150));
+            if(running&&token===generation&&delay===0&&document.visibilityState==='visible')await new Promise(resolve=>setTimeout(resolve,150));
         }
-        stop();
+        if(token===generation)stop();
     };
     controls();auto.addEventListener('click',run);pause.addEventListener('click',stop);
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'&&running)stop();});
-    window.addEventListener('pagehide',()=>{running=false;});
+    window.addEventListener('pagehide',()=>{running=false;generation++;});
 })();

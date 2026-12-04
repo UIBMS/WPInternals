@@ -44,6 +44,11 @@ final class CoreWorkflow
         $session['phase']=$phase;$session['updated_at']=gmdate('Y-m-d H:i:s');
         $reports->put('session',$session);return 'saved';
     }
+    public static function continuationDelay(?array $session): int
+    {
+        if(($session['phase']??'')!=='vulnerability_nvd')return 0;
+        return max(0,min(CoreIntelligence::NVD_PAGE_INTERVAL,(int)($session['nvd_next_at']??0)-time()));
+    }
     private static function newSession(string $mode,string $phase): array
     {
         return array('scan_id'=>bin2hex(random_bytes(16)),'mode'=>$mode,'phase'=>$phase,
@@ -117,8 +122,55 @@ final class CoreWorkflow
             case 'vulnerability_nvd':
                 $work=$reports->get('advisory_work');
                 if(!is_array($work)||($work['scan_id']??null)!==$id||($work['version']??null)!==$version)return 'restricted';
-                list($attempt,$nvd)=CoreIntelligence::queryProvider('nvd',$version,$id);
-                $reports->put('probe_nvd',$attempt);
+                // The existing work slot is version/scan scoped; old v0.0.26 work is
+                // compatible. Persist each page before requesting another one.
+                $nvd=$work['nvd']??null;
+                if(empty($work['nvd_done'])){
+                    $notBefore=(int)($work['nvd_next_at']??0);
+                    if($notBefore>time())return 'saved';
+                    $offset=is_array($nvd)?(int)$nvd['next_index']:0;
+                    list($attempt,$page)=CoreIntelligence::queryProvider('nvd',$version,$id,$offset);
+                    if($page!==null)$nvd=CoreIntelligence::appendNvd($nvd,$page);
+                    elseif(is_array($nvd)){
+                        $nvd['partial']=true;$nvd['pagination_state']='page_failed';
+                        $attempt['last_page_state']=$attempt['state'];
+                        $attempt['state']='partial';$attempt['reason']='page_failed';
+                    }
+                    if(is_array($nvd)){
+                        $attempt['matches']=count($nvd['advisories']);
+                        $attempt['received']=$nvd['received'];$attempt['total']=$nvd['provider_total'];$attempt['pages']=$nvd['pages'];
+                        if($page!==null){
+                            $attempt['state']=CoreIntelligence::usable($nvd)?'parsed':(!empty($nvd['fresh'])?'partial':'stale');
+                            $attempt['reason']=$nvd['pagination_state'];
+                        }
+                    }
+                    $more=is_array($nvd)&&$nvd['pagination_state']==='more_pages';
+                    $work['nvd']=$nvd;$work['nvd_attempt']=$attempt;$work['nvd_done']=!$more;
+                    $work['nvd_next_at']=$more?time()+CoreIntelligence::NVD_PAGE_INTERVAL:0;
+                    // Bound the entire persisted normalized work, including older WPV results.
+                    if(strlen((string)json_encode($work,JSON_UNESCAPED_SLASHES|JSON_PRESERVE_ZERO_FRACTION))>CoreReportStore::MAX_BYTES){
+                        if(!is_array($nvd))return 'restricted';
+                        $nvd['partial']=true;$nvd['pagination_state']='storage_limit';
+                        $nvd['seen_ids']=array();
+                        while($nvd['advisories']&&strlen((string)json_encode(array_merge($work,array('nvd'=>$nvd)),JSON_UNESCAPED_SLASHES|JSON_PRESERVE_ZERO_FRACTION))>CoreReportStore::MAX_BYTES){
+                            array_pop($nvd['advisories']);
+                        }
+                        $nvd['counts']=array('critical'=>0,'high'=>0,'medium'=>0,'low'=>0,'unscored'=>0);
+                        foreach($nvd['advisories'] as $row){$s=$row['score']??null;++$nvd['counts'][$s===null?'unscored':($s>=9?'critical':($s>=7?'high':($s>=4?'medium':'low')))];}
+                        $attempt['state']='partial';$attempt['reason']='storage_limit';$attempt['matches']=count($nvd['advisories']);
+                        $work['nvd']=$nvd;$work['nvd_attempt']=$attempt;$work['nvd_done']=true;$work['nvd_next_at']=0;$more=false;
+                    }
+                    $reports->put('advisory_work',$work);
+                    $reports->put('probe_nvd',$attempt);
+                    $session['nvd_pages']=$nvd['pages']??0;$session['nvd_received']=$nvd['received']??0;$session['nvd_total']=$nvd['provider_total']??0;
+                    $session['nvd_next_at']=$work['nvd_next_at'];
+                    if($more)return self::commitSession($reports,$session,'vulnerability_nvd');
+                }else{
+                    $attempt=$work['nvd_attempt']??null;
+                    if(!is_array($attempt))return 'restricted';
+                    $reports->put('probe_nvd',$attempt);
+                }
+                $session['nvd_pages']=$nvd['pages']??0;$session['nvd_received']=$nvd['received']??0;$session['nvd_total']=$nvd['provider_total']??0;$session['nvd_next_at']=0;
                 if(CoreIntelligence::usable($nvd))$reports->put('vulnerabilities_nvd',$nvd);
                 $result=$version!==null?CoreIntelligence::combine($work['wpv']??null,$nvd,array($work['attempt'],$attempt),$version,$id):null;
                 if($result!==null)$reports->rotate('vulnerabilities',$result);
