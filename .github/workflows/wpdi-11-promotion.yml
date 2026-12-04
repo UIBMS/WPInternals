@@ -21,7 +21,9 @@ jobs:
         run: |
           set -euo pipefail
           source_commit=1d1c38eeba4025ef4ef09b65623103dcd62b042e
+          validated_main=d1ae82a2381da19b3bac5a24abc0e2ef0ffb0f74
           tree="$(git rev-parse "$source_commit:wp-internals")"
+          test "$(git rev-parse "$validated_main:wp-internals")" = "$tree"
           test "$(git rev-parse HEAD:wp-internals)" = "$tree"
           test "$(bash scripts/version.sh)" = "0.0.35"
           mkdir -p dist
