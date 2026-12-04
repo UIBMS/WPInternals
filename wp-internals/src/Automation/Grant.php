@@ -55,9 +55,10 @@ final class Grant
     }
     public static function valid(array $grant): bool
     {
+        $network=self::network();
         return ($grant['enabled']??false)===true&&is_int($grant['actor']??null)&&self::account($grant['actor'])
             &&State::validToken($grant['life']??null)&&State::validToken($grant['generation']??null)
-            &&get_option(self::LIFE,false)===$grant['life']&&self::network()!==null&&self::network()===$grant['network'];
+            &&get_option(self::LIFE,false)===$grant['life']&&$network!==null&&$network===$grant['network'];
     }
     public static function fingerprint(string $email): ?string
     {
