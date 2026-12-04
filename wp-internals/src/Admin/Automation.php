@@ -44,6 +44,17 @@ final class Automation
     }
     private static function explanation(array $row): string
     {
+        if(!isset($row['evidence'])){
+            // Alerts deliberately do not duplicate measurement values; do not
+            // fill missing evidence with zero or pretend older evidence is current.
+            $notes=array('runtime_php_eol'=>'A scheduled PHP lifecycle observation reported an upstream security-support end date in the past.',
+                'runtime_php_near_eol'=>'A scheduled PHP lifecycle observation reported an approaching support end date.',
+                'runtime_mariadb_eol'=>'A scheduled database lifecycle observation reported a branch past its community maintenance end date.');
+            if(strpos($row['check_id'],'core.')===0)return CoreText::description($row['code']);
+            return self::t($notes[$row['code']]??'A scheduled check reported an issue. Review the retained scheduled evidence and its timestamp.');
+        }
+        if($row['code']==='budget_exhausted')return self::t('The cooperative diagnostic budget was reached; no verified conclusion is available.');
+        if(in_array($row['status'],array('restricted','not_verified'),true)&&$row['code']==='check_failed')return self::t('The check could not be completed. Missing evidence is not a healthy result.');
         if(strpos($row['check_id'],'core.')===0)return CoreText::description($row['code']);
         if(strpos($row['check_id'],'database.')===0)return DatabaseText::description($row);
         return RuntimeText::description($row);
