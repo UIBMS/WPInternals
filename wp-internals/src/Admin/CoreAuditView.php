@@ -393,6 +393,8 @@ final class CoreAuditView
         self::tableStart(array(__('Observation','wp-internals'),__('Recorded value','wp-internals')));
         self::row(array(__('Scheduler configuration','wp-internals'),__($scheduler[$c['scheduler']??'']??'Not verified','wp-internals')));
         self::row(array(__('Cron lock','wp-internals'),__($lock[$c['lock_state']??'']??'Not verified','wp-internals')));
+        $sources=array('option'=>'Native option snapshot','object_cache'=>'External object-cache snapshot','unavailable'=>'Not verified');
+        self::row(array(__('Lock observation source','wp-internals'),__($sources[$c['lock_source']??'']??'Not verified','wp-internals')));
         foreach(array('lock_age_seconds'=>'Lock age (seconds)','lock_timeout_seconds'=>'Lock timeout (seconds)','due_events'=>'Due sampled events','overdue_recurring'=>'Overdue recurring sampled events','oldest_overdue_seconds'=>'Oldest sampled overdue delay (seconds)','invalid_intervals'=>'Invalid or missing recurring intervals') as $k=>$label)
             self::row(array(__($label,'wp-internals'),$c[$k]??__('Not available','wp-internals')));
         foreach(array('unregistered_schedules'=>'Recurring schedules not visible in admin','interval_mismatches'=>'Differences from current registered interval') as $k=>$label)

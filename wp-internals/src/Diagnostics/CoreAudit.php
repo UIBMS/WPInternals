@@ -76,7 +76,7 @@ final class CoreAudit implements Check
         if (!is_array($cron)) { $metrics['cron_sample_complete']=false; return array($metrics,$details,$observations); }
         $now=time(); $slots=0; $groups=0; $started=hrtime(true);
         foreach ($cron as $time=>$hooks) {
-            if (++$slots>250 || !is_array($hooks) || !is_numeric($time) || (hrtime(true)-$started)/1000000>180) { $metrics['cron_sample_complete']=false; break; }
+            if (++$slots>250 || !is_array($hooks) || self::boundedInt($time,1,PHP_INT_MAX)===null || (hrtime(true)-$started)/1000000>180) { $metrics['cron_sample_complete']=false; break; }
             foreach ($hooks as $hook=>$events) {
                 if (++$groups>1000 || !is_string($hook) || !is_array($events)) { $metrics['cron_sample_complete']=false; break 2; }
                 $same=0;

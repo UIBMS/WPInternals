@@ -61,6 +61,7 @@ final class CoreCronProbe
             global $wpdb;
             return (new CoreReportStore($wpdb,true))->exclusive(static function(CoreReportStore $store){
                 $old=$store->get('cron_test');$now=time();
+                if($old===null&&$store->cronSlotExists())return 'restricted';
                 if($old!==null){
                     if(!self::valid($old))return 'restricted';
                     if(self::status($old,$now)==='pending')return 'busy';

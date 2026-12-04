@@ -32,5 +32,12 @@ if(($args[0]??'')==='scheduled'){
     cwp_expect(CoreWorkflow::read('cron')['cron_probe']['status']==='observed','Cron detail route reads probe');
     cwp_expect((int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}uibms_core_cron")===1,'Single bounded probe slot');
     CoreCronProbe::observe($r['id']);cwp_expect($store->get('cron_test')===$r,'Duplicate callback cannot overwrite observation');
+    $bad=$r;$bad['oversized']=str_repeat('x',1100);
+    $out=$store->exclusive(static function(CoreReportStore $s)use($bad){$s->put('cron_test',$bad);return 'saved';});
+    cwp_expect($out==='restricted'&&$store->get('cron_test')===$r,'Probe write rejects oversized payload');
+    $table=$wpdb->prefix.'uibms_core_cron';
+    cwp_expect($wpdb->update($table,array('payload'=>'invalid-json'),array('report_key'=>'cron_test'))===1,'Corrupt disposable probe fixture');
+    cwp_expect(CoreCronProbe::start()==='restricted'&&$store->get('cron_test')===null,'Unreadable existing record cannot create another event');
+    cwp_expect($store->exclusive(static function(CoreReportStore $s)use($r){$s->put('cron_test',$r);return 'saved';})==='saved','Restore disposable observed record');
 }
 echo "PASS: explicit native Cron scheduling/cancellation, authority and fixed-slot execution evidence.".PHP_EOL;

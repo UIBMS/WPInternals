@@ -101,6 +101,12 @@ final class CoreReportStore
         } catch (\Throwable $e) { return null; }
         finally { $this->db->suppress_errors($previous); }
     }
+    /** Only the locked probe can distinguish an absent row from unreadable data. */
+    public function cronSlotExists(): bool
+    {
+        if(!$this->cronOnly||!$this->locked)throw new \RuntimeException('Cron slot check requires its lock');
+        return (int)$this->scalar($this->db->prepare("SELECT COUNT(*) FROM \x60{$this->cronTable}\x60 WHERE report_key=%s",'cron_test'))===1;
+    }
     public function put(string $key,array $data): void
     {
         $this->validKey($key);
@@ -111,7 +117,7 @@ final class CoreReportStore
         if($table===$this->runTable&&!$this->runReady){$this->ensureTable($table,self::RUN_KEYS);$this->runReady=true;}
         if($table===$this->securityTable&&!$this->securityReady){$this->ensureTable($table,self::SECURITY_KEYS);$this->securityReady=true;}
         $payload=json_encode($data,JSON_UNESCAPED_SLASHES|JSON_PRESERVE_ZERO_FRACTION);
-        if (!is_string($payload)||strlen($payload)>self::MAX_BYTES) throw new \RuntimeException('Report size limit reached');
+        if (!is_string($payload)||strlen($payload)>($this->cronOnly?1024:self::MAX_BYTES)) throw new \RuntimeException('Report size limit reached');
         $sql=$this->db->prepare("INSERT INTO \x60$table\x60 (report_key,payload,updated_at)
             SELECT %s,%s,%s WHERE IS_USED_LOCK(%s)=CONNECTION_ID()
             ON DUPLICATE KEY UPDATE payload=VALUES(payload),updated_at=VALUES(updated_at)",
