@@ -1,0 +1,56 @@
+<?php
+define('ABSPATH',dirname(__DIR__).'/');
+require ABSPATH.'wp-internals/src/Automation/Notifications.php';
+require ABSPATH.'wp-internals/src/Automation/Scheduler.php';
+use UIBMS\WPInternals\Automation\State;
+use UIBMS\WPInternals\Automation\Notifications;
+use UIBMS\WPInternals\Automation\Scheduler;
+use UIBMS\WPInternals\Diagnostics\Finding;
+function expect_auto($ok,string $label): void {if(!$ok){fwrite(STDERR,"FAIL: $label\n");exit(1);}}
+$s=State::defaults(1);
+expect_auto(State::validate($s,1),'Inert default state');
+expect_auto(!State::validate($s,2),'Site binding');
+expect_auto(State::due($s,100000)===null&&State::nextDue($s,100000)===null,'No default due event');
+foreach(array('1'=>1,'6'=>6,'24'=>24,'168'=>168) as $value=>$expected)expect_auto(State::hours((string)$value)===$expected,'Whole hours accepted');
+foreach(array(1,'0','169','01','1.5','-1','1e2',array(),null) as $bad)expect_auto(State::hours($bad)===null,'Reject invalid interval');
+$now=(new DateTimeImmutable('2027-01-01T00:00:00Z'))->getTimestamp();
+$zone=new DateTimeZone('Europe/Nicosia');
+expect_auto(State::firstTime('2027-03-28T03:30',$now,$zone)===null,'Nonexistent DST time rejected');
+expect_auto(State::firstTime('2027-10-31T03:30',$now,$zone)===null,'Ambiguous DST time rejected');
+expect_auto(State::firstTime('2027-03-28T12:30',$now,$zone)===(new DateTimeImmutable('2027-03-28T12:30',$zone))->getTimestamp(),'Native timezone date accepted');
+expect_auto(State::firstTime('2027-02-31T12:30',$now,$zone)===null,'Invalid date rejected');
+expect_auto(State::firstTime('2026-12-30T12:30',$now,$zone)===null,'Past date rejected');
+expect_auto(State::next($now,24)===$now+86400,'Missed intervals coalesce from actual run');
+$event=array('token'=>str_repeat('a',32),'at'=>$now);
+$s['event']=$event;$s['retired']=$event;
+expect_auto(!State::validate($s,1),'Cannot accept simultaneous current and retired event');
+$s=State::defaults(1);$s['profiles']['php']['enabled']=true;
+expect_auto(!State::validate($s,1),'No enabled profile without grant');
+$p=&$s['profiles']['php'];$p['actor']=1;$p['life']=str_repeat('b',32);$p['generation']=str_repeat('c',32);$p['due']=$now;
+unset($p);
+expect_auto(State::validate($s,1),'Explicit authorized shape');
+$s['last_dispatch']=$now;
+expect_auto(State::due($s,$now)==='php'&&State::nextDue($s,$now)===$now+300,'Stagger additional due profiles');
+function row_auto(string $id,string $status,string $code): array
+{return (new Finding($id,$status,$code,'wordpress','site','limited',array()))->data();}
+$rows=array(row_auto('core.audit_version','warning','core_update_reported'),row_auto('core.audit_configuration','information','core_audit_configuration_observed'));
+$snap=array('run'=>str_repeat('a',32),'context'=>'cron','at'=>$now,'findings'=>$rows);
+expect_auto(State::snapshot($snap,'wordpress'),'Normalized ordered findings');
+$bad=$snap;$bad['findings'][0]['raw']='private';
+expect_auto(!State::snapshot($bad,'wordpress'),'Unexpected stored payload rejected');
+$bad=$snap;$bad['findings']=array_reverse($rows);
+expect_auto(!State::snapshot($bad,'wordpress'),'Wrong check order rejected');
+$bad=$snap;$bad['context']='web';
+expect_auto(!State::snapshot($bad,'wordpress'),'No false interactive context');
+$warning=$rows[0];$previous=null;
+list($previous,$fresh)=Notifications::change($previous,$warning,true);expect_auto($fresh,'First issue notifies');
+list($previous,$fresh)=Notifications::change($previous,$warning,true);expect_auto(!$fresh,'Unchanged issue suppressed');
+$critical=$warning;$critical['status']='critical';
+list($previous,$fresh)=Notifications::change($previous,$critical,true);expect_auto($fresh,'Severity escalation notifies');
+$unknown=row_auto('core.audit_version','not_verified','core_updates_unknown');
+list($previous,$fresh)=Notifications::change($previous,$unknown,true);expect_auto($previous!==null&&!$fresh,'Unknown evidence not recovery');
+$healthy=row_auto('core.audit_version','information','core_no_update_reported');
+list($previous,$fresh)=Notifications::change($previous,$healthy,false);expect_auto($previous!==null&&!$fresh,'Partial run cannot rearm');
+list($previous,$fresh)=Notifications::change($previous,$healthy,true);expect_auto($previous===null&&!$fresh,'Comparable observed recovery rearms');
+list($previous,$fresh)=Notifications::change($previous,$warning,true);expect_auto($fresh,'New observed recurrence notifies');
+echo "PASS: automation state, timezone, grant shape, event timing, snapshot, deduplication and recovery contracts.\n";
