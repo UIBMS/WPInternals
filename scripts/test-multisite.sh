@@ -119,9 +119,10 @@ for mode in directory subdomain; do
     wp_test config set WPI_AUTOMATION_FIXTURE true --raw --type=constant
     cp "$root/tests/automation-mu.php" "$site/wp-content/mu-plugins/wpi-ci-automation.php"
     wp_test eval '_set_cron_array(array());'
+    sample automation_disabled
     wp_test eval-file "$root/tests/automation-multisite.php" setup
-    sample automation
-    cmp "$work/baseline.count" "$work/automation.count"
+    sample automation || { grep -i '^x-wpi-' "$work/automation.headers"; exit 1; }
+    cmp "$work/automation_disabled.count" "$work/automation.count" || { cat "$work/automation_disabled.count" "$work/automation.count"; exit 1; }
     wp_test cron event run uibms_wpi_automation_dispatch
     wp_test eval-file "$root/tests/automation-multisite.php" observed
     if [[ "$mode" == subdomain ]]; then
