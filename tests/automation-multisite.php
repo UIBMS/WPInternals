@@ -45,6 +45,7 @@ if($phase==='setup'){
     echo "PASS: multisite native site-local grant and foreign-site isolation.\n";
 }elseif($phase==='observed'){
     $state=$store->load();$snapshot=$state['profiles']['wordpress']['snapshot'];
+    printf("Multisite callback outcome: %s; snapshot context: %s.\n",$state['profiles']['wordpress']['outcome'],$snapshot['context']??'none');
     am_expect(State::snapshot($snapshot,'wordpress')&&$snapshot['context']==='cli','Real native scheduled multisite snapshot');
     am_expect(count($store->inbox())===1,'Site-local notification');
     $alert=$store->inbox()[0]['id'];
