@@ -91,16 +91,24 @@ final class CoreIntelligence
         if(!in_array($response['error'],array(0,'0'),true))return 'provider_error';
         if(!array_key_exists('data',$response)||!is_array($response['data']))return 'missing_product_data';
         $data=$response['data'];
-        foreach(array('version','core') as $field)if(isset($data[$field])&&(!is_string($data[$field])||!self::stable($data[$field])||version_compare($data[$field],$version,'!=')))return 'version_mismatch';
+        $confirmed=false;
+        foreach(array('version','core') as $field)if(array_key_exists($field,$data)){
+            if(!is_string($data[$field])||!self::stable($data[$field])||version_compare($data[$field],$version,'!='))return 'version_mismatch';
+            $confirmed=true;
+        }
         if(!array_key_exists('vulnerability',$data))return 'missing_advisory_list';
-        if($data['vulnerability']===null)return 'null_advisory_list';
-        if(!is_array($data['vulnerability']))return 'invalid_advisory_list';
-        if(count($data['vulnerability'])>self::MAX_ADVISORIES)return 'record_limit';
         $updated=$response['updated']??null;
         if(!is_int($updated)&&!(is_string($updated)&&preg_match('/\A\d{1,10}\z/D',$updated)))return 'invalid_timestamp';
         if((int)$updated<=0||(int)$updated>time()+300)return 'invalid_timestamp';
+        // A successful HTTP/API envelope with a matching product but no list is
+        // a distinct observation. It is not a verified empty array or clean scan.
+        if($data['vulnerability']===null)return $confirmed?'null_advisory_list':'unconfirmed_product';
+        if(!is_array($data['vulnerability']))return 'invalid_advisory_list';
+        if(count($data['vulnerability'])>self::MAX_ADVISORIES)return 'record_limit';
         return null;
     }
+    public static function providerIssueState(?string $reason): string
+    { return $reason==='null_advisory_list'?'no_advisory_list':'invalid_response'; }
     public static function decodeProviderBody($body): array
     {
         if(!is_string($body)||$body==='')return array('empty_body',null);
@@ -328,7 +336,11 @@ final class CoreIntelligence
         list($reason,$data)=self::decodeProviderBody(wp_remote_retrieve_body($response));
         if($reason===null&&$provider==='wpvulnerability')$reason=self::wpvIssue($data,$version);
         $report=$reason!==null?null:($provider==='nvd'?self::parseNvd($data,$version,$scanId,$startIndex):self::parseVulnerabilities($data,$version,$scanId));
-        if($report===null){$attempt['state']='invalid_response';$attempt['reason']=$reason??'invalid_nvd_page';return array($attempt,null);}
+        if($report===null){
+            $attempt['state']=self::providerIssueState($reason);$attempt['reason']=$reason??'invalid_nvd_page';
+            if($attempt['state']==='no_advisory_list')$attempt['source_updated']=(int)$data['updated'];
+            return array($attempt,null);
+        }
         $attempt['state']=!empty($report['fresh'])?(self::usable($report)?'parsed':'partial'):'stale';
         $attempt['matches']=count($report['advisories']);
         $attempt['source_updated']=$report['source_updated'];

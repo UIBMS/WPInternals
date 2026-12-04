@@ -60,6 +60,19 @@ with sync_playwright() as p:
                         assert pane.locator('[data-evidence-key="maintenance_present"] dd.wpi-diagnostic-value').inner_text()=='Not present'
                         assert pane.locator('[data-evidence-key="config_file_present"] .wpi-evidence-note').count()==1
                         assert pane.locator('[data-evidence-key="directory_admin"] .wpi-evidence-note').count()==0
+                    if mode=='sample':
+                        provider=page.locator('#wpi-provider-wpvulnerability')
+                        provider_pane=provider.locator('xpath=ancestor::article')
+                        page.locator('label[for="'+provider_pane.get_attribute('id').replace('pane','select')+'"]').click()
+                        provider_pane.locator('.wpi-core-provider-details summary').click()
+                        assert provider.is_visible() and provider.get_attribute('data-state')=='no_advisory_list'
+                        assert provider.get_by_text('No advisory list returned',exact=False).is_visible()
+                        assert provider.get_by_text('Coverage remains unverified.',exact=False).is_visible()
+                        assert provider_pane.locator('#wpi-advisory-reference-links a[href="https://www.wordfence.com/threat-intel/vulnerabilities/wordpress-core"]').is_visible()
+                        assert provider_pane.locator('#wpi-advisory-reference-links a[href*="patchstack.com/database/wordpress/"]').is_visible()
+                        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+                        provider_pane.locator('.wpi-core-provider-details summary').click()
+                        page.locator('label[for="wpi-diagnostic-select-0"]').click()
                     assert page.locator('.wpi-core-legacy').count()==1
                     assert page.locator('.wpi-core-legacy').evaluate('(el)=>!el.open')
                     page.locator('.wpi-core-legacy > summary').click()

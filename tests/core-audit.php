@@ -142,6 +142,16 @@ aexpect(CoreIntelligence::wpvIssue(array('error'=>1,'data'=>null),'6.4.3')==='pr
 aexpect(CoreIntelligence::wpvIssue(array('error'=>0,'data'=>null),'6.4.3')==='missing_product_data','Unknown product never interpreted as zero');
 aexpect(CoreIntelligence::wpvIssue(array('error'=>0,'data'=>array('version'=>'6.4.3','vulnerability'=>null),'updated'=>time()),'6.4.3')==='null_advisory_list','Null list remains ambiguous');
 aexpect(CoreIntelligence::wpvIssue(array('error'=>0,'data'=>array('version'=>'6.4.4','vulnerability'=>array()),'updated'=>time()),'6.4.3')==='version_mismatch','Version mismatch explained');
+$knownNull=array('error'=>0,'message'=>null,'updated'=>time(),'data'=>array('core'=>'6.4.3','vulnerability'=>null));
+$priorFixture=$GLOBALS['advisories'];$GLOBALS['advisories']=$knownNull;
+list($observed,$noReport)=CoreIntelligence::queryProvider('wpvulnerability','6.4.3','null-fixture');
+aexpect($observed['state']==='no_advisory_list'&&$observed['reason']==='null_advisory_list'&&$observed['http_status']===200&&$noReport===null&&!isset($observed['matches']),'Matching null list is a valid response with unverified coverage, not zero');
+$GLOBALS['advisories']=$priorFixture;
+$unconfirmed=$knownNull;unset($unconfirmed['data']['core']);
+aexpect(CoreIntelligence::wpvIssue($unconfirmed,'6.4.3')==='unconfirmed_product','Unidentified null response remains invalid');
+$badTimestamp=$knownNull;$badTimestamp['updated']=0;
+aexpect(CoreIntelligence::wpvIssue($badTimestamp,'6.4.3')==='invalid_timestamp','Null response does not bypass timestamp validation');
+aexpect(CoreIntelligence::providerIssueState('invalid_timestamp')==='invalid_response','Other invalid responses remain invalid');
 aexpect(CoreIntelligence::decodeProviderBody('<html>blocked</html>')[0]==='invalid_json','HTML rejection without body persistence');
 aexpect(CoreIntelligence::decodeProviderBody(str_repeat('x',CoreIntelligence::MAX_RESPONSE))[0]==='response_limit','Bounded response');
 function wpdi_page(int $start,int $total,int $count): array {

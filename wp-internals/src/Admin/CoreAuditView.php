@@ -135,7 +135,9 @@ final class CoreAuditView
             'missing_product_data'=>__('No product data returned; coverage unknown','wp-internals'),
             'version_mismatch'=>__('Returned product version could not be matched','wp-internals'),
             'missing_advisory_list'=>__('Expected advisory list missing','wp-internals'),
-            'null_advisory_list'=>__('Provider returned an ambiguous null list','wp-internals'),
+            'null_advisory_list'=>__('The provider replied for this version but returned no advisory list. Coverage remains unverified.','wp-internals'),
+            'unconfirmed_product'=>__('A null list did not identify the requested core version','wp-internals'),
+            'complete'=>__('All reported NVD pages observed','wp-internals'),
             'invalid_advisory_list'=>__('Invalid advisory list type','wp-internals'),
             'record_limit'=>__('Provider record limit exceeded','wp-internals'),
             'invalid_timestamp'=>__('Missing or invalid provider timestamp','wp-internals'),
@@ -152,11 +154,26 @@ final class CoreAuditView
         );
         return $labels[$attempt['reason']??'']??'';
     }
+    private static function providerLabels(): array
+    {
+        return array('parsed'=>__('Response parsed','wp-internals'),'no_advisory_list'=>__('No advisory list returned','wp-internals'),'partial'=>__('Partial response','wp-internals'),'stale'=>__('Parsed; source timestamp stale','wp-internals'),'unreachable'=>__('Connection unavailable','wp-internals'),'http_error'=>__('HTTP error','wp-internals'),'rate_limited'=>__('Rate limited','wp-internals'),'invalid_response'=>__('Unsupported or invalid response','wp-internals'),'unsupported_version'=>__('Version not supported','wp-internals'),'not_tested'=>__('Not tested','wp-internals'));
+    }
+    private static function manualAdvisoryLinks(): void
+    {
+        ?>
+        <div class="wpi-core-links" id="wpi-advisory-reference-links">
+            <a href="https://www.wordfence.com/threat-intel/vulnerabilities/wordpress-core" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Wordfence core advisories','wp-internals'); ?></a>
+            <a href="https://www.patchstack.com/database/wordpress/wordpress/wordpress/vulnerabilities" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Patchstack core advisories','wp-internals'); ?></a>
+            <a href="https://nvd.nist.gov/vuln/search" target="_blank" rel="noopener noreferrer"><?php esc_html_e('NVD search','wp-internals'); ?></a>
+            <a href="https://www.wpvulnerability.com/sources/" target="_blank" rel="noopener noreferrer"><?php esc_html_e('WPVulnerability sources','wp-internals'); ?></a>
+        </div>
+        <?php
+    }
     public static function providers(array $state): void
     {
         if(!CoreAudit::networkAccess())return;
         $names=array('wpvulnerability'=>'WPVulnerability','nvd'=>'NIST NVD');
-        $labels=array('parsed'=>__('Response parsed','wp-internals'),'partial'=>__('Partial response','wp-internals'),'stale'=>__('Parsed; source timestamp stale','wp-internals'),'unreachable'=>__('Connection unavailable','wp-internals'),'http_error'=>__('HTTP error','wp-internals'),'rate_limited'=>__('Rate limited','wp-internals'),'invalid_response'=>__('Unsupported or invalid response','wp-internals'),'unsupported_version'=>__('Version not supported','wp-internals'),'not_tested'=>__('Not tested','wp-internals'));
+        $labels=self::providerLabels();
         ?>
         <details class="wpi-core-provider-details"><summary><?php esc_html_e('Advisory providers','wp-internals'); ?></summary>
             <div class="wpi-core-detailbody">
@@ -164,7 +181,7 @@ final class CoreAuditView
                 <?php foreach($names as $provider=>$name):
                     $attempt=$state['providers'][$provider]??null;$status=$attempt['state']??'not_tested';if(!isset($labels[$status]))$status='not_tested';
                     ?>
-                    <div class="wpi-core-provider" id="wpi-provider-<?php echo esc_html($provider); ?>" data-state="<?php echo esc_html($status); ?>" data-attempt="<?php echo esc_html($attempt['attempt_id']??''); ?>">
+                    <div class="wpi-core-provider" id="wpi-provider-<?php echo esc_html($provider); ?>" data-state="<?php echo esc_html($status); ?>" data-reason="<?php echo esc_html(is_array($attempt)&&self::providerReason($attempt)!==''?($attempt['reason']??''):''); ?>" data-attempt="<?php echo esc_html($attempt['attempt_id']??''); ?>">
                         <div><strong><?php echo esc_html($name); ?></strong><p><?php echo esc_html($labels[$status]); ?><?php if(isset($attempt['http_status']))echo ' · HTTP '.esc_html((int)$attempt['http_status']); ?></p>
                         <?php if(is_array($attempt)&&self::providerReason($attempt)!==''): ?><p><?php echo esc_html(self::providerReason($attempt)); ?></p><?php endif; ?>
                         <?php if(isset($attempt['received'],$attempt['total'])): ?><p class="wpi-muted"><?php echo esc_html(sprintf(__('%d / %d records observed · %d page(s)','wp-internals'),$attempt['received'],$attempt['total'],$attempt['pages']??1)); ?></p><?php endif; ?>
@@ -172,8 +189,8 @@ final class CoreAuditView
                         <?php self::startForm(); ?><input type="hidden" name="wpi_choice" value="<?php echo esc_html($provider); ?>"><?php self::button('core_audit_provider_probe',__('Verify','wp-internals'));echo '</form>'; ?>
                     </div>
                 <?php endforeach; ?>
-                <p><?php esc_html_e('WPVulnerability aggregates Wordfence, Patchstack, WPScan, CVE, EUVD and JVN. NVD is queried independently. Wordfence is not directly connected; attribution identifies actual references, not separate successful API requests.','wp-internals'); ?></p>
-                <div class="wpi-core-links"><a href="https://www.wpvulnerability.com/sources/" target="_blank" rel="noopener noreferrer"><?php esc_html_e('WPVulnerability sources','wp-internals'); ?></a><a href="https://www.wordfence.com/threat-intel/vulnerabilities/" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Wordfence database','wp-internals'); ?></a><a href="https://nvd.nist.gov/" target="_blank" rel="noopener noreferrer"><?php esc_html_e('NVD','wp-internals'); ?></a></div>
+                <p><?php esc_html_e('Automatic checks use only WPVulnerability and NVD. The aggregator may attribute records to Wordfence, Patchstack, WPScan, CVE, EUVD and JVN. External references open in your browser for manual verification; no feed is downloaded and no API key is required.','wp-internals'); ?></p>
+                <?php self::manualAdvisoryLinks(); ?>
                 <p><?php esc_html_e('This product uses data from the NVD API but is not endorsed or certified by the NVD.','wp-internals'); ?></p>
             </div>
         </details>
@@ -239,7 +256,7 @@ final class CoreAuditView
         if(isset($report['provider_attempts'])&&is_array($report['provider_attempts'])){
             echo '<div class="wpi-core-provider-summary">';
             foreach($report['provider_attempts'] as $attempt)if(is_array($attempt)){
-                echo '<p>'.esc_html(($attempt['provider']==='nvd'?'NVD':'WPVulnerability').' · '.($attempt['state']??'unknown').' · '.($attempt['checked_at']??'').' UTC');
+                echo '<p>'.esc_html(($attempt['provider']==='nvd'?'NVD':'WPVulnerability').' · '.(self::providerLabels()[$attempt['state']??'']??__('Unknown response','wp-internals')).' · '.($attempt['checked_at']??'').' UTC');
                 if(isset($attempt['received'],$attempt['total']))echo ' · '.esc_html(sprintf(__('%d / %d records, %d pages','wp-internals'),$attempt['received'],$attempt['total'],$attempt['pages']??1));
                 $reason=self::providerReason($attempt);if($reason!=='')echo ' · '.esc_html($reason);
                 echo '</p>';
