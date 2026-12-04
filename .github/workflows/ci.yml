@@ -163,6 +163,8 @@ jobs:
         run: bash scripts/test-multisite.sh
       - name: Disposable native scheduling, notifications and lifecycle
         run: bash scripts/test-automation.sh
+      - name: Disposable historical comparison and prior release regression
+        run: bash scripts/test-history.sh
 
   review:
     needs: [package]
@@ -234,6 +236,7 @@ jobs:
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-core-polish.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-infrastructure.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-automation.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-history.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -158,10 +158,10 @@ final class Scheduler
         $context=Collector::context();
         global $wpdb;
         $started=hrtime(true);$queries=$wpdb->num_queries;$memory=memory_get_usage();
-        $withinBudget=static function()use($wpdb,$started,$queries,$memory){
-            return (hrtime(true)-$started)/1000000<self::MAX_CALLBACK_MS
-                &&$wpdb->num_queries-$queries<self::MAX_CALLBACK_QUERIES
-                &&memory_get_usage()-$memory<self::MAX_CALLBACK_MEMORY;
+        $withinBudget=static function(int $reserveQueries=0,int $reserveMs=0,int $reserveMemory=0)use($wpdb,$started,$queries,$memory){
+            return (hrtime(true)-$started)/1000000+$reserveMs<self::MAX_CALLBACK_MS
+                &&$wpdb->num_queries-$queries+$reserveQueries<self::MAX_CALLBACK_QUERIES
+                &&memory_get_usage()-$memory+$reserveMemory<self::MAX_CALLBACK_MEMORY;
         };
         if($context===null||!State::validToken($token))return 'restricted';
         try{
@@ -205,6 +205,15 @@ final class Scheduler
                         if(!$owned()||!Grant::valid($grant))throw new \RuntimeException('Grant or lock lost');
                         $store->save($s);
                     });
+                    // Preserve the already committed snapshot/alerts on any
+                    // optional history failure. Reserve budget for capture
+                    // including first-use DDL and subsequent dispatcher work.
+                    if($withinBudget(48,1200,1572864)){
+                        try{
+                            require_once dirname(__DIR__).'/History/Service.php';
+                            \UIBMS\WPInternals\History\Service::scheduled($wpdb,$store,$id,$snapshot,$complete,$grant);
+                        }catch(\Throwable $historyError){ /* Authoritative snapshot remains. */ }
+                    }
                     return 'saved';
                 });
                 if(!$store->owns())return 'restricted';

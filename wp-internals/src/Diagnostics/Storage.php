@@ -253,11 +253,13 @@ final class Storage
      * Nonblocking per-site advisory lock. If unsupported or unavailable, do not
      * initialize, execute or write. All writers must use this boundary.
      */
-    public function record(callable $collect): string
+    public function record(callable $collect,string $historyProducer=''): string
     {
         $previous = $this->db->suppress_errors(true);
         $locked = false;
         $transaction = false;
+        $historySite=$historyProducer!==''&&function_exists('get_current_blog_id')?(int)get_current_blog_id():0;
+        $historyPrefix=$this->db->prefix;
         try {
             $lock = $this->scalar($this->db->prepare('SELECT GET_LOCK(%s,0)', $this->lock));
             if ((string) $lock !== '1') {
@@ -304,7 +306,16 @@ final class Storage
             $transaction = false;
             $stored = $this->scalar($this->db->prepare(
                 "SELECT COUNT(*) FROM \x60$this->diagnostics\x60 WHERE run_id = %s", $runId));
-            return (int) $stored === count($results) ? 'saved' : 'restricted';
+            if ((int)$stored !== count($results)) return 'restricted';
+            // Primary commit confirmed. Optional companion capture must never
+            // turn a successful original write into a failed scan.
+            if ($historySite>0) {
+                try {
+                    require_once dirname(__DIR__).'/History/Service.php';
+                    \UIBMS\WPInternals\History\Service::manual($this->db,$historyPrefix,$historySite,$runId,$historyProducer,$results);
+                } catch (\Throwable $historyError) { /* Primary data is retained. */ }
+            }
+            return 'saved';
         } catch (\Throwable $error) {
             return 'restricted';
         } finally {

@@ -123,6 +123,7 @@ final class Automation
                         <p class="wpi-muted"><?php self::e(self::t('This is scheduled runtime evidence, not an interactive web measurement. An incomplete later attempt may leave earlier usable evidence here.')); ?></p>
                         <?php foreach($snap['findings'] as $row): ?>
                         <div class="panel"><h4><?php self::e(self::checkTitle($row['check_id'])); ?></h4>
+                            <a class="wpi-text-action" href="<?php echo esc_url(admin_url('admin.php?page=wp-internals&wpi_view=findings&wpi_tab=history&wpi_area='.array('wordpress'=>'core','database'=>'database','php'=>'runtime')[$id].'&wpi_check='.$row['check_id'].'&wpi_lane=scheduled_'.$snap['context'])); ?>"><?php self::e(self::t('Review scheduled history')); ?></a>
                             <p><?php self::e(self::t(array('healthy'=>'Healthy','information'=>'Information','optimization'=>'Opportunity','warning'=>'Warning','critical'=>'Critical','restricted'=>'Restricted','not_verified'=>'Not verified')[$row['status']])); ?></p>
                             <p><?php self::e(self::explanation($row)); ?></p>
                             <details><summary><?php self::e(self::t('Measurements')); ?></summary><dl class="wpi-automation-facts">
