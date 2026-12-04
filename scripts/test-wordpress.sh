@@ -16,7 +16,7 @@ wp_test plugin install "$root/dist/wp-internals-$(bash "$root/scripts/version.sh
 mkdir -p "$WP_TEST_PATH/wp-content/mu-plugins"
 cp "$root/tests/frontend-probe.php" "$WP_TEST_PATH/wp-content/mu-plugins/wpi-ci-probe.php"
 work="$(mktemp -d)"
-cleanup() { rm -f "$WP_TEST_PATH/wp-content/mu-plugins/wpi-ci-probe.php" "$WP_TEST_PATH/wp-content/mu-plugins/wpi-ci-checksums.php"; rm -rf "$work"; }
+cleanup() { rm -f "$WP_TEST_PATH/wp-content/mu-plugins/wpi-ci-probe.php" "$WP_TEST_PATH/wp-content/mu-plugins/wpi-ci-checksums.php" "$WP_TEST_PATH/wp-content/mu-plugins/wpi-ci-health.php"; rm -rf "$work"; }
 trap cleanup EXIT
 sample() {
   local name="$1" key count
@@ -70,8 +70,8 @@ login ci_admin disposable-ci-password-123 "$work/admin.cookies"
 curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard" -o "$work/admin.html"
 grep -Fq 'id="wpi-dashboard"' "$work/admin.html"
 grep -Fq 'data-theme="light"' "$work/admin.html"
-grep -Fq 'Not verified' "$work/admin.html"
-grep -Fq 'No diagnostics have been run.' "$work/admin.html"
+grep -Fq 'Not yet analyzed' "$work/admin.html"
+grep -Fq 'No automatic scans or changes to your site settings.' "$work/admin.html"
 grep -Fq '<details>' "$work/admin.html"
 grep -Eq "id=['\"]wp-internals-uibms-css['\"]" "$work/admin.html"
 grep -Eq "id=['\"]wp-internals-custom-css['\"]" "$work/admin.html"
@@ -111,9 +111,8 @@ status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{htt
 status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/run.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics' "$post")"
 [[ "$status" == 303 ]] || { echo "FAIL: diagnostic POST status $status" >&2; exit 1; }
 grep -Eiq '^location: .*wpi_run=saved' "$work/run.headers" || { echo 'FAIL: authorized run not saved' >&2; exit 1; }
-curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard" -o "$work/results.html"
-grep -Fq 'Recent recorded findings' "$work/results.html"
-grep -Fq 'PHP runtime measurement' "$work/results.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=findings" -o "$work/results.html"
+grep -Fq 'Recent findings' "$work/results.html"
 grep -Fq 'runtime_version_observed' "$work/results.html"
 grep -Fq 'data-theme="light"' "$work/results.html"
 status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics' "$post")"
@@ -128,15 +127,16 @@ status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{htt
 [[ "$status" == 400 ]] || { echo "FAIL: array group status $status" >&2; exit 1; }
 status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/core.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core' "$post")"
 [[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/core.headers" || { echo 'FAIL: core group not saved' >&2; exit 1; }
-curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard" -o "$work/core.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core" -o "$work/core.html"
 for id in core.version core.https core.debug core.memory core.cron core.filesystem core.dropins core.connectivity; do
     grep -Fq "$id" "$work/core.html"
 done
-grep -Fq 'Open native Site Health for active REST and loopback checks' "$work/core.html"
+grep -Fq 'Run native connectivity checks in WP Internals' "$work/core.html"
+grep -Fq 'wpi-core-controls-heading' "$work/core.html"
 cp "$root/tests/core-http-fixture.php" "$WP_TEST_PATH/wp-content/mu-plugins/wpi-ci-checksums.php"
 status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/integrity.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=integrity' "$post")"
 [[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/integrity.headers" || { echo 'FAIL: integrity group not saved' >&2; exit 1; }
-curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard" -o "$work/integrity.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core" -o "$work/integrity.html"
 grep -Fq 'core_integrity_sample_matched' "$work/integrity.html"
 grep -Fq 'data-theme="light"' "$work/integrity.html"
 rm -f "$WP_TEST_PATH/wp-content/mu-plugins/wpi-ci-checksums.php"
@@ -149,13 +149,144 @@ status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{htt
 [[ "$status" == 403 ]] || { echo 'FAIL: database nonce'; exit 1; }
 status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/database.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=database' "$post")"
 [[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/database.headers" || { echo 'FAIL: database group not saved'; exit 1; }
-curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard" -o "$work/database.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=database" -o "$work/database.html"
 for id in database.version database.connection database.tables database.options database.transients database.revisions; do
     grep -Fq "$id" "$work/database.html"
 done
 grep -Fq 'Options and autoload payload' "$work/database.html"
 if grep -Fq 'wpi_ci_private_option_name' "$work/database.html"; then echo 'FAIL: private option name exposed'; exit 1; fi
 wp_test eval-file "$root/tests/database-wordpress.php"
+# DIA-05 main acceptance: actual dedicated PHP and native Site Health routes.
+# All new writes and intercepted requests are confined to this disposable site.
+wp_test eval-file "$root/tests/runtime-health-wordpress.php" before
+for group in php health_local health_rest health_loopback health_dotorg; do
+    status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data "action=wpi_run_diagnostics&wpi_group=$group" "$post")"
+    [[ "$status" == 403 ]] || { echo 'FAIL: subscriber PHP/health action'; exit 1; }
+    status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' --data "action=wpi_run_diagnostics&wpi_group=$group&wpi_nonce=invalid" "$post")"
+    [[ "$status" == 403 ]] || { echo 'FAIL: PHP/health nonce'; exit 1; }
+    status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' "$post?action=wpi_run_diagnostics&wpi_group=$group&wpi_nonce=$nonce")"
+    [[ "$status" == 405 ]] || { echo 'FAIL: PHP/health GET execution'; exit 1; }
+done
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=runtime" -o "$work/php-before.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=health" -o "$work/health-before.html"
+grep -Fq 'Run PHP diagnostics' "$work/php-before.html"
+grep -Fq 'Native tests' "$work/health-before.html"
+wp_test eval-file "$root/tests/runtime-health-wordpress.php" inert
+# Intercept outbound HTTP in this disposable fixture only. Native methods
+# still execute; intercepted transport must never be reported as observed success.
+cp "$root/tests/native-health-http-fixture.php" "$WP_TEST_PATH/wp-content/mu-plugins/wpi-ci-health.php"
+for group in php health_local health_rest health_loopback health_dotorg; do
+    status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/dia05.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data "action=wpi_run_diagnostics&wpi_group=$group" "$post")"
+    if [[ "$group" == php ]]; then view=runtime; else view=health; fi
+    [[ "$status" == 303 ]] && grep -Eiq "^location: .*wpi_view=$view.*wpi_run=saved" "$work/dia05.headers" || { echo "FAIL: $group authorized result not saved"; exit 1; }
+done
+rm -f "$WP_TEST_PATH/wp-content/mu-plugins/wpi-ci-health.php"
+wp_test eval-file "$root/tests/runtime-health-wordpress.php" after
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=runtime" -o "$work/php-after.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=health" -o "$work/health-after.html"
+for id in runtime.php_version runtime.lifecycle runtime.extensions runtime.memory runtime.request_limits runtime.wordpress runtime.database_advisor; do grep -Fq "$id" "$work/php-after.html"; done
+for id in health.scheduled_events health.ssl_support health.rest_availability health.loopback_requests health.dotorg_communication; do grep -Fq "$id" "$work/health-after.html"; done
+grep -Fq 'health_same_origin_required' "$work/health-after.html"
+if grep -Fq 'WPI_PRIVATE_NATIVE_HEALTH_FIXTURE' "$work/health-after.html"; then echo 'FAIL: raw native error disclosed'; exit 1; fi
+echo 'PASS: dedicated PHP and native Site Health HTTP routes, inert GET, authorization and recorded restricted/intercepted evidence.'
+# Explicit WPDI POST authorization, then real storage/scan contracts in the disposable site.
+status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_quick' "$post")"
+[[ "$status" == 403 ]] || { echo 'FAIL: subscriber core audit action'; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' --data 'action=wpi_run_diagnostics&wpi_group=core_audit_quick&wpi_nonce=invalid' "$post")"
+[[ "$status" == 403 ]] || { echo 'FAIL: WPDI nonce'; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/wpdi.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_quick' "$post")"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/wpdi.headers" || { echo 'FAIL: quick group not saved'; exit 1; }
+wp_test eval-file "$root/tests/core-audit-wordpress.php"
+# WPDI-04: GET is inert, authorized POST schedules only the isolated callback.
+cron_url="$dashboard&wpi_view=core&wpi_category=core.audit_cron&wpi_detail=cron"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$cron_url" -o "$work/cron.html"
+grep -Fq 'Scheduler and execution context' "$work/cron.html"
+grep -Fq 'No readable test record' "$work/cron.html"
+wp_test eval 'global $wpdb; if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s",$wpdb->esc_like($wpdb->prefix."uibms_core_cron")))!==null) exit(1);'
+status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_cron_test_start' "$post")"
+[[ "$status" == 403 ]] || { echo 'FAIL: subscriber Cron test'; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' --data 'action=wpi_run_diagnostics&wpi_group=core_audit_cron_test_start&wpi_nonce=invalid' "$post")"
+[[ "$status" == 403 ]] || { echo 'FAIL: Cron test nonce'; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/cron-start.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_cron_test_start' "$post")"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved.*wpi_detail=cron' "$work/cron-start.headers" || { echo 'FAIL: authorized Cron test not saved'; exit 1; }
+wp_test eval-file "$root/tests/core-cron-wordpress.php" scheduled
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$cron_url" -o "$work/cron-pending.html"
+grep -Fq 'Awaiting execution' "$work/cron-pending.html"
+# Only our own hook runs in the explicitly disposable fixture. Never run all
+# due jobs or make a live wp-cron.php request to force execution.
+sleep 16
+wp_test cron event run uibms_wpi_cron_probe
+wp_test eval-file "$root/tests/core-cron-wordpress.php" observed
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$cron_url" -o "$work/cron-observed.html"
+grep -Fq 'Test callback observed' "$work/cron-observed.html"
+grep -Fq 'Execution delay (seconds)' "$work/cron-observed.html"
+echo 'PASS: actual authorized Cron test POST and isolated native execution; report GET read-only.'
+# WPDI-05: explicit local suite and independent fixed probes; no GET or Quick execution.
+function_url="$dashboard&wpi_view=core&wpi_category=core.audit_functionality&wpi_detail=functions"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$function_url" -o "$work/function-before.html"
+grep -Fq 'Internal function tests' "$work/function-before.html"
+grep -Fq 'Not tested — no readable saved result.' "$work/function-before.html"
+wp_test eval-file "$root/tests/core-functions-wordpress.php" before
+for group in core_audit_function_tests core_audit_cache_test core_audit_media_test; do
+    status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data "action=wpi_run_diagnostics&wpi_group=$group" "$post")"
+    [[ "$status" == 403 ]] || { echo 'FAIL: subscriber functional test'; exit 1; }
+    status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' --data "action=wpi_run_diagnostics&wpi_group=$group&wpi_nonce=invalid" "$post")"
+    [[ "$status" == 403 ]] || { echo 'FAIL: function test nonce'; exit 1; }
+    status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' "$post?action=wpi_run_diagnostics&wpi_group=$group&wpi_nonce=$nonce")"
+    [[ "$status" == 405 ]] || { echo 'FAIL: function test GET'; exit 1; }
+done
+wp_test eval-file "$root/tests/core-functions-wordpress.php" before
+for group in core_audit_function_tests core_audit_cache_test core_audit_media_test; do
+    status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/function.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data "action=wpi_run_diagnostics&wpi_group=$group" "$post")"
+    [[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved.*wpi_detail=functions' "$work/function.headers" || { echo 'FAIL: functional test not saved'; exit 1; }
+done
+wp_test eval-file "$root/tests/core-functions-wordpress.php" after
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$function_url" -o "$work/function-after.html"
+grep -Fq 'JSON round-trip' "$work/function-after.html"
+grep -Fq 'Owned key cleanup verified.' "$work/function-after.html"
+grep -Fq 'Last usable local result' "$work/function-after.html"
+echo 'PASS: real authorized native functionality tests, isolated probes, saved report and inert GET.'
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core&wpi_detail=vulnerabilities&wpi_category=core.audit_vulnerabilities" -o "$work/wpdi-report.html"
+grep -Fq '50 advisory records reported' "$work/wpdi-report.html"
+grep -Fq 'A later NVD page was unavailable' "$work/wpdi-report.html"
+grep -Eq 'CVE-2026-200[0-4][0-9]' "$work/wpdi-report.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core&wpi_detail=vulnerabilities_previous&wpi_category=core.audit_vulnerabilities" -o "$work/wpdi-previous.html"
+grep -Fq '51 advisory records reported' "$work/wpdi-previous.html"
+grep -Fq 'Recorded response complete within its scope.' "$work/wpdi-previous.html"
+grep -Fq 'wpi-core-report' "$work/wpdi-report.html"
+grep -Fq 'core.audit_vulnerabilities' "$work/wpdi-report.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core&wpi_category=core.audit_security&wpi_detail=security_latest" -o "$work/wpdi-security.html"
+grep -Fq 'Selected stored primitive grants' "$work/wpdi-security.html"
+grep -Fq 'Membership and direct grants' "$work/wpdi-security.html"
+if grep -Eq 'PRIVATE_SESSION_FIXTURE|PRIVATE_PASSWORD_HASH_FIXTURE|wpi_private_security_fixture' "$work/wpdi-security.html"; then echo 'FAIL: private security data exposed'; exit 1; fi
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core&wpi_detail=file_latest&wpi_category=core.audit_permissions" -o "$work/wpdi-files.html"
+grep -Fq 'Core filesystem survey incomplete' "$work/wpdi-files.html"
+grep -Fq 'wp-includes/wpi-ci-file-link' "$work/wpdi-files.html"
+grep -Fq 'Symbolic link not followed' "$work/wpdi-files.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core&wpi_detail=file_usable&wpi_category=core.audit_permissions&wpi_filter=changes" -o "$work/wpdi-file-previous.html"
+grep -Fq 'Core filesystem survey complete within its scope.' "$work/wpdi-file-previous.html"
+grep -Fq 'wp-includes/wpi-ci-file-observation.txt' "$work/wpdi-file-previous.html"
+grep -Fq '>Added<' "$work/wpdi-file-previous.html"
+if grep -Fq 'disposable content fixture' "$work/wpdi-file-previous.html"; then echo 'FAIL: file content exposed'; exit 1; fi
+# Corrective regression: use actual authenticated native and JSON HTTP requests,
+# not just CLI calls. Six bounded local filesystem steps in the disposable site.
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/wpdi-local.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_custom&wpi_choice=core.audit_permissions' "$post")"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/wpdi-local.headers" || { echo 'FAIL: local scan HTTP start'; exit 1; }
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core" -o "$work/wpdi-local.html"
+sid="$(sed -nE 's/.*data-scan-id="([a-f0-9]{32})".*/\1/p' "$work/wpdi-local.html" | head -n 1)"
+[[ "$sid" =~ ^[a-f0-9]{32}$ ]] || { echo 'FAIL: no saved local session'; exit 1; }
+for step in 2 3 4 5 6; do
+    status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/wpdi-step.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data-urlencode "wpi_scan_id=$sid" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_continue' "$post")"
+    [[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/wpdi-step.headers" || { echo 'FAIL: manual HTTP step'; exit 1; }
+    curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core" -o "$work/wpdi-step.html"
+    grep -Fq "data-core-field=\"saved_steps\">$step<" "$work/wpdi-step.html" || { echo "FAIL: saved step counter $step"; exit 1; }
+done
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o "$work/wpdi-async.json" -w '%{http_code}' --form "wpi_nonce=$nonce" --form "wpi_scan_id=$sid" --form 'action=wpi_run_diagnostics' --form 'wpi_group=core_audit_continue' --form 'wpi_async=1' "$post")"
+[[ "$status" == 200 ]] || { echo 'FAIL: async HTTP step'; exit 1; }
+php -r '$data=json_decode(file_get_contents($argv[1]),true);if(($data["success"]??false)!==true||($data["data"]["session"]["saved_steps"]??null)!==7||($data["data"]["session"]["file_entries"]??0)<=0){fwrite(STDERR,"FAIL: JSON continuation did not advance\n");exit(1);}' "$work/wpdi-async.json"
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/wpdi-local-cancel.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data-urlencode "wpi_scan_id=$sid" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_cancel' "$post")"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/wpdi-local-cancel.headers" || { echo 'FAIL: cancel disposable local scan'; exit 1; }
+echo 'PASS: actual native HTTP steps 2-6, JSON step 7, and explicit cancel.'
 sample initialized
 cmp -s "$work/baseline.count" "$work/initialized.count" || { echo 'FAIL: initialized storage changes public boot queries' >&2; exit 1; }
 no_dashboard "$work/initialized.html"

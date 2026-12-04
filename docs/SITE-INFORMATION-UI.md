@@ -1,0 +1,3 @@
+# Site Information: compact snapshot (0.0.11)
+
+Demo review build. Preserve the existing permission and nonce checks, on-demand collector, field allowlist, capped inventory and no-storage policy. Display four available key facts and five native disclosure groups, retaining all selected fields. Counts are displayed entries, not total inventory. Missing facts are not fabricated. Scoped CSS uses the approved palette and contextual geometry. Local PHP syntax, native adapter/runtime contracts and 63 Chromium fixture cases passed; live collection remains a manual acceptance check. The recovery ZIP contains the exact previous 0.0.10 source tree, not a server backup. Full compatibility CI remains required before main/release merge.

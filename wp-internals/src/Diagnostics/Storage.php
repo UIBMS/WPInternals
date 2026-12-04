@@ -12,7 +12,9 @@ final class Storage
     const MAX_ROWS = 500;
     const RETENTION_DAYS = 30;
     const MAX_PRUNE = 50;
-    const READ_LIMIT = 10;
+    // Maximum distinct current checks (not the number of global recent rows).
+    const READ_LIMIT = 128;
+    const HISTORY_LIMIT = 20;
     private $db;
     private $diagnostics;
     private $events;
@@ -166,18 +168,23 @@ final class Storage
             if (!in_array($version, array(self::VERSION, (string) self::VERSION), true)) {
                 return array('storage' => 'restricted', 'findings' => array());
             }
+            // Timestamp first, then insertion order for same-second measurements.
+            // No age filter on current results: old evidence remains visible and dated.
+            $table = "\x60$this->diagnostics\x60";
             $rows = $this->rows($this->db->prepare(
-                "SELECT check_id,status,code,source,scope,confidence,evidence,measured_at FROM \x60$this->diagnostics\x60
-                 ORDER BY id DESC LIMIT %d", self::READ_LIMIT));
+                "SELECT d.check_id,d.status,d.code,d.source,d.scope,d.confidence,d.evidence,d.measured_at
+                 FROM $table d WHERE NOT EXISTS (SELECT 1 FROM $table newer
+                 WHERE newer.check_id=d.check_id AND (newer.measured_at>d.measured_at
+                 OR (newer.measured_at=d.measured_at AND newer.id>d.id)))
+                 ORDER BY d.measured_at DESC,d.id DESC LIMIT %d", self::READ_LIMIT + 1));
+            if (count($rows) > self::READ_LIMIT) {
+                return array('storage' => 'restricted', 'findings' => array());
+            }
             $findings = array();
             $invalid = false;
-            $cutoff = $this->cutoff();
             foreach ($rows as $row) {
                 try {
-                    $finding = Finding::fromRow($row)->data();
-                    if ($finding['measured_at'] >= $cutoff) {
-                        $findings[] = $finding;
-                    }
+                    $findings[] = Finding::fromRow($row)->data();
                 } catch (\Throwable $error) {
                     $invalid = true;
                 }
@@ -188,6 +195,58 @@ final class Storage
         } finally {
             $this->db->suppress_errors($previous);
         }
+    }
+
+    /** Read a bounded history for one validated identifier; never prunes or initializes on GET. */
+    public function history(string $id): array
+    {
+        if (!Finding::validIdentifier($id)) { return array(); }
+        $previous=$this->db->suppress_errors(true);
+        try {
+            if (!in_array(get_option(self::OPTION,false),array(self::VERSION,(string) self::VERSION),true)) { return array(); }
+            $rows=$this->rows($this->db->prepare(
+                "SELECT check_id,status,code,source,scope,confidence,evidence,measured_at
+                 FROM \x60$this->diagnostics\x60 WHERE check_id=%s ORDER BY measured_at DESC,id DESC LIMIT %d",$id,self::HISTORY_LIMIT));
+            $out=array();
+            foreach ($rows as $row) { $out[]=Finding::fromRow($row)->data(); }
+            // Preserve visibility of the last usable observation even after many unsuccessful attempts.
+            $usable=$this->rows($this->db->prepare("SELECT check_id,status,code,source,scope,confidence,evidence,measured_at
+                FROM \x60$this->diagnostics\x60 WHERE check_id=%s AND status NOT IN ('restricted','not_verified') ORDER BY measured_at DESC,id DESC LIMIT 1",$id));
+            if ($usable) {
+                $saved=Finding::fromRow($usable[0])->data();
+                if (!in_array($saved,$out,true)) { if (count($out)>=self::HISTORY_LIMIT) array_pop($out); $out[]=$saved; }
+            }
+            return $out;
+        } catch (\Throwable $error) { return array(); }
+        finally { $this->db->suppress_errors($previous); }
+    }
+
+    /** Never prune the last attempt or the last usable observation for a check.
+     * Select a bounded set under the existing advisory lock, then delete only
+     * those IDs in the same transaction. An unavailable retry cannot erase
+     * the previous usable evidence. */
+    private function pruneHistory(int $limit,bool $expired): void
+    {
+        $table="\x60$this->diagnostics\x60";
+        $later="(n.measured_at>d.measured_at OR (n.measured_at=d.measured_at AND n.id>d.id))";
+        $where="EXISTS (SELECT 1 FROM $table n WHERE n.check_id=d.check_id AND $later)
+          AND (d.status IN ('restricted','not_verified') OR EXISTS
+          (SELECT 1 FROM $table n WHERE n.check_id=d.check_id AND $later
+          AND n.status NOT IN ('restricted','not_verified')))";
+        $args=array();
+        if ($expired) { $where.=" AND d.measured_at < %s"; $args[]=$this->cutoff(); }
+        $args[]=$limit;
+        $rows=$this->rows($this->db->prepare("SELECT d.id FROM $table d WHERE $where ORDER BY d.id ASC LIMIT %d",$args));
+        if (!$rows) { return; }
+        $ids=array();
+        foreach ($rows as $row) {
+            $id=(string) $row['id'];
+            if (!preg_match('/\A[1-9][0-9]{0,19}\z/D',$id)) { throw new \RuntimeException('Invalid history identifier'); }
+            $ids[]=$id;
+        }
+        $args=array_merge($ids,array($this->lock));
+        $sql="DELETE FROM $table WHERE id IN (".implode(',',array_fill(0,count($ids),'%s')).") AND IS_USED_LOCK(%s)=CONNECTION_ID()";
+        if ($this->query($this->db->prepare($sql,$args)) !== count($ids)) { throw new \RuntimeException('History cleanup unavailable'); }
     }
 
     /**
@@ -214,13 +273,11 @@ final class Storage
             $this->query('START TRANSACTION');
             $transaction = true;
             // Small, indexed, bounded cleanup. Never touches audit/recovery events.
-            $this->query($this->db->prepare(
-                "DELETE FROM \x60$this->diagnostics\x60 WHERE measured_at < %s AND IS_USED_LOCK(%s) = CONNECTION_ID() ORDER BY measured_at,id LIMIT %d",
-                $this->cutoff(), $this->lock, self::MAX_PRUNE));
+            $this->pruneHistory(self::MAX_PRUNE,true);
             $offset = self::MAX_ROWS - count($results);
             $sentinel = $this->db->prepare("SELECT id FROM \x60$this->diagnostics\x60 ORDER BY id DESC LIMIT 1 OFFSET %d", $offset);
             if ($this->scalar($sentinel) !== null) {
-                $this->query($this->db->prepare("DELETE FROM \x60$this->diagnostics\x60 WHERE IS_USED_LOCK(%s) = CONNECTION_ID() ORDER BY id ASC LIMIT %d", $this->lock, count($results)));
+                $this->pruneHistory(count($results),false);
                 if ($this->scalar($sentinel) !== null) {
                     // Unexpected oversized/corrupt storage: refuse growth, not an unbounded repair.
                     throw new \RuntimeException('Storage capacity unavailable');
