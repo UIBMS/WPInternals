@@ -71,7 +71,7 @@ curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard" -o "$work/admin.ht
 grep -Fq 'id="wpi-dashboard"' "$work/admin.html"
 grep -Fq 'data-theme="light"' "$work/admin.html"
 grep -Fq 'Not yet analyzed' "$work/admin.html"
-grep -Fq 'No automatic scans or changes to your site settings.' "$work/admin.html"
+grep -Fq 'Automatic diagnostics are optional; no automatic repairs or setting changes.' "$work/admin.html"
 grep -Fq '<details>' "$work/admin.html"
 grep -Eq "id=['\"]wp-internals-uibms-css['\"]" "$work/admin.html"
 grep -Eq "id=['\"]wp-internals-custom-css['\"]" "$work/admin.html"
