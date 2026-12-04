@@ -8,6 +8,7 @@ jobs:
   verify:
     if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/wpdi/01-wordfence-verification'
     runs-on: ubuntu-24.04
+    environment: WPInternals
     timeout-minutes: 5
     steps:
       - name: Verify fixed Wordfence production feed (aggregate diagnostics only)
