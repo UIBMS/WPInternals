@@ -1149,3 +1149,17 @@
 #wpi-dashboard .wpi-automation-facts dd { margin:0; overflow-wrap:anywhere; }
 #wpi-dashboard .wpi-automation-profile > details > .panel { margin-block-start:var(--wpi-space); }
 @media (max-width:560px) { #wpi-dashboard .wpi-automation-facts { grid-template-columns:minmax(0,1fr); } }
+
+/* Read-only historical evidence: intrinsic controls and two-column comparisons. */
+#wpi-dashboard .wpi-history-form { display:grid; gap:var(--wpi-space); justify-items:start; min-inline-size:0; }
+#wpi-dashboard .wpi-history-select { display:grid; gap:calc(var(--wpi-space) / 2); min-inline-size:0; inline-size:100%; }
+#wpi-dashboard .wpi-history-select select { inline-size:100%; min-inline-size:0; max-inline-size:100%; }
+#wpi-dashboard .wpi-history-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:var(--wpi-space); }
+#wpi-dashboard .wpi-history-pair > * { min-inline-size:0; }
+#wpi-dashboard .wpi-history-facts { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:calc(var(--wpi-space) / 2) var(--wpi-space); }
+#wpi-dashboard .wpi-history-facts dd { margin:0; overflow-wrap:anywhere; }
+#wpi-dashboard .wpi-history-table { max-inline-size:100%; overflow-x:auto; }
+#wpi-dashboard .wpi-history-table table { inline-size:100%; border-collapse:collapse; }
+#wpi-dashboard .wpi-history-table :is(th,td) { text-align:start; overflow-wrap:anywhere; vertical-align:top; }
+#wpi-dashboard .wpi-history-trend svg { inline-size:100%; block-size:auto; max-block-size:16rem; }
+@media (max-width:560px) { #wpi-dashboard .wpi-history-facts { grid-template-columns:minmax(0,1fr); } }

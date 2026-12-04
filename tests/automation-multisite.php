@@ -48,10 +48,16 @@ if($phase==='setup'){
     printf("Multisite callback outcome: %s; snapshot context: %s.\n",$state['profiles']['wordpress']['outcome'],$snapshot['context']??'none');
     am_expect(State::snapshot($snapshot,'wordpress')&&$snapshot['context']==='cli','Real native scheduled multisite snapshot');
     am_expect(count($store->inbox())===1,'Site-local notification');
+    require_once WP_PLUGIN_DIR.'/wp-internals/src/History/Service.php';
+    $local=\UIBMS\WPInternals\History\Service::read('core.audit_version','scheduled_cli','retained');
+    am_expect(count($local['points'])===1&&$local['points'][0]['revision']===1&&$local['points'][0]['run']===$snapshot['run'],'Native local scheduled history');
+    am_expect(\UIBMS\WPInternals\History\Service::read('core.audit_integrity','legacy','retained')['state']==='restricted','Installation-wide observations require network authority');
     $alert=$store->inbox()[0]['id'];
     switch_to_blog($other);
     try{
         wp_set_current_user($super);
+        $secondHistory=\UIBMS\WPInternals\History\Service::read('core.audit_version','scheduled_cli','retained');
+        am_expect($secondHistory['points']===array(),'Second fixture site has no local scheduled history');
         am_expect(!Store::initialized()&&(new Store($wpdb))->inbox()===array(),'No cross-site alerts');
         am_expect(Scheduler::mark($alert,'dismissed')==='restricted','Cross-site alert ID cannot be mutated');
     }finally{restore_current_blog();}

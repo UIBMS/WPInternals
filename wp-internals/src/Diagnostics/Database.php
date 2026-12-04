@@ -228,6 +228,8 @@ final class DatabaseCheck implements Check
             }
         }
         $values = array_values(array_unique($values));
+        $selectionMask=0;
+        foreach ($allowed as $i=>$value) if (in_array($value,$values,true)) $selectionMask |= 1 << $i;
         $table = $this->identifier('options');
         $condition = $values ? 'autoload IN (' . implode(',', array_fill(0, count($values), '%s')) . ')' : '1 = 0';
         $sql = "SELECT COUNT(*) AS sampled_rows, COALESCE(SUM(bytes),0) AS payload_bytes,
@@ -246,6 +248,7 @@ final class DatabaseCheck implements Check
             'payload_bytes' => self::number($row['payload_bytes']),
             'largest_option_bytes' => self::number($row['largest_option_bytes']),
             'autoload_rows' => self::countValue($row['autoload_rows'], $sampled),
+            'autoload_selection_mask' => $selectionMask,
             'autoload_bytes' => self::number($row['autoload_bytes']),
             'largest_autoload_bytes' => self::number($row['largest_autoload_bytes']),
         ));
