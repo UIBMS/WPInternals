@@ -166,8 +166,9 @@ final class CoreAudit implements Check
                     if ($rootOwner!==false&&$owner!==false&&$rootOwner!==$owner) ++$e['owner_differences'];
                 }
                 if ($config!==null&&!is_link($config)) { $mode=@fileperms($config); if ($mode!==false) { $e['config_world_readable']=(bool)($mode&0004); } }
-                $attention=$e['world_writable_paths']>0;
-                return $this->result($e,$attention?'core_audit_permission_attention':'core_audit_permission_observed',$attention?'warning':'information');
+                $attention=$e['world_writable_paths']>0||!empty($e['config_world_readable']);
+                $partial=$e['permission_unknown']>0||$e['paths_unreadable']>0;
+                return $this->result($e,$attention?'core_audit_permission_attention':($partial?'core_audit_permission_partial':'core_audit_permission_observed'),$attention?'warning':($partial?'not_verified':'information'));
             case 'core.audit_security':
                 $e=array('force_ssl_admin'=>force_ssl_admin(),'file_editor_disabled'=>self::flag('DISALLOW_FILE_EDIT')||self::flag('DISALLOW_FILE_MODS'),'file_modifications_disabled'=>self::flag('DISALLOW_FILE_MODS'),'registration_enabled'=>(bool)get_option('users_can_register'),'wp_debug'=>self::flag('WP_DEBUG'),'debug_display'=>self::flag('WP_DEBUG_DISPLAY'),'xmlrpc_filter_present'=>has_filter('xmlrpc_enabled')!==false,'rest_auth_filter_present'=>has_filter('rest_authentication_errors')!==false);
                 $role=get_role((string)get_option('default_role'));
@@ -211,9 +212,16 @@ final class CoreAudit implements Check
                 if (is_array($rules)) $e['rewrite_rule_count']=count($rules);
                 foreach (array('page_on_front'=>'front_page','page_for_posts'=>'posts_page') as $name=>$key) {
                     $id=(int)get_option($name); $e[$key.'_assigned']=$id>0;
-                    if ($id>0) { $p=get_post($id);$e[$key.'_valid']=$p&&$p->post_type==='page'&&!in_array($p->post_status,array('trash','auto-draft'),true); }
+                    if ($id>0) {
+                        $p=get_post($id);$e[$key.'_valid']=$p&&$p->post_type==='page'&&!in_array($p->post_status,array('trash','auto-draft'),true);
+                        if($e['front_page_static'])$e[$key.'_public']=is_object($p)&&$p->post_type==='page'&&$p->post_status==='publish'&&isset($p->post_password)&&$p->post_password==='';
+                    }
                 }
-                $attention=!$e['home_url_valid']||!$e['site_url_valid']||isset($e['same_url_scheme'])&&!$e['same_url_scheme']||($e['front_page_static']&&empty($e['front_page_valid']))||(!empty($e['posts_page_assigned'])&&empty($e['posts_page_valid']));
+                // Active assignments only. A published, unprotected page is a
+                // configuration observation, not proof of public reachability.
+                $pageAttention=$e['front_page_static']&&(empty($e['front_page_public'])||(!empty($e['posts_page_assigned'])&&empty($e['posts_page_public'])));
+                $httpsAttention=wp_get_environment_type()==='production'&&isset($e['both_urls_https'])&&!$e['both_urls_https'];
+                $attention=!$e['home_url_valid']||!$e['site_url_valid']||isset($e['same_url_scheme'])&&!$e['same_url_scheme']||$pageAttention||$httpsAttention;
                 return $this->result($e,$attention?'core_audit_url_attention':'core_audit_url_observed',$attention?'warning':'information');
             case 'core.audit_functionality':
                 $upload=wp_get_upload_dir();

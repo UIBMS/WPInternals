@@ -49,6 +49,27 @@ $mock=static function($pre,$args,$url)use($version,$locale,$manifest,&$requests)
 add_filter('pre_http_request',$mock,10,3);
 wpdi_expect(Service::run('core_audit_quick')==='saved','Quick groups save');
 wpdi_expect($requests===0,'Quick groups no explicit external requests');
+// Disposable native cron fixture: retain an observed overdue event while
+// the bounded inventory has more entries than it can examine.
+$cronBefore=_get_cron_array();
+$hook='wpi_ci_partial_cron';
+$time=time()-600;$events=array();
+for($i=0;$i<1001;$i++)$events[md5((string)$i)]=array('schedule'=>false,'args'=>array($i));
+$fixture=array($time=>array($hook=>$events));
+try {
+    wpdi_expect(_set_cron_array($fixture)!==false,'Disposable partial cron fixture saved');
+    wpdi_expect(Service::run('core_audit_quick')==='saved','Partial warning Quick saved');
+    $partialQuick=$reports->get('quick_latest');
+    $partialRows=array_column(Service::read()['findings'],null,'check_id');
+    $cron=$partialRows['core.audit_cron'];
+    $expectedUnavailable=0;
+    foreach(array_merge(CoreAudit::QUICK_A,CoreAudit::QUICK_B) as $checkId){
+        $r=$partialRows[$checkId];$ev=json_decode($r['evidence'],true);
+        if(in_array($r['status'],array('restricted','not_verified'),true)||($checkId==='core.audit_cron'&&!$ev['cron_sample_complete'])||($checkId==='core.audit_permissions'&&(($ev['permission_unknown']??0)>0||($ev['paths_unreadable']??0)>0)))++$expectedUnavailable;
+    }
+    wpdi_expect($partialQuick['recorded']===11&&$partialQuick['unavailable']===$expectedUnavailable&&$partialQuick['state']==='partial'&&$cron['status']==='warning'&&!json_decode($cron['evidence'],true)['cron_sample_complete'],'Observed warning and incomplete coverage both retained');
+} finally { _set_cron_array($cronBefore); }
+wpdi_expect(Service::run('core_audit_quick')==='saved'&&$requests===0,'Restored native cron fixture and local-only Quick');
 $quick=$reports->get('quick_latest');wpdi_expect($quick['recorded']===11&&$quick['intended']===11&&in_array($quick['state'],array('complete','partial'),true),'Independent Quick check summary records all intended categories');
 $rows=array_column(Service::read()['findings'],null,'check_id');
 foreach(array_merge(CoreAudit::QUICK_A,CoreAudit::QUICK_B) as $id)wpdi_expect(isset($rows[$id]),'Quick finding stored '.$id);

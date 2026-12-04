@@ -1,0 +1,43 @@
+name: Core polishing demo promotion review
+on:
+  push:
+    branches: ['demo/core-polish-034']
+permissions:
+  contents: read
+concurrency:
+  group: core-polish-promotion
+  cancel-in-progress: true
+jobs:
+  review:
+    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/demo/core-polish-034'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the exact validated main source and archive
+        run: |
+          set -euo pipefail
+          source_commit=b9edd6d081327715785534eb8eb277b2ff52ab13
+          expected=2d5682d39c85c6507ab0a03c3e06e242fcafdb31
+          test "$(git rev-parse HEAD:wp-internals)" = "$expected"
+          test "$(git rev-parse "$source_commit:wp-internals")" = "$expected"
+          test "$(bash scripts/version.sh)" = "0.0.34"
+          mkdir -p dist
+          git archive --format=zip --output=dist/wp-internals-0.0.34.zip "$source_commit" wp-internals
+          unzip -tq dist/wp-internals-0.0.34.zip
+          python3 ci/demo/verify-preview.py dist/wp-internals-0.0.34.zip
+          sha256sum dist/wp-internals-0.0.34.zip
+          for recovery in ci/demo/prepare-recovery-*.py; do python3 "$recovery"; done
+          if [ "$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["version"])')" = "0.0.34" ]; then
+            python3 ci/demo/verify-release.py dist/wp-internals-0.0.34.zip
+          fi
+      - name: Isolated product and deployment regression checks
+        run: |
+          set -euo pipefail
+          bash scripts/test-php.sh
+          python3 tests/cache-protocol.py
+          python3 -m unittest discover -s ci/demo -p 'test_*.py'
+          python3 -m py_compile ci/demo/deploy.py

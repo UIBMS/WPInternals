@@ -36,7 +36,12 @@ final class CoreWorkflow
         if($out==='saved'&&$stats!==null){
             foreach($results as $finding){
                 $row=$finding->data();++$stats['recorded'];
-                if(in_array($row['status'],array('not_verified','restricted'),true))++$stats['unavailable'];
+                // Warning and coverage are independent: a sampled issue must
+                // not hide an incomplete observation from scan accounting.
+                $e=json_decode($row['evidence'],true);
+                $partial=($row['check_id']==='core.audit_cron'&&isset($e['cron_sample_complete'])&&!$e['cron_sample_complete'])
+                    ||($row['check_id']==='core.audit_permissions'&&(($e['permission_unknown']??0)>0||($e['paths_unreadable']??0)>0));
+                if($partial||in_array($row['status'],array('not_verified','restricted'),true))++$stats['unavailable'];
             }
         }
         if ($out==='saved'&&isset($checks['core.audit_cron'])) {
@@ -146,7 +151,7 @@ final class CoreWorkflow
                 $finding=CoreIntegrityScan::finding($result);
                 $out=self::saveFinding($finding);
                 if ($out!=='saved') return $out;
-                ++$session['completed_stages'];if ($finding->data()['status']==='not_verified') ++$session['unavailable_stages'];
+                ++$session['completed_stages'];if (!CoreIntegrityScan::complete($result)) ++$session['unavailable_stages'];
                 return self::commitSession($reports,$session,self::nextAfterIntegrity($session));
             case 'file_survey':
                 $work=$reports->get('file_work');
