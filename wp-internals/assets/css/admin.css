@@ -1139,3 +1139,13 @@
 #wpi-dashboard .wpi-core-phase-metrics,#wpi-dashboard #wpi-core-quick-result { font-size:.8125rem; line-height:1.5; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 #wpi-dashboard .wpi-core-phase-metrics strong { font-weight:650; }
 #wpi-dashboard .wpi-core-resume-actions form { margin:0; }
+
+/* Automation workspace: use the existing scoped geometry and control tokens. */
+#wpi-dashboard .wpi-automation-form { display:grid; gap:var(--wpi-space); justify-items:start; }
+#wpi-dashboard .wpi-automation-form :is(input[type=number],input[type=datetime-local]) { max-inline-size:100%; min-inline-size:0; }
+#wpi-dashboard .wpi-automation-form fieldset { display:grid; gap:calc(var(--wpi-space) / 2); min-inline-size:0; }
+#wpi-dashboard .wpi-automation-form label { overflow-wrap:anywhere; }
+#wpi-dashboard .wpi-automation-facts { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:calc(var(--wpi-space) / 2) var(--wpi-space); }
+#wpi-dashboard .wpi-automation-facts dd { margin:0; overflow-wrap:anywhere; }
+#wpi-dashboard .wpi-automation-profile > details > .panel { margin-block-start:var(--wpi-space); }
+@media (max-width:560px) { #wpi-dashboard .wpi-automation-facts { grid-template-columns:minmax(0,1fr); } }
