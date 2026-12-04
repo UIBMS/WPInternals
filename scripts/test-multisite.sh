@@ -5,7 +5,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [[ "${WPI_DISPOSABLE_TEST_SITE:-}" == yes ]] || exit 1
 archive="$root/dist/wp-internals-$(bash "$root/scripts/version.sh").zip"
 baseline="$root/dist/wp-internals-multisite-baseline-0.0.34.zip"
-git -C "$root" archive --format=zip --output="$baseline" 6d93d1a080bd727ecccc7c77a652d4986992eb4f wp-internals
+git -c safe.directory="$root" -C "$root" archive --format=zip --output="$baseline" 6d93d1a080bd727ecccc7c77a652d4986992eb4f wp-internals
 unzip -p "$baseline" wp-internals/wp-internals.php | grep -F 'Version: 0.0.34'
 test -f "$archive"
 for mode in directory subdomain; do
