@@ -31,7 +31,7 @@ done
 # Ephemeral container based on the verified immutable image; compile only
 # the optional PNG editor extension if needed, without publishing an image.
 docker run --rm -i --network "$network" -v "$root:/workspace:ro" \
-    -e WPI_DISPOSABLE_TEST_SITE=yes -e WP_CLI_ALLOW_ROOT=1 -e WPI_ARCHIVE="$archive" \
+    -e WPI_DISPOSABLE_TEST_SITE=yes -e WP_CLI_ALLOW_ROOT=1 -e WPI_ARCHIVE="$archive" -e WPI_MAIN_UPGRADE_ARCHIVE="${WPI_MAIN_UPGRADE_ARCHIVE:-}" \
     "$image" bash -s <<'BASH'
 set -euo pipefail
 if ! php -r 'exit(extension_loaded("gd") && function_exists("imagecreatefrompng") ? 0 : 1);'; then
@@ -49,7 +49,17 @@ wp_test config set DISABLE_WP_CRON true --raw --type=constant
 wp_test config set AUTOMATIC_UPDATER_DISABLED true --raw --type=constant
 wp_test config set WP_AUTO_UPDATE_CORE false --raw --type=constant
 wp_test core install --url=http://example.invalid --title='Disposable media test' --admin_user=ci_admin --admin_password='disposable-ci-password-123' --admin_email=ci@example.invalid --skip-email
-wp_test plugin install "/workspace/$WPI_ARCHIVE" --activate
+if [[ -n "$WPI_MAIN_UPGRADE_ARCHIVE" ]]; then
+    [[ "$WPI_MAIN_UPGRADE_ARCHIVE" == dist/wp-internals-main-baseline-0.0.7.zip ]]
+    wp_test plugin install "/workspace/$WPI_MAIN_UPGRADE_ARCHIVE" --activate
+    [[ "$(wp_test plugin get wp-internals --field=version)" == 0.0.7 ]]
+    wp_test eval-file /workspace/tests/upgrade-main-wordpress.php before
+    wp_test plugin install "/workspace/$WPI_ARCHIVE" --force
+    wp_test plugin is-active wp-internals
+    wp_test eval-file /workspace/tests/upgrade-main-wordpress.php after
+else
+    wp_test plugin install "/workspace/$WPI_ARCHIVE" --activate
+fi
 wp_test eval-file /workspace/tests/core-functions-media-wordpress.php
 (cd "$site" && sha256sum --quiet -c /opt/uibms/wordpress.SHA256SUMS)
 echo 'PASS: pinned WordPress fixture files unchanged after actual native GD test.'
