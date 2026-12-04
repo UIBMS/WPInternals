@@ -59,8 +59,9 @@ final class Collector
     }
     public static function context(): ?string
     {
-        if(defined('DOING_CRON')&&DOING_CRON)return 'cron';
+        // WP-CLI cron commands may define DOING_CRON too; distinguish the SAPI.
         if(defined('WP_CLI')&&WP_CLI)return 'cli';
+        if(defined('DOING_CRON')&&DOING_CRON)return 'cron';
         return null;
     }
     public static function collect($db,string $profile,array $grant): array
