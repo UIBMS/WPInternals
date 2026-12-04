@@ -14,7 +14,12 @@ $rows=static function()use($wpdb,$table){
 };
 $view=Service::read();dia5($view['storage']==='ready','storage available');
 $snapshot=static function()use($rows){
-    return array('rows'=>hash('sha256',serialize($rows())),'cron'=>hash('sha256',serialize(_get_cron_array())));
+    // Only the two relevant fixed hooks: unrelated native cron changes
+    // are not evidence of diagnostic scheduling.
+    $events=array();
+    foreach(_get_cron_array() as $time=>$hooks)foreach(array('wp_site_health_scheduled_check','uibms_wpi_cron_probe') as $hook)
+        if(isset($hooks[$hook]))$events[$time][$hook]=$hooks[$hook];
+    return array('rows'=>hash('sha256',serialize($rows())),'cron'=>hash('sha256',serialize($events)));
 };
 $mode=$args[0]??'';
 if($mode==='before'){
@@ -34,8 +39,12 @@ if($mode==='before'){
     $today=new DateTimeImmutable('now',new DateTimeZone('UTC'));
     dia5($by['runtime.lifecycle']['code']===Lifecycle::php(PHP_VERSION_ID,$today)[1],'Lifecycle decision against measured PHP and clock');
     foreach(RuntimeDiagnostics::EXTENSIONS as $name)dia5($e('runtime.extensions')[$name]===extension_loaded($name),'Native extension observation '.$name);
-    dia5($e('runtime.memory')['php_memory_bytes']===RuntimeDiagnostics::bytes(ini_get('memory_limit'),true),'Effective native memory measurement');
-    dia5($e('runtime.request_limits')['upload_bytes']===RuntimeDiagnostics::bytes(ini_get('upload_max_filesize')),'Effective native upload measurement');
+    $limits=get_option('wpi_ci_dia05_http_limits',null);
+    dia5(is_array($limits),'Independent native HTTP effective settings captured');
+    dia5($e('runtime.memory')['php_memory_bytes']===$limits['memory_limit'],'Effective native HTTP memory measurement');
+    $req=$e('runtime.request_limits');
+    dia5($req['upload_bytes']===$limits['upload_max_filesize']&&$req['post_bytes']===$limits['post_max_size']&&$req['execution_seconds']===$limits['max_execution_time']&&$req['input_variables']===$limits['max_input_vars'],'Effective native HTTP request limits');
+    delete_option('wpi_ci_dia05_http_limits');
     $ver=explode('.',get_bloginfo('version'));
     dia5($e('runtime.wordpress')['wp_major']===(int)$ver[0]&&$e('runtime.wordpress')['wp_minor']===(int)$ver[1],'Real WordPress version');
     dia5(isset($e('runtime.database_advisor')['major'],$e('runtime.database_advisor')['minor']),'Actual database version evidence');
