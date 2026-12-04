@@ -91,8 +91,8 @@ final class Store
             array('PRIMARY'=>array('id'),'created_at'=>array('created_at','id'),'delivery'=>array('delivery','created_at','id')));
         if(!$exists){
             // Do not recover orphaned/ambiguous state by silently restarting old grants.
-            if((int)$this->scalar("SELECT COUNT(*) FROM \x60$this->state\x60")!==0||
-                (int)$this->scalar("SELECT COUNT(*) FROM \x60$this->alerts\x60")!==0)throw new \RuntimeException('Orphaned automation storage');
+            if( $this->scalar("SELECT slot FROM \x60$this->state\x60 LIMIT 1")!==null||
+                $this->scalar("SELECT id FROM \x60$this->alerts\x60 LIMIT 1")!==null)throw new \RuntimeException('Orphaned automation storage');
             $this->save(State::defaults($this->site));
             add_option(self::OPTION,1,'','no');
             if(!self::initialized())throw new \RuntimeException('Automation schema marker unavailable');
@@ -189,14 +189,15 @@ final class Store
     public function mark(string $id,string $state): void
     {
         if(!State::validToken($id)||!in_array($state,array('read','dismissed'),true)||!$this->owns())throw new \RuntimeException('Invalid inbox action');
-        $this->query($this->db->prepare("UPDATE \x60$this->alerts\x60 SET state=%s WHERE id=%s AND state!='dismissed' AND IS_USED_LOCK(%s)=CONNECTION_ID()",$state,$id,$this->lock));
+        $this->query($this->db->prepare("UPDATE \x60$this->alerts\x60 SET state=%s,delivery=CASE WHEN %s='dismissed' AND delivery='pending' THEN 'suppressed' ELSE delivery END WHERE id=%s AND state!='dismissed' AND IS_USED_LOCK(%s)=CONNECTION_ID()",$state,$state,$id,$this->lock));
     }
     public function delivery(array $ids,string $from,string $to): void
     {
         if(!$this->owns()||count($ids)>self::MAX_ALERTS||!in_array($from,array('pending','claimed'),true)||!in_array($to,array('claimed','accepted','failed','unknown','suppressed'),true))throw new \RuntimeException('Invalid delivery transition');
-        foreach($ids as $id){
-            if(!State::validToken($id))throw new \RuntimeException('Invalid notification identity');
-            $this->query($this->db->prepare("UPDATE \x60$this->alerts\x60 SET delivery=%s WHERE id=%s AND delivery=%s AND IS_USED_LOCK(%s)=CONNECTION_ID()",$to,$id,$from,$this->lock));
-        }
+        if(!$ids)return;
+        foreach($ids as $id)if(!State::validToken($id))throw new \RuntimeException('Invalid notification identity');
+        $placeholders=implode(',',array_fill(0,count($ids),'%s'));
+        $args=array_merge(array($to,$from,$this->lock),$ids);
+        $this->query($this->db->prepare("UPDATE \x60$this->alerts\x60 SET delivery=%s WHERE delivery=%s AND IS_USED_LOCK(%s)=CONNECTION_ID() AND id IN ($placeholders)",$args));
     }
 }
