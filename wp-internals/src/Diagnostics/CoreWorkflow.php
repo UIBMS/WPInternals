@@ -81,9 +81,10 @@ final class CoreWorkflow
             case 'quick_a':
             case 'quick_b':
                 $first=$session['phase']==='quick_a';
-                $out=self::collect($first?CoreAudit::QUICK_A:CoreAudit::QUICK_B,$reports);
+                $stats=array('recorded'=>0,'unavailable'=>0);
+                $out=self::collect($first?CoreAudit::QUICK_A:CoreAudit::QUICK_B,$reports,$stats);
                 if ($out!=='saved') return $out;
-                ++$session['completed_stages'];
+                ++$session['completed_stages'];if($stats['unavailable']>0)++$session['unavailable_stages'];
                 return self::commitSession($reports,$session,$first?'quick_b':'updates');
             case 'updates':
                 $result=$version!==null&&$locale!==null?CoreIntelligence::updates($version,$locale,$id):null;

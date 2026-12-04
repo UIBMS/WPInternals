@@ -182,6 +182,30 @@ grep -Fq 'Core filesystem survey complete within its scope.' "$work/wpdi-file-pr
 grep -Fq 'wp-includes/wpi-ci-file-observation.txt' "$work/wpdi-file-previous.html"
 grep -Fq '>Added<' "$work/wpdi-file-previous.html"
 if grep -Fq 'disposable content fixture' "$work/wpdi-file-previous.html"; then echo 'FAIL: file content exposed'; exit 1; fi
+# Corrective regression: use actual authenticated native and JSON HTTP requests,
+# not just CLI calls. Six bounded local filesystem steps in the disposable site.
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/wpdi-local.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_custom&wpi_choice=core.audit_permissions' "$post")"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/wpdi-local.headers" || { echo 'FAIL: local scan HTTP start'; exit 1; }
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core" -o "$work/wpdi-local.html"
+sid="$(sed -nE 's/.*data-scan-id="([a-f0-9]{32})".*/\1/p' "$work/wpdi-local.html" | head -n 1)"
+[[ "$sid" =~ ^[a-f0-9]{32}$ ]] || { echo 'FAIL: no saved local session'; exit 1; }
+for step in 2 3 4 5 6; do
+    status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/wpdi-step.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data-urlencode "wpi_scan_id=$sid" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_continue' "$post")"
+    [[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/wpdi-step.headers" || { echo 'FAIL: manual HTTP step'; exit 1; }
+    curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core" -o "$work/wpdi-step.html"
+    grep -Fq "data-core-field=\"saved_steps\">$step<" "$work/wpdi-step.html" || { echo "FAIL: saved step counter $step"; exit 1; }
+done
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o "$work/wpdi-async.json" -w '%{http_code}' --form "wpi_nonce=$nonce" --form "wpi_scan_id=$sid" --form 'action=wpi_run_diagnostics' --form 'wpi_group=core_audit_continue' --form 'wpi_async=1' "$post")"
+[[ "$status" == 200 ]] || { echo 'FAIL: async HTTP step'; exit 1; }
+python3 - "$work/wpdi-async.json" <<'PY'
+import json,sys
+data=json.load(open(sys.argv[1]))
+assert data["success"] is True and data["data"]["session"]["saved_steps"]==7
+assert data["data"]["session"]["file_entries"]>0
+PY
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/wpdi-local-cancel.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data-urlencode "wpi_scan_id=$sid" --data 'action=wpi_run_diagnostics&wpi_group=core_audit_cancel' "$post")"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/wpdi-local-cancel.headers" || { echo 'FAIL: cancel disposable local scan'; exit 1; }
+echo 'PASS: actual native HTTP steps 2-6, JSON step 7, and explicit cancel.'
 sample initialized
 cmp -s "$work/baseline.count" "$work/initialized.count" || { echo 'FAIL: initialized storage changes public boot queries' >&2; exit 1; }
 no_dashboard "$work/initialized.html"

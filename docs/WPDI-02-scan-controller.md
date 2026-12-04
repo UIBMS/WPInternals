@@ -1,0 +1,7 @@
+# WPDI-02 scan controller correction
+
+Reported: Quick/Deep scans appeared not to work; manual scanner appeared to stall after the fourth completed stage. Baseline v0.0.28 had working resumable server-side filesystem requests verified on demo, but the stage count only changed after completing a major phase and the checksum bar stayed at 100% while the subsequent recursive file survey ran. That is a confirmed presentation defect; the owner's specific failing request has not been reproduced.
+
+Candidate v0.0.29: explicit native start with one-use same-tab auto continuation token; manual Next step stays visible; phase-specific counters and saved steps; pause/resume, NVD cooldown, bounded request timeout and safe failure reason; no unarmed GET starts scans; major-stage measurement refresh. Quick check uses same request lock and separate fixed latest status slot without replacing paused long-session state. Quick sampled permissions are not the recursive report, which remains accessible. No changes to scan scope or file-read budgets; old saved sessions supported. The new one-slot uibms_core_runs table is lazy and rollback-compatible. No raw exceptions or private file data emitted.
+
+Validation: real WordPress CLI complete deep scan, native HTTP continuation through step 6 and JSON step 7, browser simulated fourth-stage transition and error outcomes, explicit automatic vs manual start and ordinary reload. Live authenticated validation and exact-head promotion still required.

@@ -45,7 +45,7 @@ final class EvidenceText
         'paths_unreadable'=>'Unreadable observed paths',
         'paths_writable'=>'Writable sampled paths',
         'world_writable_paths'=>'World-writable paths',
-        'group_writable_paths'=>'Group-writable sampled paths',
+        'group_writable_paths'=>'Group-writable observed paths',
         'symlink_paths'=>'Symbolic links observed',
         'owner_differences'=>'Ownership differs from installation root',
         'permission_unknown'=>'Permission metadata unavailable',

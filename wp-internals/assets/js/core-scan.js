@@ -141,7 +141,7 @@ wpiInitDiagnosticSearch();
         if(!response.ok)return status.dataset.http+' '+response.status+'. '+status.dataset.error;
         return status.dataset.error;
     };
-    const step=async(manual=false)=>{
+    const step=async()=>{
         inFlight=true;controls();status.textContent=status.dataset.running;
         const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),35000);
         try{
@@ -184,7 +184,7 @@ wpiInitDiagnosticSearch();
         if(e.submitter!==submit)return;
         e.preventDefault();
         if(inFlight||running||remaining()>0)return;
-        if(await step(true))status.textContent=remaining()>0?status.dataset.waiting:status.dataset.step;
+        if(await step())status.textContent=remaining()>0?status.dataset.waiting:status.dataset.step;
     });
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'&&running)stop();});
     window.addEventListener('pagehide',()=>{running=false;generation++;});
