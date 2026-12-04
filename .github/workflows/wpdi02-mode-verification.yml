@@ -1,0 +1,26 @@
+name: WPDI-02 live scan-mode verification
+on:
+  push:
+    branches: ['wpdi/02-scan-mode-verification']
+    paths: ['.github/workflows/wpdi02-mode-verification.yml','ci/demo/wpdi02-mode-verification.py']
+permissions:
+  contents: read
+concurrency:
+  group: demo-btcy-eu
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/wpdi/02-scan-mode-verification'
+    runs-on: ubuntu-latest
+    environment: btcy.eu
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify native scan requests on authorized demo
+        env:
+          WP_LOGIN_USER: ${{ secrets.USER_NAME }}
+          WP_LOGIN_PASSWORD: ${{ secrets.USER_PASSWORD }}
+          WP_LOGIN_EMAIL: ${{ secrets.USER_EMAIL }}
+        run: python3 ci/demo/wpdi02-mode-verification.py
