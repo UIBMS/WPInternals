@@ -28,9 +28,18 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           version="$(bash scripts/version.sh)"
-          git archive --format=zip --output="dist/wp-internals-$version.zip" HEAD wp-internals
+          source_commit="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["source_commit"])')"
+          expected="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["plugin_tree"])')"
+          expected_sha="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["sha256"])')"
+          test "$(git rev-parse HEAD:wp-internals)" = "$expected"
+          test "$(git rev-parse "$source_commit:wp-internals")" = "$expected"
+          test "$version" = "$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["version"])')"
+          git archive --format=zip --output="dist/wp-internals-$version.zip" "$source_commit" wp-internals
+          test "$(sha256sum "dist/wp-internals-$version.zip" | cut -d' ' -f1)" = "$expected_sha"
           unzip -tq "dist/wp-internals-$version.zip"
           python3 ci/demo/verify-preview.py "dist/wp-internals-$version.zip"
+          for recovery in ci/demo/prepare-recovery-*.py; do python3 "$recovery"; done
+          python3 ci/demo/verify-release.py "dist/wp-internals-$version.zip"
           sha256sum "dist/wp-internals-$version.zip"
           git rev-parse HEAD:wp-internals
       - name: All isolated diagnostic contracts

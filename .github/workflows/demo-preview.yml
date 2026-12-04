@@ -34,6 +34,7 @@ jobs:
           python3 ci/demo/prepare-recovery-026.py
           python3 ci/demo/prepare-recovery-027.py
           python3 ci/demo/prepare-recovery-028.py
+          python3 ci/demo/prepare-recovery-029.py
           version="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["version"])')"
           expected="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["plugin_tree"])')"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -51,6 +52,7 @@ jobs:
           php tests/cache-services.php
           php tests/core-audit.php
           php tests/core-filesystem.php
+          php tests/core-security.php
           php tests/diagnostic-presentation.php
           python3 -m unittest discover -s ci/demo -p 'test_*.py'
           mkdir -p dist
@@ -59,6 +61,7 @@ jobs:
           test "$(sha256sum "$archive" | cut -d' ' -f1)" = "$expected_sha"
           unzip -tq "$archive"
           python3 ci/demo/verify-preview.py "$archive"
+          python3 ci/demo/verify-release.py "$archive"
           echo "path=$archive" >> "$GITHUB_OUTPUT"
           echo "sha=$(sha256sum "$archive" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo 'PASS: demo candidate package verified against exact reviewed source.'

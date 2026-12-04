@@ -332,11 +332,11 @@ class Client:
             info = Page(self.request("/wp-admin/admin.php?page=wp-internals&wpi_view=site_info"))
             require("wpi-health-heading" in health.ids and "wpi-info-heading" in info.ids,
                     "New Site Health and Site Information screens not confirmed.")
-        if version in ("0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29"):
+        if version in ("0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30"):
             for view in ("core","database","runtime","health"):
                 diagnostic_html = self.request("/wp-admin/admin.php?page=wp-internals&wpi_view="+view)
                 diagnostics = Page(diagnostic_html)
-                if version in ("0.0.25","0.0.26","0.0.27","0.0.28","0.0.29"):
+                if version in ("0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30"):
                     require(b"Recorded evidence; see the finding explanation for context." not in diagnostic_html,
                             "Generic evidence filler is still present.")
                     require(b'class="wpi-diagnostic-table"' not in diagnostic_html,
@@ -350,16 +350,16 @@ class Client:
                 require("wpi-diagnostic-summary" in diagnostics.ids and "wpi-results-heading" in diagnostics.ids,
                         "Diagnostic workspace summary/results unavailable.")
                 require("wp-internals-infrastructure-js" not in diagnostics.ids, "Infrastructure script unexpectedly loaded on diagnostic page.")
-                if version in ("0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29") and view == "core":
+                if version in ("0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30") and view == "core":
                     require(all(k in diagnostics.ids for k in ("wpi-core-controls-heading","wpi-diagnostic-workspace")), "Comprehensive WordPress scan workspace unavailable.")
-                    if version in ("0.0.26","0.0.27","0.0.28","0.0.29"):
+                    if version in ("0.0.26","0.0.27","0.0.28","0.0.29","0.0.30"):
                         require("wpi-core-mode" in diagnostics.ids or diagnostics.ids.get("wpi-core-session",{}).get("data-active")=="1","Scan command or saved active session unavailable.")
                         require(all("wpi-provider-"+key in diagnostics.ids for key in ("wpvulnerability","nvd")),"Advisory verification controls unavailable.")
-                        if version in ("0.0.27","0.0.28","0.0.29"):
+                        if version in ("0.0.27","0.0.28","0.0.29","0.0.30"):
                             require("wpi-advisory-reference-links" in diagnostics.ids and b"https://www.wordfence.com/threat-intel/vulnerabilities/wordpress-core" in diagnostic_html,"Manual core advisory references unavailable.")
                     else:
                         require("wpi-core-choice" in diagnostics.ids,"Custom scan choice unavailable.")
-                    if version in ("0.0.28","0.0.29"):
+                    if version in ("0.0.28","0.0.29","0.0.30"):
                         require(b"File changes and recursive permissions" in diagnostic_html and b"wpi_detail=file_latest" in diagnostic_html,"Core filesystem survey links unavailable.")
                         saved=diagnostics.ids.get("wpi-core-session",{})
                         for slot in ("file_latest","file_usable"):
@@ -369,7 +369,7 @@ class Client:
                             if tuple(saved.get(k) for k in ("data-scan-id","data-phase","data-saved"))!=tuple(after.get(k) for k in ("data-scan-id","data-phase","data-saved")):
                                 print("NOTE: concurrent scan session change; exact preservation not confirmed.",flush=True)
                         print("PASS: latest and last-complete filesystem report routes; no filesystem scan requested.",flush=True)
-                    if version == "0.0.29":
+                    if version in ("0.0.29","0.0.30"):
                         session=diagnostics.ids.get("wpi-core-session",{})
                         if session.get("data-active")=="1":
                             require("wpi-core-quick-paused" in diagnostics.ids and b'value="core_audit_continue"' in diagnostic_html and b'data-core-field="saved_steps"' in diagnostic_html,"Manual or separate quick scan control unavailable.")
@@ -383,6 +383,8 @@ class Client:
                     print("PASS: thirteen-category WordPress workspace and exact core scan script; no scan requested.",flush=True)
                 else:
                     require("wp-internals-core-scan-js" not in diagnostics.ids,"Core scan script loaded outside its workspace.")
+            if version == "0.0.30":
+                self.verify_security_reports()
             print("PASS: all four diagnostic pages and summary/results routes; no diagnostic run requested.",flush=True)
         require("wp-internals-infrastructure-js" not in page.ids and "wp-internals-core-scan-js" not in page.ids, "Unexpected module script on Overview.")
         if "infrastructure.js" in assets:
@@ -405,7 +407,7 @@ class Client:
             fields={"wpi_infra_nonce":nonce,"wpi_infra_action":"refresh","wpi_infra_section":"overview"}
             snapshot=Page(self.request(action,urllib.parse.urlencode(fields).encode(),"application/x-www-form-urlencoded",referer=target,stage="Infrastructure read-only snapshot"))
             require(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC",snapshot.ids.get("wpi-infra-snapshot",{}).get("data-time","")) is not None, "Authorized infrastructure snapshot not confirmed.")
-            if version in ("0.0.18","0.0.19","0.0.20","0.0.21","0.0.22","0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29"):
+            if version in ("0.0.18","0.0.19","0.0.20","0.0.21","0.0.22","0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30"):
                 form = forms[0]["attrs"]
                 require("wpi-infra-interval" in infra.ids and "wpi-infra-live" in infra.ids and "wpi-infra-apply" in infra.ids, "Compact interval control unavailable.")
                 require(re.fullmatch(r"[0-9]{1,6}", form.get("data-interval","")) is not None, "Invalid saved refresh interval.")
@@ -425,18 +427,31 @@ class Client:
                         require("wpi-infra-tech-table" in packet["data"].get("markup","") and "wpi-infra-missing" in packet["data"].get("markup",""),"Available-first table not confirmed.")
                 settings=Page(self.request("/wp-admin/admin.php?page=wp-internals&wpi_view=settings"))
                 require("wpi-settings-heading" in settings.ids and "wpi-settings-duration-seconds" in settings.ids and "wpi-infra-settings" not in settings.ids and "wp-internals-infrastructure-js" not in settings.ids,"Settings workspace or isolation not confirmed.")
-                if version in ("0.0.19","0.0.20","0.0.21","0.0.22","0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29"):
+                if version in ("0.0.19","0.0.20","0.0.21","0.0.22","0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30"):
                     require(all(k in settings.ids for k in ("wpi-cache-redis","wpi-cache-memcached","wpi-cache-save")), "Cache integration settings unavailable.")
                     print("PASS: Redis/Valkey and Memcached integration controls; no live service configuration changed.",flush=True)
-                if version in ("0.0.21","0.0.22","0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29"):
+                if version in ("0.0.21","0.0.22","0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30"):
                     require(all("wpi-cache-pane-"+key in infra.ids for key in ("redis","memcached","opcache")), "Shared cache workspaces unavailable.")
                     print("PASS: shared Redis/Valkey, Memcached and OPcache workspaces.",flush=True)
-                if version in ("0.0.22","0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29"):
+                if version in ("0.0.22","0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30"):
                     require("wpi-infra-overview-context" in infra.ids and "wpi-infra-resource-scope" in infra.ids,"Scoped overview or context panels unavailable.")
                     print("PASS: scoped native overview and distinct account-quota placeholders.",flush=True)
                 print("PASS: compact controls, personal Settings GET, available-first tables and authorized full/fast samples.",flush=True)
             print("PASS: seven Infrastructure sections, inert GET, exact local script and authorized live-site read-only snapshot.", flush=True)
         print("PASS: public homepage, active dashboard and exact deployed CSS.", flush=True)
+
+    def verify_security_reports(self):
+        # GET-only, fixed current-site report routes; no session continuation,
+        # audit execution, account identities or raw report values in logs.
+        for category in ("core.audit_security", "core.audit_roles"):
+            for slot in ("security_latest", "security_usable"):
+                html = self.request("/wp-admin/admin.php?page=wp-internals&wpi_view=core&wpi_category="+category+"&wpi_detail="+slot)
+                page = Page(html)
+                require("wpi-core-report" in page.ids and "wpi-diagnostic-workspace" in page.ids,
+                        "Advanced security report route unavailable.")
+                require(b"No readable report in this slot." in html or b"Selected stored primitive grants" in html,
+                        "Advanced security report state unavailable.")
+        print("PASS: latest and last-complete security report routes for security and roles; no audit requested.", flush=True)
 
     def verify_providers(self):
         # Owner-authorized provider probes only. Never start, advance or cancel a scan.
