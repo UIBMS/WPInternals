@@ -102,7 +102,7 @@ final class DiagnosticPresentation
         $id=$finding['check_id']??'';
         $presence=array('directory_root','directory_admin','directory_includes','directory_content','directory_plugins','directory_themes','directory_mu_plugins','uploads_directory','config_file_present','core_entry_present','core_version_file_present','htaccess_present','maintenance_present','upgrade_directory_present','core_update_lock_present','auto_update_lock_present','object_cache_present','advanced_cache_present','database_dropin_present','maintenance_dropin_present','fatal_error_handler_present','sunrise_present');
         $required=array('directory_root','directory_admin','directory_includes','directory_content','config_file_present','core_entry_present','core_version_file_present');
-        $filters=array('xmlrpc_filter_present','rest_auth_filter_present','major_update_filter','minor_update_filter','development_update_filter','automatic_update_filter');
+        $filters=array('security_auth_filter','security_password_reset_filter','security_registration_filter','security_cookie_filter','security_cap_filter','security_meta_cap_filter','security_app_filter','security_app_user_filter','xmlrpc_filter_present','rest_auth_filter_present','major_update_filter','minor_update_filter','development_update_filter','automatic_update_filter');
         $enabled=array('wp_debug','debug_display','debug_log','script_debug','http_block_external','revisions_enabled','wp_cache_enabled','force_ssl_admin','registration_enabled','alternate_cron','search_indexing_enabled','comment_moderation','multisite_enabled','sunrise_configured','network_registration_enabled');
         $warnings=array('security_nonadmin_elevated','security_direct_grants','security_members_unverified','security_nonadmin_roles','security_short_constants','survey_changes','survey_hash_unverified','survey_unverified','mismatched','missing_files','world_writable_paths','auth_placeholder_constants','auth_duplicate_constants','overdue_events','critical_vulnerabilities','high_vulnerabilities','medium_vulnerabilities','low_vulnerabilities','unscored_vulnerabilities','vulnerability_count');
         $attention=in_array($finding['status']??'',array('warning','critical','optimization'),true);
@@ -125,6 +125,9 @@ final class DiagnosticPresentation
                 elseif ($key==='stable_release') $pair=array('Stable numeric release','Nonstandard release');
                 elseif ($key==='fresh_update_metadata') $pair=array('Recent cache','Not recent / unavailable');
                 elseif ($key==='fresh_version_response') $pair=array('Available','Unavailable');
+                elseif ($key==='security_config_observed') $pair=array('Observed','Not verified');
+                elseif ($key==='security_default_role_known') $pair=array('Known','Not found');
+                elseif ($key==='security_default_role_elevated') $pair=array('Elevated','Not elevated');
                 elseif ($key==='default_role_known') $pair=array('Known','Not found');
                 elseif ($key==='default_role_privileged') $pair=array('Elevated','Not elevated');
                 elseif (in_array($key,array('application_password_support','upload_configuration_available','network_admin_access'),true)) $pair=array('Available','Unavailable');
@@ -139,7 +142,8 @@ final class DiagnosticPresentation
                 elseif ($key==='inventory_complete'||$key==='survey_complete'||$key==='cron_sample_complete'||$key==='roles_sample_complete'||$key==='security_members_complete'||$key==='security_roles_complete'||$key==='security_policy_complete') $pair=array('Completed','Partial');
                 elseif ($key==='successful') $pair=array('Completed','Failed');
                 if ($pair!==null) $row[1]=__($pair[$value?0:1],'wp-internals');
-                if ($value&&in_array($key,array_merge($required,array('home_url_valid','site_url_valid','successful','front_page_valid','posts_page_valid')),true)) $row[5]='positive';
+                if ($value&&$attention&&in_array($key,array('security_config_other_read','security_config_other_write','security_debug_display','security_default_role_elevated'),true)) $row[5]='attention';
+                elseif ($value&&in_array($key,array_merge($required,array('home_url_valid','site_url_valid','successful','front_page_valid','posts_page_valid')),true)) $row[5]='positive';
                 elseif (!$value&&$attention&&in_array($key,array_merge($required,array('home_url_valid','site_url_valid','successful')),true)) $row[5]='attention';
             } elseif ((is_int($value)||is_float($value))&&$value>0&&$attention&&in_array($key,$warnings,true)) $row[5]='attention';
             if ($key==='config_file_present') $row[2]=__('Only file presence was checked; contents are not read.','wp-internals');

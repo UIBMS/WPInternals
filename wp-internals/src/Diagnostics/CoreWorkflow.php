@@ -323,7 +323,7 @@ final class CoreWorkflow
                 }
             } elseif ($detail==='cron') { $out['detail_key']='cron';$out['detail']=$reports->get('cron'); }
             if(CoreSecurityAudit::allowed()&&in_array($detail,self::securitySlots(),true)) { $out['detail_key']=$detail;$out['detail']=$reports->get($detail); }
-            if (in_array($history,CoreAudit::CATEGORIES,true)) { $out['history_key']=$history;$out['history']=(new Storage($wpdb))->history($history); }
+            if (in_array($history,CoreAudit::CATEGORIES,true)) { $out['history_key']=$history;$out['history']=(new Storage($wpdb))->history($history);if(!CoreSecurityAudit::allowed())$out['history']=array_values(array_filter($out['history'],static function($row){return ($row['source']??'')!=='core_security_audit';})); }
             return $out;
         } catch (\Throwable $e) { return array(); }
     }

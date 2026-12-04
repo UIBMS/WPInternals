@@ -75,11 +75,11 @@ final class CoreSecurityAudit
         $u="\x60".$db->users."\x60";$m="\x60".$db->usermeta."\x60";
         $sql=$db->prepare("SELECT m.user_id AS member_id,
             CASE WHEN OCTET_LENGTH(m.meta_value)<=%d THEN m.meta_value ELSE NULL END AS caps,
-            EXISTS(SELECT 1 FROM $m d WHERE d.user_id=m.user_id AND d.meta_key=%s AND d.umeta_id<>m.umeta_id) AS duplicate_row,
-            EXISTS(SELECT 1 FROM $m s WHERE s.user_id=m.user_id AND s.meta_key='session_tokens') AS session_meta,
-            EXISTS(SELECT 1 FROM $m a WHERE a.user_id=m.user_id AND a.meta_key='_application_passwords') AS app_meta
-            FROM $m m INNER JOIN $u u ON u.ID=m.user_id WHERE m.meta_key=%s ORDER BY m.umeta_id ASC LIMIT %d",
-            self::MAX_CAP_BYTES,$key,$key,self::MAX_MEMBERS+1);
+            EXISTS(SELECT 1 FROM $m d WHERE d.user_id=m.user_id AND d.meta_key=%s AND BINARY d.meta_key=BINARY m.meta_key AND d.umeta_id<>m.umeta_id) AS duplicate_row,
+            EXISTS(SELECT 1 FROM $m s WHERE s.user_id=m.user_id AND s.meta_key='session_tokens' AND BINARY s.meta_key='session_tokens') AS session_meta,
+            EXISTS(SELECT 1 FROM $m a WHERE a.user_id=m.user_id AND a.meta_key='_application_passwords' AND BINARY a.meta_key='_application_passwords') AS app_meta
+            FROM $m m INNER JOIN $u u ON u.ID=m.user_id WHERE m.meta_key=%s AND BINARY m.meta_key=%s ORDER BY m.umeta_id ASC LIMIT %d",
+            self::MAX_CAP_BYTES,$key,$key,$key,self::MAX_MEMBERS+1);
         $old=$db->suppress_errors(true);
         try{
             $rows=$db->get_results($sql,ARRAY_A);
@@ -91,7 +91,11 @@ final class CoreSecurityAudit
         if(!is_string($raw)||strlen($raw)>self::MAX_CAP_BYTES||strpos($raw,'a:')!==0)return null;
         try{$value=@unserialize($raw,array('allowed_classes'=>false,'max_depth'=>4));}
         catch(\Throwable $e){return null;}
-        return self::map($value);
+        // Reject noncanonical, trailing or duplicate serialized entries. A valid
+        // WordPress capability map contains only primitive booleans or 0/1.
+        $normalized=self::map($value);
+        if($normalized===null||serialize($value)!==$raw)return null;
+        return $normalized;
     }
     /** Public pure evaluator for deterministic tests; input IDs/role names
      * exist only transiently. Output contains fixed aggregate names and counts. */
@@ -109,7 +113,8 @@ final class CoreSecurityAudit
             $roles[$name]=$caps;
             if(self::elevated($caps)){++$privileged;if($name!=='administrator')++$custom;}
         }
-        $roleMetrics=array('security_roles_examined'=>$roleCount,'security_privileged_roles'=>$privileged,'security_nonadmin_roles'=>$custom,'security_roles_complete'=>$rolesComplete);
+        $roleMetrics=array('security_roles_complete'=>$rolesComplete);
+        if(is_array($roleDefinitions))$roleMetrics+=array('security_roles_examined'=>$roleCount,'security_privileged_roles'=>$privileged,'security_nonadmin_roles'=>$custom);
         if($rolesComplete||isset($roles[$default]))$roleMetrics['security_default_role_known']=isset($roles[$default]);
         if(isset($roles[$default]))$roleMetrics['security_default_role_elevated']=self::elevated($roles[$default]);
         $counts=array('security_members_examined'=>0,'security_members_evaluated'=>0,'security_members_unverified'=>0,'security_admin_members'=>0,'security_elevated_members'=>0,'security_nonadmin_elevated'=>0,'security_direct_grants'=>0,'security_direct_denials'=>0,'security_override_members'=>0,'security_multiple_roles'=>0,'security_no_role'=>0,'security_session_meta'=>0,'security_app_meta'=>0);
@@ -196,8 +201,8 @@ final class CoreSecurityAudit
         $rows=(hrtime(true)-$started)/1000000<self::MAX_MS?self::rows($db):null;
         $result=self::evaluate($roles,$rows,$default,$started);
         $result['policies']=$policy;
-        $result['policy_complete']=$policy['security_config_observed']&&isset($policy['both_urls_https'],$result['roles']['security_default_role_known'],$result['roles']['security_default_role_elevated']);
-        $result['policy_attention']=(!empty($policy['registration_enabled'])||!empty($policy['network_registration_enabled']))&&!empty($result['roles']['security_default_role_elevated'])||!empty($policy['auth_placeholder_constants'])||!empty($policy['auth_duplicate_constants'])||!empty($policy['security_debug_display'])||!empty($policy['security_config_other_write'])||!empty($policy['security_config_other_read']);
+        $result['policy_complete']=$policy['security_config_observed']&&isset($policy['both_urls_https'],$result['roles']['security_default_role_known'])&&(!empty($result['roles']['security_default_role_known'])?isset($result['roles']['security_default_role_elevated']):!empty($result['roles']['security_roles_complete']));
+        $result['policy_attention']=(isset($result['roles']['security_default_role_known'])&&!$result['roles']['security_default_role_known'])||(!empty($policy['registration_enabled'])||!empty($policy['network_registration_enabled']))&&!empty($result['roles']['security_default_role_elevated'])||!empty($policy['auth_placeholder_constants'])||!empty($policy['auth_duplicate_constants'])||!empty($policy['security_short_constants'])||!empty($policy['security_debug_display'])||!empty($policy['security_config_other_write'])||!empty($policy['security_config_other_read']);
         $result['complete']=$result['complete']&&$result['policy_complete'];
         $result['format']=self::FORMAT;$result['checked_at']=gmdate('Y-m-d H:i:s');
         return $result;

@@ -66,8 +66,19 @@ try{
     wpdi_expect($sr['members']['security_members_evaluated']>0&&$sr['members']['security_nonadmin_elevated']>=1&&$sr['members']['security_direct_grants']>=1&&$sr['capabilities']['manage_options']>=2,'Stored direct capability evaluated');
     wpdi_expect($sr['members']['security_session_meta']>=1&&$sr['members']['security_app_meta']>=1,'Presence only observations');
     foreach(array('PRIVATE_SESSION_FIXTURE','PRIVATE_PASSWORD_HASH_FIXTURE','wpi_private_security_fixture','wpi-security-fixture@example.invalid') as $private)wpdi_expect(strpos($serialized,$private)===false,'Private data excluded');
+    $usable=$reports->get('security_usable');
+    add_user_meta($securityFixture,$wpdb->get_blog_prefix(get_current_blog_id()).'capabilities',array('subscriber'=>true));
+    wpdi_expect(Service::run('core_audit_custom','core.audit_roles')==='saved','Duplicate capability metadata records are handled');
+    $partial=$reports->get('security_latest');
+    wpdi_expect(!$partial['complete']&&$partial['members']['security_members_unverified']>=1&&$reports->get('security_usable')===$usable,'Partial survey preserves last complete report');
+    delete_user_meta($securityFixture,$wpdb->get_blog_prefix(get_current_blog_id()).'capabilities',array('subscriber'=>true));
+    wpdi_expect(Service::run('core_audit_custom','core.audit_roles')==='saved','Restore valid disposable account fixture');
+    $sr=$reports->get('security_latest');
     wpdi_expect(Service::run('core_audit_quick')==='saved'&&$reports->get('security_latest')===$sr,'Quick leaves detailed security report intact');
     wp_set_current_user($securityFixture);
+    wpdi_expect(!isset(CoreWorkflow::read('security_latest')['detail']),'Insufficient authority cannot fetch detailed report');
+    foreach(Service::read()['findings'] as $entry)wpdi_expect($entry['source']!=='core_security_audit','Advanced summary is not exposed to restricted user');
+    foreach(CoreWorkflow::read('','core.audit_roles')['history'] as $entry)wpdi_expect($entry['source']!=='core_security_audit','Advanced history is not exposed to restricted user');
     wpdi_expect(Service::run('core_audit_custom','core.audit_roles')==='saved'&&!isset(CoreWorkflow::read('security_latest')['detail']),'Manage options without list users cannot read advanced report');
     wp_set_current_user(get_user_by('login','ci_admin')->ID);
 }finally{
