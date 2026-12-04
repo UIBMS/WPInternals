@@ -10,7 +10,7 @@ First public alpha target: 0.1.0; development begins at 0.0.1. Batch order follo
 | DIA-03 | WordPress Core Diagnostics | Reuse Site Health, bounded integrity/config/REST/cron checks, clear limitations | Completed; [PR #13](https://github.com/UIBMS/WPInternals/pull/13), [8/8 CI passed](https://github.com/UIBMS/WPInternals/actions/runs/46972255274) |
 | DIA-04 | MySQL/MariaDB Diagnostics | Metadata, autoload size, options, transients, revisions; bounded SQL, prefix and privilege safety | Completed; [PR #15](https://github.com/UIBMS/WPInternals/pull/15), corrected in [PR #16](https://github.com/UIBMS/WPInternals/pull/16), [8/8 CI passed](https://github.com/UIBMS/WPInternals/actions/runs/47057278379) |
 | DIA-05 | PHP Diagnostics and Upgrade Advisor | PHP/DB/WP version lifecycle, compatibility and staged upgrade guidance | Completed on main, v0.0.33; [PR #58](https://github.com/UIBMS/WPInternals/pull/58), [9/9 CI](https://github.com/UIBMS/WPInternals/actions/runs/47347967423), actual PHP/native health and v0.0.7 data-preserving upgrade verified; [handover](handovers/DIA-05-consolidation-2026-12-04.md) |
-| DIA-06 | Theme and plugin diagnostics | Bounded file inventory, parent/child/block themes, update info, safe ownership attribution | Next; define scope and obtain owner approval |
+| DIA-06 | Theme and plugin diagnostics | Bounded file inventory, parent/child/block themes, update info, safe ownership attribution | Next after final WordPress Core polishing gate; define scope and obtain owner approval |
 | DIA-07 | Frontend diagnostics | Selected-page HTML/CSS/JS and dependencies, size and source scope; no global buffering | Not started |
 | DIA-08 | WordPress Optimizer | Opt-in native hooks, conflict detection, individual reversible controls and comparison tests | Not started |
 | DIA-09 | Safe remediation engine | Preview, permissions, authorization, safeguards, bounded execution, verify, audit | Not started |
@@ -57,3 +57,7 @@ Return to the original DIA-05 through DIA-11 sequence and prioritize explanation
 - 0.7 licensing/trial/billing; 1.0 validated Community/Professional. Ultimate ecosystem benchmarking and vulnerability intelligence later.
 
 Specific scope, version dates and edition allocation require further approval. Do not delay the alpha for the future cloud or Ultimate infrastructure.
+
+## WordPress Core final acceptance — owner direction 2026-12-04
+
+Before DIA-06, finish and polish the existing WordPress-related checks. This is a quality gate over the already approved Core scope, not a new DIA/WPDI feature milestone or reversal of the verified main consolidation. [Review and correction checklist](handovers/CORE-final-acceptance-2026-12-04.md). No revival of deferred WPDI-06 or other proposed advanced functionality. Correct concrete defects, improve clear actionable evidence and verify all categories, independent functional tests, saved reports, scanner and frontend isolation. No public release authorized.
