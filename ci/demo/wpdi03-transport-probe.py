@@ -54,35 +54,33 @@ def main():
         page=ctx.new_page();navigate(page);initial=snap(page);emit("probe_initial",safe(initial))
         require(initial["active"] and re.fullmatch(r"[a-f0-9]{32}",initial["id"]) is not None,"No active scan to resume; no new scan started.")
         require(initial["phase"]!="vulnerability_nvd","Avoid transport comparison during NVD cooldown.")
-        nxt=page.locator('button[value="core_audit_continue"]')
+        # Diagnose the real DOM endpoint without logging actual URLs or input values.
+        dom=page.evaluate("""() => {
+            const b=document.querySelector('button[value="core_audit_continue"]'), f=b.form;
+            const raw=f.getAttribute('action'), actual=new URL(raw,location.href);
+            let broken=null;try{broken=new URL(f.action,location.href)}catch(_){}
+            return {named_action_shadows_property:typeof f.action!=='string',attribute_correct:actual.origin===location.origin&&actual.pathname==='/wp-admin/admin-post.php',property_correct:!!broken&&broken.origin===actual.origin&&broken.pathname===actual.pathname,nonce_present:!!f.elements.namedItem('wpi_nonce'),scan_present:!!f.elements.namedItem('wpi_scan_id')};
+        }""")
+        emit("endpoint_dom",dom)
+        require(dom["attribute_correct"] and dom["nonce_present"] and dom["scan_present"],"Native endpoint or form fields missing.")
+        require(dom["named_action_shadows_property"] and not dom["property_correct"],"Named action shadowing was not confirmed.")
+        # Test corrected same-origin endpoint with unchanged FormData and nonce.
         def matching(res):return res.request.method=="POST" and urllib.parse.urlsplit(res.url).path==PATH
-        # Use the shipped browser button and observe the actual HTTP response.
-        with page.expect_response(matching,timeout=45000) as ev:nxt.click(timeout=15000)
-        res=ev.value;packet=inspect(res);page.wait_for_timeout(500)
-        emit("multipart",packet)
-        navigate(page);after=snap(page);emit("multipart_saved",safe(after))
-        require(after["id"]==initial["id"],"Session changed; no retry.")
-        if after["steps"]>initial["steps"]:
-            emit("probe_result",{"multipart_advanced":True,"alternative_attempted":False});return
-        require(fingerprint(after)==fingerprint(initial),"Saved state ambiguous; no retry.")
-        require(packet["http"] not in (401,403,429) and not packet.get("success") and packet.get("outcome")!="busy","Authentication, rate limit or busy response; no retry.")
-        # Same fields and endpoint as the plugin, but URL-encoded form body,
-        # as WordPress's native form submits them. No security bypass.
         with page.expect_response(matching,timeout=45000) as ev:
             page.evaluate("""async () => {
                 const b=document.querySelector('button[value="core_audit_continue"]');
-                const form=b.form, u=new URL(form.action,location.href);
-                if(u.origin!==location.origin)throw Error('origin');
-                const fields=new URLSearchParams(new FormData(form));
+                const form=b.form, u=new URL(form.getAttribute('action'),location.href);
+                if(u.origin!==location.origin||u.pathname!=='/wp-admin/admin-post.php')throw Error('origin');
+                const fields=new FormData(form);
                 fields.set('wpi_group','core_audit_continue');fields.set('wpi_async','1');
                 const r=await fetch(u.href,{method:'POST',body:fields,credentials:'same-origin',cache:'no-store',redirect:'error'});
                 await r.text();
             }""")
-        packet=inspect(ev.value);emit("urlencoded",packet)
-        navigate(page);final=snap(page);emit("urlencoded_saved",safe(final))
+        packet=inspect(ev.value);emit("corrected_endpoint",packet)
+        navigate(page);final=snap(page);emit("corrected_saved",safe(final))
         require(final["id"]==initial["id"],"Session changed; no retry.")
-        emit("probe_result",{"multipart_advanced":False,"urlencoded_advanced_once":final["steps"]==initial["steps"]+1})
-        require(final["steps"]==initial["steps"]+1,"URL-encoded alternative did not advance; no more POSTs.")
+        emit("probe_result",{"shadowing_confirmed":True,"corrected_endpoint_advanced_once":final["steps"]==initial["steps"]+1})
+        require(packet.get("success") and final["steps"]==initial["steps"]+1,"Corrected endpoint did not advance; no more POSTs.")
         browser.close()
 if __name__=="__main__":
     try:main()
