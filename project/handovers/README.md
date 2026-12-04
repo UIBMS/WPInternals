@@ -4,6 +4,7 @@ Read these records alongside [the current status](../STATUS.md) and live GitHub 
 
 | Date | Batch | Record | Recorded state |
 |---|---|---|---|
+| 2026-12-04 | WPDI-04 / DIA-05 | [Cron execution monitoring](WPDI-04-2026-12-04.md) | v0.0.32; exact-head 8/8, 302 browser + 19 protocol/UI cases, recovery, live installation, Quick 11/11 and isolated callback verified |
 | 2026-12-04 | WPDI-03 corrective | [Scanner endpoint and acceptance tooling](WPDI-03-scanner-correction-2026-12-04.md) | 0.0.31 deployed, two live 8/8 scans, owner confirms working; exact-head PR #49 passed and merged; strict live acceptance passed |
 | 2026-12-04 | WPDI-03 / DIA-05 | [Advanced security and privileges](WPDI-03-2026-12-04.md) | 0.0.30; exact-head 8/8 Foundation, 299 browser + 19 protocol/UI cases, recovery and live deployment verified |
 | 2026-12-04 | WPDI-02 corrective | [Scan controller](../../docs/WPDI-02-scan-controller.md) | 0.0.29 deployed; Quick 11/11 and seven-stage continuation verified; see [completion](../../docs/WPDI-02-scan-controller.md#deployment-completion--2026-12-04) |
