@@ -17,3 +17,7 @@ Extend existing WPDI-01 provider architecture. WPVulnerability public slug endpo
 ## E — Acceptance
 
 Target development v0.0.40, exact-head package/browser/native integration gates, existing lifecycle protection, preserve prior reports and settings, pin reviewed package/recovery on demo; live GET-only verification and synchronized handovers. Do not mark unimplemented or unverified stages complete.
+
+## Acceptance completion — 2026-12-05
+
+Implemented, validated, merged and deployed v0.0.40. [Main #100](https://github.com/UIBMS/WPInternals/pull/100), [demo #101](https://github.com/UIBMS/WPInternals/pull/101), [main CI 9/9](https://github.com/UIBMS/WPInternals/actions/runs/47496594662), [demo CI 8/8](https://github.com/UIBMS/WPInternals/actions/runs/47496889716), [pinned review](https://github.com/UIBMS/WPInternals/actions/runs/47496818900), [live verified](https://github.com/UIBMS/WPInternals/actions/runs/47497285225). See [full handover](../project/handovers/DIA-06-refinement-2026-12-05.md) for test corrections, immutable identity, scope and limitations.
