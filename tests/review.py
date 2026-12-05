@@ -90,7 +90,7 @@ with sync_playwright() as p:
                         assert page.get_by_text('Modified',exact=False).count()>0 or page.get_by_text('Files with different checksums',exact=True).count()>0
                 assert page.get_by_text('Not available in this build',exact=True).count()==0
                 assert 'Recorded evidence; see the finding explanation for context.' not in html
-                if view in ('core','database','runtime','health'):
+                if view in ('core','database','health'):
                     assert page.locator('.wpi-diagnostic-stats').count()==1
                     if mode=='sample' or view=='core':
                         radios=page.locator('.wpi-diagnostic-choice')
@@ -136,6 +136,33 @@ with sync_playwright() as p:
                     else:
                         assert page.locator('.wpi-empty').count()==1
                         assert page.locator('.wpi-diagnostic-choice').count()==0
+                if view=='runtime':
+                    assert page.locator('#wpi-php-performance').count()==1
+                    assert page.locator('[data-meter]').count()==3
+                    assert page.locator('[data-fact]').count()==6
+                    assert page.locator('[data-chart]').count()==6
+                    assert page.locator('[data-php-check]').count()==7
+                    assert page.locator('.wpi-php .diagnostics > details').count()==6
+                    assert page.locator('.wpi-php .diagnostics > details[open]').count()==1
+                    assert page.locator('#wpi-php-interval').input_value()=='30'
+                    assert page.locator('#wpi-php-start').is_disabled()
+                    for group in page.locator('.wpi-php .diagnostics > details').all():
+                        trigger=group.locator(':scope > summary')
+                        assert trigger.bounding_box()['height']>=44
+                        if not group.evaluate('(el)=>el.open'):
+                            trigger.focus();page.keyboard.press('Space')
+                            assert group.evaluate('(el)=>el.open')
+                        for record in group.locator('.php-record').all():
+                            assert record.locator('[data-evidence-key]').evaluate_all('(rows)=>new Set(rows.map(r=>r.dataset.evidenceKey)).size===rows.length')
+                            developer=record.locator('.wpi-developer')
+                            assert developer.count()==1 and not developer.evaluate('(el)=>el.open')
+                            developer.locator('summary').focus();page.keyboard.press('Space')
+                            assert developer.evaluate('(el)=>el.open') and developer.locator('dd').count()==6
+                            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+                            page.keyboard.press('Space')
+                        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+                    if width in (320,1440):
+                        page.screenshot(path=str(output/f'wpi-php-option-a-records-{width}-{mode}.png'),full_page=True)
                 if mode=='sample' and view=='findings':
                     summary=page.locator('.wpi-result summary').first
                     summary.focus();page.keyboard.press('Space');assert summary.evaluate('(el)=>el.parentElement.open')
@@ -251,7 +278,13 @@ with sync_playwright() as p:
                     page.locator('label[for="wpi-info-select-wordpress"]').click()
                     if width==1440: page.screenshot(path=str(output/'wpi-workspace-wordpress-desktop.png'),full_page=True)
                     if width==320: page.screenshot(path=str(output/'wpi-workspace-wordpress-mobile.png'),full_page=True)
-                if mode=='restricted':assert page.get_by_role('status').count()==1
+                if mode=='restricted':
+                    assert page.locator('.wpi-notice[role="status"]').count()==1
+                    assert 'Diagnostic storage is unavailable or restricted' in page.locator('.wpi-notice[role="status"]').inner_text()
+                    assert page.get_by_role('status').count()==(2 if view=='runtime' else 1)
+                if view=='runtime':
+                    assert page.locator('#wpi-php-state[role="status"]').count()==1
+                    assert 'Monitoring stopped' in page.locator('#wpi-php-state').inner_text()
                 if (view,mode,width) in [('overview','empty',1440),('overview','empty',320),('overview','sample',1440),('database','sample',1440),('core','sample',1440),('runtime','empty',1440),('runtime','sample',1440),('findings','sample',1440),('health','sample',1440),('health','empty',320),('site_info','sample',1440),('site_info','empty',320)]:
                     page.screenshot(path=str(output/f'wpi-info-workspace-{view}-{mode}-{width}.png'),full_page=True)
                 passed+=1;page.close()

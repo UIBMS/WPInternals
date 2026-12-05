@@ -85,7 +85,7 @@ custom_line="$(grep -nE "id=['\"]wp-internals-custom-css['\"]" "$work/admin.html
 admin_line="$(grep -nE "id=['\"]wp-internals-admin-css['\"]" "$work/admin.html" | head -n 1 | cut -d: -f1)"
 [[ "$framework_line" -lt "$custom_line" && "$custom_line" -lt "$admin_line" ]]
 grep -Fq 'wp-internals-navigation-js' "$work/admin.html"
-if grep -Eiq '<script[^>]+wp-internals/assets/js/(core-scan|infrastructure|component-advisory)\.js' "$work/admin.html"; then
+if grep -Eiq '<script[^>]+wp-internals/assets/js/(core-scan|infrastructure|component-advisory|php-performance)\.js' "$work/admin.html"; then
     echo "FAIL: unrelated module scripts loaded on Overview" >&2; exit 1
 fi
 # Authenticated read-only native screen fragments; no full WP admin chrome.
@@ -186,6 +186,31 @@ done
 curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=runtime" -o "$work/php-before.html"
 curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=health" -o "$work/health-before.html"
 grep -Fq 'Run PHP diagnostics' "$work/php-before.html"
+# POL-01 is explicitly invoked in this disposable environment only.
+php_nonce="$(sed -nE 's/.*data-php-nonce="([^"]+)".*/\1/p' "$work/php-before.html" | head -n 1)"
+[[ "$php_nonce" =~ ^[a-zA-Z0-9]+$ ]]
+php_screen="$dashboard&wpi_view=runtime"
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-PHP-Sample: 1' -H "X-WPI-PHP-Nonce: $php_nonce" -o /dev/null -w '%{http_code}' "$php_screen")"
+[[ "$status" == 405 ]] || { echo 'FAIL: PHP sample GET'; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-PHP-Sample: 1' -H 'X-WPI-PHP-Nonce: invalid' -o /dev/null -w '%{http_code}' -X POST "$php_screen")"
+[[ "$status" == 403 ]] || { echo 'FAIL: PHP sample nonce'; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -H 'X-WPI-PHP-Sample: 1' -H "X-WPI-PHP-Nonce: $php_nonce" -o /dev/null -w '%{http_code}' -X POST "$php_screen")"
+[[ "$status" == 403 ]] || { echo 'FAIL: PHP sample subscriber'; exit 1; }
+curl -fsS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-PHP-Sample: 1' -H "X-WPI-PHP-Nonce: $php_nonce" -X POST "$php_screen" -o "$work/php-sample.json"
+php -r '
+$env = json_decode(file_get_contents($argv[1]), true);
+if (!is_array($env) || ($env["success"] ?? null) !== true || !is_array($env["data"]["sample"] ?? null)) {
+    fwrite(STDERR, "FAIL: PHP sample response envelope\n"); exit(1);
+}
+$s = $env["data"]["sample"];
+if ((!is_int($s["time"] ?? null) && !is_float($s["time"] ?? null)) ||
+    !isset($s["peak"], $s["memory"]) || $s["peak"] < $s["memory"] || $s["memory"] < 0 ||
+    array_intersect(array_keys($s), ["active","idle","total","accepted","queue","pool_token"]) ||
+    array_diff(array_keys($s), ["time","limit","memory","peak","elapsed","op_used","op_free","op_wasted","op_total","op_hits"])) {
+    fwrite(STDERR, "FAIL: invalid PHP sample or synthetic FPM fields\n"); exit(1);
+}
+' "$work/php-sample.json"
+echo 'PASS: actual authorized PHP admin sample, denied requests and unsupported FPM state.'
 grep -Fq 'Native tests' "$work/health-before.html"
 wp_test eval-file "$root/tests/runtime-health-wordpress.php" inert
 # Intercept outbound HTTP in this disposable fixture only. Native methods

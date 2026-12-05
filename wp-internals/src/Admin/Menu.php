@@ -10,7 +10,7 @@ final class Menu
 {
     const CAPABILITY = 'manage_options';
     const SLUG = 'wp-internals';
-    const VERSION = '0.0.45';
+    const VERSION = '0.0.46';
 
     public static function register($pluginFile)
     {
@@ -33,6 +33,11 @@ final class Menu
 
         // Use the native screen lifecycle, never a global admin-ajax bootstrap.
         add_action('load-'.$screen, static function () {
+            if (($_SERVER['HTTP_X_WPI_PHP_SAMPLE']??'')==='1') {
+                require_once __DIR__.'/PhpPerformance.php';
+                PhpPerformance::handleSample();
+                return;
+            }
             if (($_SERVER['HTTP_X_WPI_NAVIGATION']??'')!=='1') return;
             require_once __DIR__.'/Navigation.php';
             Navigation::serve(array(self::class,'render'));
@@ -67,6 +72,9 @@ final class Menu
             }
             if (($_GET['wpi_view']??'')==='components'&&($_GET['wpi_category']??'')==='components.vulnerabilities') {
                 wp_enqueue_script('wp-internals-component-advisory',plugins_url('assets/js/component-advisory.js',$pluginFile),array('wp-internals-navigation'),self::VERSION,true);
+            }
+            if (($_GET['wpi_view']??'')==='runtime' && current_user_can('view_site_health_checks') && (!is_multisite() || is_super_admin())) {
+                wp_enqueue_script('wp-internals-php-performance', plugins_url('assets/js/php-performance.js',$pluginFile), array('wp-internals-navigation'),self::VERSION,true);
             }
             if (($_GET['wpi_view']??'')==='infrastructure' && current_user_can('view_site_health_checks') && (!is_multisite() || is_super_admin())) {
                 wp_enqueue_script('wp-internals-infrastructure', plugins_url('assets/js/infrastructure.js',$pluginFile), array('wp-internals-navigation'),self::VERSION,true);

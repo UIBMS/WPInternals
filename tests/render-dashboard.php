@@ -33,6 +33,7 @@ function esc_html_e($s, $domain) { echo esc_html($s); }
 function get_bloginfo($key) { return '7.1.5'; }
 function admin_url($path='') { return 'http://example.invalid/wp-admin/' . $path; }
 function esc_url($s) { return esc_html($s); }
+function wp_create_nonce($action) { return 'fixture'; }
 function wp_nonce_field($action, $name, $referer) { echo '<input type="hidden" name="'.esc_html($name).'" value="fixture">'; }
 function check_admin_referer($action,$name) {}
 function wp_strip_all_tags($s,$breaks=false) {return strip_tags($s);}

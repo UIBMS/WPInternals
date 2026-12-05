@@ -9,6 +9,7 @@ ORDER=["overview","site_info","core","components","database","runtime","infrastr
 LABELS=["Overview","Site information","WordPress","Themes & Plugins","Database","PHP","Infrastructure","Site Health","Findings","Settings"]
 VERSION=subprocess.check_output(["bash",str(ROOT/"scripts/version.sh")],text=True).strip()
 SCRIPT=(ROOT/"wp-internals/assets/js/navigation.js").read_text()
+PHP_SCRIPT=(ROOT/"wp-internals/assets/js/php-performance.js").read_text()
 BASE="http://example.invalid/wp-admin/admin.php?page=wp-internals"
 def render(view):
     html=subprocess.check_output(["php",str(ROOT/"tests/render-dashboard.php"),view,"empty"],text=True)
@@ -21,6 +22,8 @@ def routes(tab):
     def respond(r):
         q=parse_qs(urlparse(r.request.url).query)
         view=q.get("wpi_view",["overview"])[0]
+        if urlparse(r.request.url).path.endswith("php-performance.js"):
+            r.fulfill(content_type="application/javascript",body=PHP_SCRIPT); return
         if r.request.url.endswith("navigation.js"):
             r.fulfill(content_type="application/javascript",body=SCRIPT); return
         if r.request.headers.get("x-wpi-navigation")=="1":
