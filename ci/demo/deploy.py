@@ -24,6 +24,10 @@ RECOVERY = RELEASE["recovery"]
 class Stop(Exception):
     pass
 
+class AutomationPreservationStop(Stop):
+    """Observed state drift or activation loss: never repair by resaving grants."""
+    pass
+
 def require(condition, message):
     if not condition:
         raise Stop(message)
@@ -65,10 +69,11 @@ class Page(HTMLParser):
         if a.get("id"):
             self.ids[a["id"]] = a
         if tag == "form":
-            self.form = {"attrs": a, "fields": {}}
+            self.form = {"attrs": a, "fields": {}, "inputs": []}
             self.forms.append(self.form)
         if tag == "input" and self.form is not None and a.get("name"):
             self.form["fields"][a["name"]] = a
+            self.form["inputs"].append(a)
         if tag == "tr":
             self.row = {"attrs": a, "links": [], "meta": [], "text": []}
             self.rows.append(self.row)
@@ -297,6 +302,8 @@ class Client:
             again = self.plugin_state()
             require(again and again["version"] == current["version"] and again["active"] == current["active"],
                     "Plugin changed during deployment; replacement refused.")
+            if current["active"] and getattr(self,"automation_baseline",None) is not None:
+                self.verify_automation_defaults(current["version"])
             print("Confirming replacement of exact plugin.", flush=True)
             self.request(link, referer=form, stage="Native replacement confirmation")
         after = self.plugin_state()
@@ -305,12 +312,14 @@ class Client:
         return after
     def activate(self, current):
         if not current["active"]:
+            if getattr(self,"automation_baseline",None) is not None:
+                raise AutomationPreservationStop("Previously active plugin is now inactive; reactivation would revoke saved Automation grants. No activation attempted.")
             self.request(action_link(current["links"], "activate"))
         after = self.plugin_state()
         require(after and after["active"] and after["version"] == current["version"], "Plugin activation not confirmed.")
         print("PASS: plugin is active.", flush=True)
         return after
-    def verify(self, assets, version):
+    def verify(self, assets, version, capture_existing=False):
         public = Client().request("/")
         require(not re.search(rb"<(?:link|script)\b[^>]+(?:wp-internals/|wp-internals[^>]*\.(?:css|js))", public, re.I),
                 "Unexpected WP Internals frontend asset.")
@@ -391,7 +400,7 @@ class Client:
                 self.verify_function_report()
             print("PASS: all four diagnostic pages and summary/results routes; no diagnostic run requested.",flush=True)
         if version in ("0.0.36","0.0.37","0.0.38","0.0.39"):
-            self.verify_automation_defaults(version)
+            self.verify_automation_defaults(version, capture_existing=capture_existing)
         if version in ("0.0.37","0.0.38","0.0.39"):
             self.verify_history_view()
         if version=="0.0.39":
@@ -494,7 +503,7 @@ class Client:
                 "Recorded-only component history unavailable.")
         print("PASS: all eight component routes and manual history; GET only, no collection or component changes.",flush=True)
 
-    def verify_automation_defaults(self, version):
+    def verify_automation_defaults(self, version, capture_existing=False):
         # Read-only verification. Never submit an automation form or request a live event.
         legacy="/wp-admin/admin.php?page=wp-internals&wpi_view=automation"
         route=legacy
@@ -531,38 +540,67 @@ class Client:
                     and re.fullmatch(r"[1-9][0-9]{0,2}",f.get("wpi_hours",{}).get("value","")) is not None
                     and 1<=int(f["wpi_hours"]["value"])<=168 for f in profiles),
                 "Demo scheduling preference shape is invalid or unavailable.")
-        require(all("checked" not in f["wpi_enabled"] for f in profiles)
-                and not any(f.get("wpi_action",{}).get("value")=="disable_profile" for f in forms),
-                "An existing schedule is enabled; deployment requires owner resolution, no setting changed.")
-        intervals=tuple(sorted((f["wpi_profile"]["value"],int(f["wpi_hours"]["value"])) for f in profiles))
+        preferences=tuple(sorted((f["wpi_profile"]["value"],int(f["wpi_hours"]["value"]),
+                                  "checked" in f["wpi_enabled"]) for f in profiles))
+        # The checked save controls and native disable forms must agree.
+        # Enabled profiles are existing owner grants, never new deployment consent.
+        disabled_controls=[(f.get("wpi_profile",{}).get("value"),f.get("wpi_hours",{}).get("value"))
+                           for f in forms if f.get("wpi_action",{}).get("value")=="disable_profile"]
+        expected_controls=[(key,str(hours)) for key,hours,enabled in preferences if enabled]
+        require(len(disabled_controls)==len(expected_controls) and set(disabled_controls)==set(expected_controls),
+                "Inconsistent saved scheduling controls.")
         raw=self.request(route+"&wpi_tab=notifications")
         page=Page(raw)
-        forms=[f["fields"] for f in page.forms if f["fields"].get("action",{}).get("value")=="wpi_automation"]
-        enable=[f for f in forms if f.get("wpi_action",{}).get("value")=="enable_mail"]
-        require("wpi-automation" in page.ids and len(enable)==1 and enable[0].get("wpi_consent",{}).get("type")=="checkbox"
-                and enable[0]["wpi_consent"].get("value")=="1",
-                "Demo email consent control unavailable.")
-        require("checked" not in enable[0]["wpi_consent"]
-                and not any(f.get("wpi_action",{}).get("value")=="disable_mail" for f in forms),
-                "Existing email digest consent enabled; deployment requires owner resolution, no setting changed.")
-        # Preserve owner-selected disabled intervals and existing inbox state.
-        # Compare only in this process; never print alert identities or raw HTML.
+        forms=[f for f in page.forms if f["fields"].get("action",{}).get("value")=="wpi_automation"]
+        fields=[f["fields"] for f in forms]
+        enable=[f for f in fields if f.get("wpi_action",{}).get("value")=="enable_mail"]
+        disable=[f for f in fields if f.get("wpi_action",{}).get("value")=="disable_mail"]
+        require("wpi-automation" in page.ids and len(enable)==1 and len(disable)<=1
+                and enable[0].get("wpi_consent",{}).get("type")=="checkbox"
+                and enable[0]["wpi_consent"].get("value")=="1"
+                and "checked" not in enable[0]["wpi_consent"],
+                "Demo email consent control unavailable or inconsistent.")
+        # The unchecked consent checkbox is a new-authorization form, not saved
+        # consent. Only presence of the native disable action indicates opt-in.
+        mail=bool(disable)
+        severity_forms=[f for f in forms if f["fields"].get("wpi_action",{}).get("value")=="severity"]
+        require(len(severity_forms)==1,"Notification preference control unavailable.")
+        radios=[a for a in severity_forms[0]["inputs"] if a.get("name")=="wpi_severity"]
+        require(len(radios)==2 and all(a.get("type")=="radio" for a in radios)
+                and {a.get("value") for a in radios}=={"warning","critical"}
+                and sum("checked" in a for a in radios)==1,
+                "Invalid notification severity preference.")
+        severity=next(a["value"] for a in radios if "checked" in a)
+        # Compare only in this process; never print identities, grants, HTML or addresses.
         alerts=tuple(sorted((f["wpi_action"]["value"],f.get("wpi_alert",{}).get("value",""))
-                            for f in forms if f.get("wpi_action",{}).get("value") in ("read","dismiss")))
+                            for f in fields if f.get("wpi_action",{}).get("value") in ("read","dismiss")))
         require(all(v and len(v)<=64 and re.fullmatch(r"[A-Za-z0-9_-]+",v) for _,v in alerts)
-                and len(alerts)<=200,"Unexpected retained inbox controls.")
+                and len(alerts)<=200 and len(set(alerts))==len(alerts)
+                and all(("dismiss",v) in alerts for action,v in alerts if action=="read"),
+                "Unexpected retained inbox controls.")
         empty=b"No notifications yet." in raw
         require(not empty or not alerts,"Inconsistent retained inbox state.")
-        snapshot=(intervals,empty,alerts)
+        snapshot=(preferences,mail,severity,empty,alerts)
         baseline=getattr(self,"automation_baseline",None)
         if baseline is None:
+            if not capture_existing:
+                require(not any(enabled for _,_,enabled in preferences) and not mail,
+                        "New or previously unobserved Automation state is unexpectedly enabled.")
             self.automation_baseline=snapshot
         else:
-            require(snapshot==baseline,"Saved disabled schedule preferences or visible inbox state changed; do not overwrite.")
-        custom=sum(hours!=24 for _,hours in intervals)
-        print("PASS: three schedules disabled, email consent unchecked; valid saved intervals (%d non-default), retained inbox state %s; GET only." % (custom,"empty" if empty else "present"),flush=True)
+            if snapshot[:3]!=baseline[:3]:
+                raise AutomationPreservationStop("Saved scheduling, email or notification preferences changed; no settings will be overwritten.")
+            # Existing native schedules may append alerts normally. Never infer
+            # data loss from additions, but do not claim preservation if a
+            # previously visible alert disappeared or its read controls changed.
+            old_ids={v for _,v in baseline[4]}
+            if {pair for pair in alerts if pair[1] in old_ids}!=set(baseline[4]) or (not baseline[3] and empty):
+                raise AutomationPreservationStop("Previously visible inbox state changed; do not overwrite or replay.")
+        custom=sum(hours!=24 for _,hours,_ in preferences)
+        count=sum(enabled for _,_,enabled in preferences)
+        print("PASS: three valid saved schedule profiles (%d enabled, %d non-default intervals); email digest %s; notification preference confirmed; GET only." % (count,custom,"enabled" if mail else "disabled"),flush=True)
         if baseline is not None:
-            print("PASS: pre/post disabled interval preferences and visible inbox state unchanged.",flush=True)
+            print("PASS: saved schedule, email and notification preferences and prior visible inbox controls unchanged; no Automation action submitted.",flush=True)
 
     def verify_function_report(self):
         html=self.request("/wp-admin/admin.php?page=wp-internals&wpi_view=core&wpi_category=core.audit_functionality&wpi_detail=functions")
@@ -656,7 +694,7 @@ def main():
     if previous:
         old, old_assets = recovery[previous]
         if current["active"]:
-            c.verify(old_assets, previous)
+            c.verify(old_assets, previous, capture_existing=True)
         print("Previous known development archive retained for recovery; not a full server backup.", flush=True)
     attempted = False
     try:
@@ -669,12 +707,17 @@ def main():
         if not after["active"]:
             attempted = True
         after = c.activate(after)
-        c.verify(assets, TARGET)
+        c.verify(assets, TARGET, capture_existing=bool(current and current["active"] and not previous))
+    except AutomationPreservationStop:
+        print("Automation preservation not confirmed; stopping without resaving settings, reactivating or automatic rollback. Inspect demo state.",flush=True)
+        raise
     except Stop:
         if attempted:
             print("Deployment verification failed after a possible site change; checking recovery.", flush=True)
             try:
                 now = c.plugin_state()
+                if previous and current["active"] and getattr(c,"automation_baseline",None) is not None and (not now or not now["active"]):
+                    raise AutomationPreservationStop("Cannot safely recover through activation; inspect demo manually.")
                 if previous and now and now["version"] == TARGET:
                     restored = c.install(previous, old, now)
                     if current["active"]:

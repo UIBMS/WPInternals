@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import unittest
-from deploy import Client, Page, Stop, state, upload_form, overwrite_link, action_link, multipart, url, PLUGIN
+from deploy import Client, Page, Stop, AutomationPreservationStop, state, upload_form, overwrite_link, action_link, multipart, url, PLUGIN
 class Contract(unittest.TestCase):
     def test_login_classification(self):
         self.assertEqual(Client.login_result(b'<div id="login_error">The password you entered is incorrect.</div>'),"password rejected")
@@ -87,17 +87,22 @@ class Contract(unittest.TestCase):
     def test_automation_saved_preferences_and_inbox_preserved(self):
         def form(action,fields):
             return '<form method="post"><input name="action" value="wpi_automation"><input name="wpi_action" value="'+action+'">'+fields+'</form>'
-        def schedules(hours=(6,24,168),enabled=False):
+        def schedules(hours=(6,24,168),enabled=("wordpress",),broken=False):
             rows=[]
             for key,interval in zip(("wordpress","database","php"),hours):
-                rows.append(form("save_profile",'<input name="wpi_profile" value="'+key+'"><input name="wpi_enabled" type="checkbox" value="1"'+(" checked" if enabled else "")+'><input name="wpi_hours" type="number" value="'+str(interval)+'">'))
+                identity='<input name="wpi_profile" value="'+key+'">'
+                rows.append(form("save_profile",identity+'<input name="wpi_enabled" type="checkbox" value="1"'+(" checked" if key in enabled else "")+'><input name="wpi_hours" type="number" value="'+str(interval)+'">'))
+                if key in enabled and not broken:
+                    rows.append(form("disable_profile",identity+'<input name="wpi_hours" value="'+str(interval)+'">'))
             return ('<section id="wpi-automation"><h2 id="wpi-automation-heading"></h2>'+''.join(rows)+'</section>').encode()
-        def notifications(mail=False,alert="42"):
-            h='<section id="wpi-automation">'+form("enable_mail",'<input name="wpi_consent" type="checkbox" value="1"'+(" checked" if mail else "")+'>')
-            if alert:
-                h+=form("read",'<input name="wpi_alert" value="'+alert+'">')+form("dismiss",'<input name="wpi_alert" value="'+alert+'">')
-            else:
-                h+='<p>No notifications yet.</p>'
+        def notifications(mail=True,severity="critical",alerts=("42",),unread=True,checked=False):
+            h='<section id="wpi-automation">'+form("enable_mail",'<input name="wpi_consent" type="checkbox" value="1"'+(" checked" if checked else "")+'>')
+            if mail:h+=form("disable_mail","")
+            h+=form("severity",''.join('<input name="wpi_severity" type="radio" value="'+v+'"'+(" checked" if severity==v else "")+'>' for v in ("warning","critical")))
+            for alert in alerts:
+                if unread:h+=form("read",'<input name="wpi_alert" value="'+alert+'">')
+                h+=form("dismiss",'<input name="wpi_alert" value="'+alert+'">')
+            if not alerts:h+='<p>No notifications yet.</p>'
             return (h+'</section>').encode()
         client=Client()
         calls=[]
@@ -107,27 +112,54 @@ class Contract(unittest.TestCase):
             calls.append(target)
             return n if "wpi_tab=notifications" in target else s
         client.request=read
-        client.verify_automation_defaults("0.0.37")
+        client.verify_automation_defaults("0.0.37",capture_existing=True)
         client.verify_automation_defaults("0.0.37")
         self.assertEqual(len(calls),4)
-        s=schedules((7,24,168))
-        with self.assertRaisesRegex(Stop,"preferences or visible inbox state changed"):
-            client.verify_automation_defaults("0.0.37")
+        n=notifications(alerts=("42","43"))
+        client.verify_automation_defaults("0.0.37") # new alert from existing native work
+        for changed in (schedules((7,24,168)),schedules(enabled=()),schedules(enabled=("database",))):
+            s=changed
+            with self.assertRaisesRegex(AutomationPreservationStop,"preferences changed"):
+                client.verify_automation_defaults("0.0.37")
         s=schedules((0,24,168))
         with self.assertRaisesRegex(Stop,"preference shape"):
             client.verify_automation_defaults("0.0.37")
-        s=schedules(enabled=True)
-        with self.assertRaisesRegex(Stop,"existing schedule is enabled"):
+        s=schedules(broken=True)
+        with self.assertRaisesRegex(Stop,"Inconsistent saved scheduling"):
             client.verify_automation_defaults("0.0.37")
         s=schedules()
-        n=notifications(mail=True)
-        with self.assertRaisesRegex(Stop,"email digest consent enabled"):
+        for changed in (notifications(mail=False),notifications(severity="warning")):
+            n=changed
+            with self.assertRaisesRegex(AutomationPreservationStop,"preferences changed"):
+                client.verify_automation_defaults("0.0.37")
+        for changed in (notifications(alerts=("43",)),notifications(alerts=()),notifications(unread=False)):
+            n=changed
+            with self.assertRaisesRegex(AutomationPreservationStop,"inbox state changed"):
+                client.verify_automation_defaults("0.0.37")
+        n=notifications(checked=True)
+        with self.assertRaisesRegex(Stop,"consent control"):
             client.verify_automation_defaults("0.0.37")
-        n=notifications(alert="43")
-        with self.assertRaisesRegex(Stop,"preferences or visible inbox state changed"):
+        n=notifications(severity="invalid")
+        with self.assertRaisesRegex(Stop,"severity preference"):
             client.verify_automation_defaults("0.0.37")
-        n=notifications(alert="")
-        with self.assertRaisesRegex(Stop,"preferences or visible inbox state changed"):
-            client.verify_automation_defaults("0.0.37")
+        fresh=Client()
+        fresh.request=read
+        s,n=schedules(),notifications()
+        with self.assertRaisesRegex(Stop,"unexpectedly enabled"):
+            fresh.verify_automation_defaults("0.0.37")
+        s,n=schedules(enabled=()),notifications(mail=False,severity="warning",alerts=())
+        fresh.verify_automation_defaults("0.0.37")
+        fresh.verify_automation_defaults("0.0.37")
+
+    def test_preserving_active_plugin_never_reactivates(self):
+        client=Client()
+        client.automation_baseline=((),False,"warning",True,())
+        client.request=lambda *args,**kwargs:self.fail("Unexpected activation request")
+        with self.assertRaisesRegex(AutomationPreservationStop,"reactivation would revoke"):
+            client.activate({"active":False,"version":"0.0.39","links":[]})
+        current={"active":True,"version":"0.0.39","links":[]}
+        client.plugin_state=lambda:current
+        self.assertEqual(client.activate(current),current)
+
 if __name__ == "__main__":
     unittest.main()

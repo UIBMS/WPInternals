@@ -104,5 +104,18 @@ phase rollback
 wp_test plugin install "$archive" --force
 wp_test plugin is-active wp-internals
 phase rollback
+# Separately prove the actual native ZIP overwrite path preserves existing
+# enabled grants; keep the prior disabled rollback coverage above unchanged.
+wp_test plugin install "$baseline" --force
+[[ "$(wp_test plugin get wp-internals --field=version)" == 0.0.38 ]]
+wp_test eval-file "$root/tests/deploy-automation-wordpress.php" seed
+wp_test eval-file "$root/tests/deploy-automation-wordpress.php" overwrite "$archive"
+[[ "$(wp_test plugin get wp-internals --field=version)" == "$(bash "$root/scripts/version.sh")" ]]
+wp_test eval-file "$root/tests/deploy-automation-wordpress.php" check
+wp_test eval-file "$root/tests/deploy-automation-wordpress.php" overwrite "$baseline"
+[[ "$(wp_test plugin get wp-internals --field=version)" == 0.0.38 ]]
+wp_test eval-file "$root/tests/deploy-automation-wordpress.php" check
+wp_test eval-file "$root/tests/deploy-automation-wordpress.php" overwrite "$archive"
+wp_test eval-file "$root/tests/deploy-automation-wordpress.php" check
 (cd "$site" && sha256sum --quiet -c /opt/uibms/wordpress.SHA256SUMS)
 echo "PASS: DIA-06 exact prior release, native HTTP permission and POST, read-only History, rollback and frontend parity."
