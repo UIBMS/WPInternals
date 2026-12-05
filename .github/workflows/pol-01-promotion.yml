@@ -21,7 +21,7 @@ jobs:
         run: |
           set -euo pipefail
           source_commit=30fd58027576aedfc264e89c7c6b71f1432d42d6
-          candidate_main=cbb77c389695d1f85fa57baab01bff96fe4fb57b
+          candidate_main=8426877b29116e0e21a02c0bef75f1390cae22e0
           tree="$(git rev-parse "$source_commit:wp-internals")"
           test "$(git rev-parse "$candidate_main:wp-internals")" = "$tree"
           test "$(git rev-parse HEAD:wp-internals)" = "$tree"
