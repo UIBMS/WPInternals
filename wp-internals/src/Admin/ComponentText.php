@@ -5,7 +5,7 @@ if(!defined('ABSPATH'))exit;
 final class ComponentText
 {
     const TITLES=array('components.plugins'=>'Plugins','components.special'=>'Must-use & drop-ins','components.themes'=>'Themes',
-        'components.requirements'=>'Compatibility','components.dependencies'=>'Dependencies','components.updates'=>'Updates',
+        'components.requirements'=>'Compatibility','components.dependencies'=>'Dependencies','components.vulnerabilities'=>'Vulnerabilities','components.updates'=>'Updates',
         'components.files'=>'File inventory','components.ownership'=>'Ownership');
     public static function title(string $id): string {return __(self::TITLES[$id]??'Component diagnostics','wp-internals');}
     public static function description(array $f): string

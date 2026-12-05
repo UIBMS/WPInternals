@@ -248,6 +248,22 @@ final class ComponentInventory
         }
         return array_values($rows);
     }
+    /** Revalidate one retained metadata identity without traversing its directory.
+     * Only the recorded header is read; no vendor code is loaded. */
+    public function verifyHeader(array $row): bool
+    {
+        $kind=$row['kind']??'';$id=$row['id']??'';
+        if(!in_array($kind,array('plugin','theme'),true)||!is_string($id)||!FS::relative($id)||!self::stable($row['version']??null)||($row['state']??'')==='missing_reference')return false;
+        $matches=0;$file=$kind==='theme'?$id.'/style.css':$id;
+        foreach(self::roots($kind) as $root){
+            // Missing roots are not matches; a present but unsafe candidate is not verified.
+            if(@lstat($root.'/'.$file)===false)continue;
+            $fresh=$this->header($root,$id,$kind);
+            if($fresh===null||$fresh['name']!==$row['name']||$fresh['version']!==$row['version'])return false;
+            ++$matches;
+        }
+        return $matches===1&&$this->complete();
+    }
     /** Match a retained identity to a fresh native header; never use a request path. */
     public function resolve(array $row): ?array
     {
