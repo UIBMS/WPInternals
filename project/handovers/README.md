@@ -4,6 +4,7 @@
 
 | Date (UTC) | Batch | Record |
 |---|---|---|
+| 2026-12-05 | POL-01 | [PHP unified dashboard — Option A](POL-01-2026-12-05.md) |
 | 2026-12-05 | DOC-001 | [Project knowledge and handover consolidation](DOC-001-2026-12-05.md) |
 | 2026-12-05 | UI-025 | [Infrastructure-style component inventory](UI-025-component-disclosures-2026-12-05.md) |
 | 2026-12-05 | UI-024 | [Compact grouped primary navigation](UI-024-compact-header-2026-12-05.md) |

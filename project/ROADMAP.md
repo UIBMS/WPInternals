@@ -11,7 +11,7 @@ First public alpha target: 0.1.0; development begins at 0.0.1. Original DIA-00�
 | DIA-04 | MySQL/MariaDB Diagnostics | Metadata, autoload size, options, transients, revisions; bounded SQL, prefix and privilege safety | [Completed](handovers/DIA-04-2026-12-03.md) |
 | DIA-05 | PHP Diagnostics and Upgrade Advisor | PHP/DB/WP version lifecycle, compatibility and staged upgrade guidance | [Completed](handovers/DIA-05-consolidation-2026-12-04.md) |
 | DIA-06 | Theme and plugin diagnostics | Bounded inventory, native update preferences and confirmed updates, grouped navigation, manual component advisories, safe attribution, responsive presentation and asynchronous administration | [Completed](handovers/DIA-06-completion-2026-12-05.md) |
-| DIA-07 | Frontend diagnostics | Selected-page HTML/CSS/JS and dependencies, size and source scope; no global buffering | Next — scope approval required |
+| DIA-07 | Frontend diagnostics | Selected-page HTML/CSS/JS and dependencies, size and source scope; no global buffering | Next original milestone — deferred during polish; scope approval required |
 | DIA-08 | WordPress Optimizer | Opt-in native hooks, conflict detection, individual reversible controls and comparison tests | Not started |
 | DIA-09 | Safe remediation engine | Preview, permissions, authorization, safeguards, bounded execution, verify, audit | Not started |
 | DIA-10 | Diagnostic reports | Plain-language explanations, technical evidence, export and recent results | Not started |
@@ -33,6 +33,10 @@ These are not additional original DIA milestones. Completion evidence is in the 
 | UI-015–025 | Readable summary/evidence, scoped geometry, available-first presentation, responsive native semantics, asynchronous navigation and compact grouped administration | [Handover index](handovers/README.md), [UI-025](../docs/UI-025-component-disclosures.md) |
 
 Approved deployment behavior: preserve existing authorized Automation during in-place replacement; new installations opt in. See [CI policy](CI-POLICY.md). UI-025 replaces the Design C multi-column inventory layout for Plugins and Themes only, preserving other report layouts. See [scope](../docs/UI-025-component-disclosures.md). No new diagnostics or repair approval implied.
+
+## Product polish before DIA-07
+
+The owner directed review and polishing of existing functionality before adding new feature categories. Start with PHP. [POL-01](handovers/POL-01-2026-12-05.md) records the approved Option A unified dashboard and exact visual reference. The performance sampling implementation is functional work, not a presentation-only exemption; existing product requirements and all applicable validation gates remain in force. No new active live tests are authorized by design selection. Original milestone count remains 7/12; do not begin DIA-07 until the owner is satisfied with consolidation and approves its detailed scope.
 
 ## Scope discipline
 
