@@ -17,7 +17,7 @@
     const header=root.querySelector(':scope > .wpi-header'),footer=root.querySelector(':scope > .wpi-footer');
     if(!header||!footer)return;
     header.after(status);
-    let readController=null,sequence=0,write=false,queuedPop=null,dispose=null,mountGeneration=0;
+    let readController=null,sequence=0,write=false,moving=false,queuedPop=null,dispose=null,mountGeneration=0;
     let committed=new URL(location.href);
     const maxBody=16*1024*1024;
     function route(value){
@@ -52,17 +52,19 @@
     function options(method,body,signal){
         return {method,body,signal,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'X-WPI-Navigation':'1','X-WPI-Nav-Nonce':root.dataset.wpiNavNonce,'Accept':'application/json'}};
     }
-    function parse(html){
+    function parse(html,url){
         if(typeof html!=='string'||html.length>8388608)throw Error('markup');
         const doc=new DOMParser().parseFromString(html,'text/html');
         const next=doc.querySelector('#wpi-dashboard');
         if(doc.querySelectorAll('#wpi-dashboard').length!==1||!next||next.dataset.wpiVersion!==root.dataset.wpiVersion||!views.has(next.dataset.wpiView)||!next.dataset.wpiNavNonce||!next.querySelector(':scope > .wpi-header')||!next.querySelector(':scope > .wpi-footer')||next.querySelector('script,iframe,object,embed,base,meta[http-equiv]'))throw Error('fragment');
+        const expected=url.searchParams.get('wpi_view')||'overview';
+        if(next.dataset.wpiView!==(expected==='automation'?'settings':expected))throw Error('wrong view');
         return doc;
     }
     async function read(url,signal){
         const u=route(url);if(!u)throw Error('route');
         const response=await fetch(u.href,options('GET',undefined,signal));
-        return parse((await envelope(response)).html);
+        return parse((await envelope(response)).html,u);
     }
     function moduleKey(){
         if(root.dataset.wpiView==='core'&&root.querySelector('#wpi-core-mode'))return 'core';
@@ -101,26 +103,32 @@
         const next=doc.querySelector('#wpi-dashboard'),newView=next.dataset.wpiView;
         const oldView=root.dataset.wpiView,scroll=window.scrollY,active=document.activeElement;
         const href=active&&active.closest&&active.closest('a[href]')?.getAttribute('href');
+        const label=active?.getAttribute?.('aria-label'),activeId=active?.id;
+        const sameSection=oldView===newView&&['wpi_category','wpi_settings_category','wpi_tab'].every(k=>url.searchParams.get(k)===committed.searchParams.get(k));
+        const openDetails=new Set(sameSection?[...root.querySelectorAll('details[open]')].map(e=>e.id||e.querySelector(':scope > summary')?.getAttribute('aria-label')).filter(Boolean):[]);
         const children=[...next.children].filter(e=>!e.matches('.wpi-header,.wpi-footer')).map(e=>document.importNode(e,true));
         const activeNav=next.querySelector('.wpi-nav a[aria-current="page"]')?.getAttribute('href');
         if(!activeNav)throw Error('navigation state');
         unmount();
         for(const child of [...root.children])if(child!==header&&child!==footer&&child!==status)child.remove();
         footer.before(...children);
+        for(const e of root.querySelectorAll('details'))if(openDetails.has(e.id||e.querySelector(':scope > summary')?.getAttribute('aria-label')))e.open=true;
         root.dataset.wpiView=newView;root.dataset.wpiNavNonce=next.dataset.wpiNavNonce;
         for(const a of header.querySelectorAll('.wpi-nav a')){if(a.getAttribute('href')===activeNav)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
         if(mode==='push'&&url.href!==location.href)history.pushState(null,'',url.href);
         if(mode==='replace'&&url.href!==location.href)history.replaceState(null,'',url.href);
         committed=new URL(location.href);
         const link=href&&[...root.querySelectorAll('a[href]')].find(a=>a.getAttribute('href')===href);
+        const restored=sameSection&&((activeId&&document.getElementById(activeId))||(label&&[...root.querySelectorAll('[aria-label]')].find(e=>e.getAttribute('aria-label')===label&&e.tagName===active.tagName)));
         if(link)link.focus({preventScroll:true});
+        else if(restored)restored.focus({preventScroll:true});
         else if(!header.contains(active)&&!footer.contains(active)){
             const heading=children.flatMap(e=>[...(e.matches('h2,h3')?[e]:[]),...e.querySelectorAll('h2,h3')]).find(e=>e.getClientRects().length);
             if(heading){heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true});}
         }
         if(oldView===newView||mode==='pop')window.scrollTo(0,scroll);
         else if(!header.contains(active))header.scrollIntoView({block:'nearest'});
-        mount();
+        moving=false;mount();
         // Core may consume a one-use explicit start marker from this URL.
         committed=new URL(location.href);
     }
@@ -130,7 +138,7 @@
         cancelRead();
         const generation=sequence,controller=new AbortController();readController=controller;
         const timeout=setTimeout(()=>controller.abort(),30000);
-        busy(true);message('Loading…');
+        moving=true;busy(true);message('Loading…');
         try{
             const doc=await read(u,controller.signal);
             if(generation!==sequence||write)return false;
@@ -140,7 +148,7 @@
             return false;
         }finally{
             clearTimeout(timeout);
-            if(generation===sequence){readController=null;busy(false);}
+            if(generation===sequence){readController=null;moving=false;busy(false);}
         }
     }
     function fields(form,submitter){
@@ -151,7 +159,7 @@
     }
     async function send(form,url,data,direct){
         if(write)return;
-        cancelRead();write=true;busy(true);
+        cancelRead();write=true;moving=true;busy(true);
         // Only the operation actually submitted is run. Never re-submit after
         // timeout, network failure or an unconfirmed response.
         const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),180000);
@@ -161,14 +169,14 @@
             const result=await envelope(response);
             if(queuedPop)return;
             let target,doc;
-            if(direct){target=route(url);doc=parse(result.html);}
+            if(direct){target=route(url);doc=parse(result.html,target);}
             else{target=route(result.location);if(!target)throw Error('destination');doc=await read(target,controller.signal);}
             if(queuedPop)return;
             commit(doc,target,'push');message('');
         }catch(_){
             message('The result could not be confirmed. Review the current records before retrying; the action will not be repeated automatically.',route(committed));
         }finally{
-            clearTimeout(timeout);write=false;busy(false);
+            clearTimeout(timeout);write=false;moving=false;busy(false);
             if(queuedPop){const target=queuedPop;queuedPop=null;navigate(target,'pop');}
         }
     }
@@ -181,6 +189,11 @@
         if(write){message('An operation is in progress.');return;}
         navigate(u);
     });
+    // Capture before the specialized form listeners: no second explicit
+    // operation can start against a view already being replaced.
+    root.addEventListener('submit',event=>{
+        if(write||moving){event.preventDefault();event.stopImmediatePropagation();}
+    },true);
     root.addEventListener('submit',event=>{
         if(event.defaultPrevented)return; // Specialized module already owns it.
         const form=event.target,submitter=event.submitter;
@@ -213,7 +226,7 @@
         if(write){queuedPop=u;return;}
         navigate(u,'pop');
     });
-    window.wpiNavigation={register:(key,factory)=>{if(Object.hasOwnProperty.call(files,key)&&typeof factory==='function')registry.set(key,factory);},read,
+    window.wpiNavigation={register:(key,factory)=>{if(Object.prototype.hasOwnProperty.call(files,key)&&typeof factory==='function')registry.set(key,factory);},read,leaving:()=>moving,
         refresh:()=>{if(!write&&!readController)return navigate(location.href,'replace');return Promise.resolve(false);}};
     // Static conditional scripts execute before DOMContentLoaded. A direct
     // fixture/native page without this layer still runs its original controller.

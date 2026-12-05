@@ -1,6 +1,7 @@
 <?php
 namespace UIBMS\WPInternals\Admin;
 if(!defined('ABSPATH'))exit;
+require_once __DIR__.'/Menu.php';
 
 /** Native authenticated screen fragments and existing action completion.
  * No general AJAX router, new diagnostic action or frontend bootstrap. */

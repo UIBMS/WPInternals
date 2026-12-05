@@ -156,6 +156,7 @@ function wpiInitInfrastructure() {
     async function run(manual){
         clear();
         if(stopped||request||document.hidden||(!manual&&!toggle.checked))return;
+        if(window.wpiNavigation?.leaving()){schedule();return;}
         const panes=document.getElementById('wpi-infra-panes');
         if(!panes){toggle.checked=false;normalStatus();return;}
         // Preserve focused controls while the user is interacting with a detail card.
@@ -176,7 +177,7 @@ function wpiInitInfrastructure() {
             if(!result.ok)throw Error('request rejected');
             const envelope=JSON.parse(await boundedText(result)), fresh=envelope.data;
             if(!envelope.success||!fresh||fresh.mode!==mode||typeof fresh.time!=='string'||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC$/.test(fresh.time))throw Error('unexpected snapshot');
-            if(stopped)return;
+            if(stopped||window.wpiNavigation?.leaving())return;
             if(mode==='fast')mergeFast(fresh);else mergeFull(fresh,mode);
             document.getElementById('wpi-infra-fast-time').textContent='Live compute sample: '+fresh.time;
             observed(fresh.sample);history();

@@ -79,6 +79,7 @@ function wpiInitCoreSession() {
     let action;
     try{action=new URL(endpoint,location.href);}catch(_){return;}
     if(action.origin!==location.origin||!['https:','http:'].includes(action.protocol))return;
+    const leaving=()=>window.wpiNavigation?.leaving()===true;
     let disposed=false,refreshAbort=null,running=false,inFlight=false,generation=0,lastStage=Number(panel.querySelector('[data-core-field="completed_stages"]')?.textContent)||0;
     let nextAt=Date.now()+Math.max(0,Math.min(6,Number(panel.dataset.waitSeconds)||0))*1000;
     let cooldownTimer;
@@ -126,7 +127,7 @@ function wpiInitCoreSession() {
                 if(!r.ok)return;
                 doc=new DOMParser().parseFromString(await r.text(),'text/html');
             }
-            if(disposed||!panel.isConnected)return;
+            if(disposed||leaving()||!panel.isConnected)return;
             const current=document.querySelector('#wpi-diagnostic-workspace'),next=doc.querySelector('#wpi-diagnostic-workspace');
             if(current&&next){
                 const selected=current.querySelector('.wpi-diagnostic-choice:checked')?.id;
@@ -153,7 +154,7 @@ function wpiInitCoreSession() {
         return status.dataset.error;
     };
     const step=async()=>{
-        if(disposed||!panel.isConnected)return false;
+        if(disposed||leaving()||!panel.isConnected)return false;
         inFlight=true;controls();status.textContent=status.dataset.running;
         const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),35000);
         try{
@@ -161,6 +162,7 @@ function wpiInitCoreSession() {
             const response=await fetch(action.href,{method:'POST',body:fields,credentials:'same-origin',cache:'no-store',redirect:'error',signal:abort.signal});
             let body;try{body=await response.json();}catch(_){}
             if(disposed||!panel.isConnected)return false;
+            if(leaving()){stop();return false;}
             if(!response.ok||!body||body.success!==true||!body.data||!body.data.session){
                 running=false;status.textContent=failure(response,body);return false;
             }
@@ -180,11 +182,11 @@ function wpiInitCoreSession() {
         }finally{clearTimeout(timeout);inFlight=false;if(!disposed)controls();}
     };
     const run=async()=>{
-        if(disposed||running||inFlight||document.visibilityState!=='visible')return;
+        if(disposed||leaving()||running||inFlight||document.visibilityState!=='visible')return;
         running=true;const token=++generation;controls();
         while(running&&token===generation&&document.visibilityState==='visible'){
             if(remaining()>0){status.textContent=status.dataset.waiting||status.dataset.running;await wait(remaining()+20);}
-            if(!running||token!==generation||document.visibilityState!=='visible')break;
+            if(leaving()||!running||token!==generation||document.visibilityState!=='visible')break;
             if(!await step())return;
             if(running&&token===generation&&remaining()===0)await wait(150);
         }

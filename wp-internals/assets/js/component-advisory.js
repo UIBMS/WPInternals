@@ -35,7 +35,7 @@ function wpiInitComponentAdvisory() {
         hidden = false; setBusy(true);
         try {
             for (var i = 0; i < tokens.length; i++) {
-                if (disposed || hidden || document.hidden || !form.isConnected) { message = 'Page hidden; no further checks requested.'; break; }
+                if (disposed || hidden || document.hidden || !form.isConnected || window.wpiNavigation?.leaving()) { message = 'Page hidden or changing; no further checks requested.'; break; }
                 data.set('wpi_targets[]', tokens[i]);
                 status.textContent = 'Checking ' + (i + 1) + ' of ' + tokens.length + '…';
                 var response = await fetch(endpoint.href, {method:'POST', body:data, credentials:'same-origin', redirect:'error', cache:'no-store'});
