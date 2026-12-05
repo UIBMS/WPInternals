@@ -1,15 +1,14 @@
 /* Manual, visible-page-only continuation of explicit component advisory selection. */
-(function () {
+function wpiInitComponentAdvisory() {
     'use strict';
     var form = document.querySelector('[data-wpi-advisory-batch]');
     if (!form || !window.fetch || !window.FormData) return;
     var status = form.querySelector('[data-wpi-progress]');
     var buttons = Array.from(form.querySelectorAll('button[type="submit"]'));
     var batch = Array.from(form.querySelectorAll('[data-wpi-batch]'));
-    var running = false, hidden = false;
-    document.addEventListener('visibilitychange', function () {
-        if (document.hidden && running) hidden = true;
-    });
+    var running = false, hidden = false, disposed = false;
+    function onVisibility() { if (document.hidden && running) hidden = true; }
+    document.addEventListener('visibilitychange',onVisibility);
     function setBusy(value) {
         running = value;
         buttons.forEach(function (b) { b.disabled = value; });
@@ -36,12 +35,13 @@
         hidden = false; setBusy(true);
         try {
             for (var i = 0; i < tokens.length; i++) {
-                if (hidden || document.hidden) { message = 'Page hidden; no further checks requested.'; break; }
+                if (disposed || hidden || document.hidden || !form.isConnected) { message = 'Page hidden; no further checks requested.'; break; }
                 data.set('wpi_targets[]', tokens[i]);
                 status.textContent = 'Checking ' + (i + 1) + ' of ' + tokens.length + '…';
                 var response = await fetch(endpoint.href, {method:'POST', body:data, credentials:'same-origin', redirect:'error', cache:'no-store'});
                 if (!response.ok) throw new Error('HTTP');
                 var result = await response.json();
+                if(disposed||!form.isConnected)break;
                 if (!result || ['saved','cached'].indexOf(result.state) === -1) {
                     message = result && typeof result.message === 'string' ? result.message : 'Check not confirmed.';
                     break;
@@ -52,8 +52,12 @@
         } catch (error) { message = 'Request interrupted or not confirmed; no further checks requested.'; }
         finally {
             setBusy(false);
+            if(disposed||!form.isConnected)return;
             status.textContent = done + ' of ' + tokens.length + ' checked or reused. ' + (message || 'Complete.') + ' Reload to review retained results.';
             var reload = document.createElement('a'); reload.href = window.location.href; reload.textContent = ' Reload results'; status.appendChild(reload);
         }
     });
-}());
+    return ()=>{disposed=true;hidden=true;document.removeEventListener('visibilitychange',onVisibility);};
+}
+if(window.wpiNavigation)window.wpiNavigation.register('advisory',wpiInitComponentAdvisory);
+else wpiInitComponentAdvisory();

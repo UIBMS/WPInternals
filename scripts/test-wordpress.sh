@@ -84,9 +84,21 @@ framework_line="$(grep -nE "id=['\"]wp-internals-uibms-css['\"]" "$work/admin.ht
 custom_line="$(grep -nE "id=['\"]wp-internals-custom-css['\"]" "$work/admin.html" | head -n 1 | cut -d: -f1)"
 admin_line="$(grep -nE "id=['\"]wp-internals-admin-css['\"]" "$work/admin.html" | head -n 1 | cut -d: -f1)"
 [[ "$framework_line" -lt "$custom_line" && "$custom_line" -lt "$admin_line" ]]
-if grep -Eiq '<script[^>]+(wp-internals/|wp-internals[^>]*\.js)' "$work/admin.html"; then
-  echo 'FAIL: unexpected plugin JavaScript.' >&2; exit 1
+grep -Fq 'wp-internals-navigation-js' "$work/admin.html"
+if grep -Eiq '<script[^>]+wp-internals/assets/js/(core-scan|infrastructure|component-advisory)\.js' "$work/admin.html"; then
+    echo "FAIL: unrelated module scripts loaded on Overview" >&2; exit 1
 fi
+# Authenticated read-only native screen fragments; no full WP admin chrome.
+nav_nonce="$(python3 -c 'import re,sys; print(re.search(r"""data-wpi-nav-nonce="([^"]+)" """.strip(),open(sys.argv[1]).read()).group(1))' "$work/admin.html")"
+for view in overview core database runtime components health site_info infrastructure findings settings; do
+    curl -fsS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-Navigation: 1' -H "X-WPI-Nav-Nonce: $nav_nonce" "$dashboard&wpi_view=$view" -o "$work/nav-$view.json"
+    python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); h=x["data"]["html"]; assert x["success"] and "id=\"wpi-dashboard\"" in h and "id=\"wpadminbar\"" not in h and "data-wpi-view=\""+sys.argv[2]+"\"" in h' "$work/nav-$view.json" "$view"
+done
+nav_status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-Navigation: 1' -H 'X-WPI-Nav-Nonce: invalid' -o /dev/null -w '%{http_code}' "$dashboard")"
+[[ "$nav_status" == 403 ]]
+nav_status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-Navigation: 1' -H "X-WPI-Nav-Nonce: $nav_nonce" -o /dev/null -w '%{http_code}' --data 'wpi_info_action=refresh' "$dashboard&wpi_view=overview")"
+[[ "$nav_status" == 400 ]]
+
 for asset in uibms.scoped.min.css uibms-custom.css admin.css; do
   curl -fsS --max-time 30 "$WP_TEST_URL/wp-content/plugins/wp-internals/assets/css/$asset" -o "$work/$asset"
   cmp "$root/wp-internals/assets/css/$asset" "$work/$asset"

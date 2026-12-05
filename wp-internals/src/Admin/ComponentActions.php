@@ -209,7 +209,7 @@ final class ComponentActions
         }
         if(!in_array($state,array('saved','requested','restricted','failed','busy','cached','unreachable','rate_limited'),true))$state='restricted';
         if($async&&$op==='advisory'){wp_send_json(array('state'=>$state,'message'=>self::status($state)));return;}
-        wp_safe_redirect(Components::url($id,array('wpi_work_result'=>$state)),303);
-        exit;
+        require_once __DIR__.'/Navigation.php';
+        Navigation::complete(Components::url($id,array('wpi_work_result'=>$state)));
     }
 }
