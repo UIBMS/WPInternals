@@ -16,6 +16,7 @@ final class Dashboard
             'core' => '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>',
             'database' => '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/>',
             'runtime' => '<rect x="6" y="6" width="12" height="12"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/>',
+            'components' => '<path d="M9 3v4m6-4v4M7 7h10v4a5 5 0 0 1-10 0zM12 16v5m-4 0h8"/>',
             'health' => '<path d="M3 12h4l3-7 4 14 3-7h4"/><rect x="2" y="2" width="20" height="20" rx="2"/>',
             'site_info' => '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
             'infrastructure' => '<rect x="3" y="4" width="18" height="7"/><rect x="3" y="13" width="18" height="7"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/>',
@@ -51,6 +52,7 @@ final class Dashboard
 
     private static function group($id)
     {
+        if (strpos($id, 'components.') === 0) { return 'components'; }
         if (strpos($id, 'health.') === 0) { return 'health'; }
         if (strpos($id, 'database.') === 0) { return 'database'; }
         if (strpos($id, 'runtime.') === 0) { return 'runtime'; }
@@ -77,6 +79,7 @@ final class Dashboard
     private static function title($finding)
     {
         $id = $finding['check_id'];
+        if(strpos($id,'components.')===0){require_once __DIR__.'/ComponentText.php';return ComponentText::title($id);}
         if (strpos($id, 'runtime.') === 0) { return RuntimeText::title($id); }
         if (strpos($id, 'health.') === 0) { return HealthText::title($id); }
         return strpos($id, 'database.') === 0 ? DatabaseText::title($id) : CoreText::title($id);
@@ -85,6 +88,7 @@ final class Dashboard
     private static function explanation($finding)
     {
         $id = $finding['check_id'];
+        if(strpos($id,'components.')===0){require_once __DIR__.'/ComponentText.php';return ComponentText::description($finding);}
         $description = strpos($id, 'health.') === 0 ? HealthText::description($finding) : (strpos($id, 'runtime.') === 0 ? RuntimeText::description($finding) : (strpos($id, 'database.') === 0 ? DatabaseText::description($finding) : CoreText::description($finding['code'])));
         if ($description !== '') { return $description; }
         if ($finding['code'] === 'budget_exhausted') { return __('The diagnostic limit was reached before this check could be verified.', 'wp-internals'); }
@@ -303,7 +307,7 @@ final class Dashboard
             'database' => array('title' => __('Database', 'wp-internals'), 'description' => __('Storage, options, transients and revisions.', 'wp-internals'), 'action' => __('Run database checks', 'wp-internals'), 'intro' => __('Understand the database behind your site with bounded, read-only measurements.', 'wp-internals')),
             'runtime' => array('title' => __('PHP', 'wp-internals'), 'description' => __('Runtime settings, extensions and upgrade guidance.', 'wp-internals'), 'action' => __('Run PHP diagnostics', 'wp-internals'), 'intro' => __('Understand your PHP environment and plan safer software upgrades. No configuration is changed.', 'wp-internals')),
         );
-        $navigation = array('overview' => __('Overview', 'wp-internals'), 'core' => $modules['core']['title'], 'database' => $modules['database']['title'], 'runtime' => $modules['runtime']['title'], 'health' => __('Site Health', 'wp-internals'), 'site_info' => __('Site information', 'wp-internals'), 'infrastructure' => __('Infrastructure', 'wp-internals'), 'findings' => __('Findings', 'wp-internals'), 'settings' => __('Settings', 'wp-internals'));
+        $navigation = array('overview' => __('Overview', 'wp-internals'), 'core' => $modules['core']['title'], 'database' => $modules['database']['title'], 'runtime' => $modules['runtime']['title'], 'components' => __('Themes & Plugins','wp-internals'), 'health' => __('Site Health', 'wp-internals'), 'site_info' => __('Site information', 'wp-internals'), 'infrastructure' => __('Infrastructure', 'wp-internals'), 'findings' => __('Findings', 'wp-internals'), 'settings' => __('Settings', 'wp-internals'));
         $requested = $_GET['wpi_view'] ?? 'overview';
         // Compatibility alias for existing bookmarks and earlier mail links.
         if($requested==='automation')$requested='settings';
@@ -316,7 +320,7 @@ final class Dashboard
         }
         // Keep earlier observations accessible even after related native health tests.
         $records = array_values($latest);
-        $groups = array('core' => array(), 'database' => array(), 'runtime' => array(), 'health' => array());
+        $groups = array('core' => array(), 'database' => array(), 'runtime' => array(), 'components'=>array(), 'health' => array());
         $attention = 0;
         foreach ($records as $record) {
             $groups[self::group($record['check_id'])][] = $record;

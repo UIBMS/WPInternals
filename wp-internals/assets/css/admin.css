@@ -1169,3 +1169,13 @@
 #wpi-dashboard .wpi-settings-category-link[aria-current="page"] { background:var(--wpi-subtle); box-shadow:inset 3px 0 0 var(--wpi-ink),var(--wpi-shadow); }
 #wpi-dashboard .wpi-settings-category-link:focus-visible { outline:2px solid var(--wpi-focus); outline-offset:3px; }
 #wpi-dashboard .wpi-settings-automation-pane { min-inline-size:0; }
+
+/* Native component evidence: shared workspace and compact retained detail. */
+#wpi-dashboard .wpi-component-pane { min-inline-size:0; }
+#wpi-dashboard .wpi-component-run { display:grid; justify-items:start; gap:var(--wpi-space); }
+#wpi-dashboard .wpi-component-run label,#wpi-dashboard .wpi-component-filter label { display:grid; gap:calc(var(--wpi-space) / 2); min-inline-size:0; inline-size:100%; }
+#wpi-dashboard .wpi-component-run select,#wpi-dashboard .wpi-component-filter :is(input,select) { max-inline-size:100%; inline-size:100%; min-inline-size:0; }
+#wpi-dashboard .wpi-component-filter { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:var(--wpi-space); align-items:end; }
+#wpi-dashboard .wpi-component-filter button { justify-self:start; }
+#wpi-dashboard .wpi-component-id { display:block; font-weight:400; overflow-wrap:anywhere; }
+#wpi-dashboard .wpi-component-report :is(th,td) { min-inline-size:0; overflow-wrap:anywhere; }
