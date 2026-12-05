@@ -81,7 +81,7 @@ with sync_playwright() as p:
                 assert "48" in page.locator("[data-meter=memory] .meter-value").inner_text()
                 assert "96" in page.locator("[data-meter=opcache] .meter-value").inner_text()
                 if limited:
-                    assert page.locator("[data-meter=workers] .ring-text").inner_text()=="—"
+                    assert page.locator("[data-meter=workers] .ring-text").text_content()=="—"
                     assert page.locator("[data-fact=queue] strong").inner_text()=="Not available"
                 else:
                     assert "4 / 12 busy"==page.locator("[data-meter=workers] .meter-value").inner_text()
@@ -125,7 +125,7 @@ with sync_playwright() as p:
     state["pending"]=next_sample
     page.clock.run_for(31000)
     page.wait_for_function("document.querySelector('[data-fact=rate] strong').textContent==='Not available'")
-    assert page.locator("[data-meter=memory] .ring-text").inner_text()=="—"
+    assert page.locator("[data-meter=memory] .ring-text").text_content()=="—"
     assert "unlimited" in page.locator("[data-meter=memory] .meter-value").inner_text()
     page.locator("#wpi-php-start").click();count=state["requests"]
     page.clock.run_for(61000);assert state["requests"]==count
