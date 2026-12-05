@@ -46,7 +46,16 @@ geometry="""(table) => {
         }
     }
     const w=table.parentElement.clientWidth,root=parseFloat(getComputedStyle(document.documentElement).fontSize);
-    if(rows.length>1&&w>=45*root&&grid.split(' ').length<2)errors.push('wide card grid has only one column');
+    const inventory=table.parentElement.classList.contains('wpi-component-inventory');
+    if(inventory){
+        if(grid.split(' ').length!==1)errors.push('inventory is not a single record list');
+        for(let i=0;i<rows.length;i++){
+            const row=rows[i], detail=row.querySelector('th > details.wpi-component-record-identity');
+            if(!detail||rect(detail.querySelector('summary')).height<43)errors.push('missing native inventory disclosure or target');
+            if(i&&rect(row).top<rect(rows[i-1]).bottom-1)errors.push('inventory rows overlap or form a card mosaic');
+            if(w>=42*root&&row.children.length>=3&&Math.abs(rect(row.children[0]).top-rect(row.children[1]).top)>1)errors.push('wide inventory facts do not share the row');
+        }
+    }else if(rows.length>1&&w>=45*root&&grid.split(' ').length<2)errors.push('wide card grid has only one column');
     return errors;
 }"""
 cases=0
@@ -73,6 +82,18 @@ with sync_playwright() as p:
                     assert not errors,(engine,mode,width,nested,errors)
                     assert table.get_by_role("row").count()==table.locator("tr").count(),(engine,mode,width,"table semantics")
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"),(engine,mode,width,nested)
+                if mode in ("plugins","themes","maintenance","mismatch") and width in (390,1440):
+                    inventory=page.locator(".wpi-component-inventory table").first
+                    detail=inventory.locator("tbody tr th > details.wpi-component-record-identity").first
+                    assert not detail.evaluate("(e)=>e.open")
+                    technical=detail.locator(".wpi-component-record-technical")
+                    assert not technical.is_visible()
+                    detail.locator("summary").click()
+                    assert technical.is_visible() and detail.evaluate("(e)=>e.open")
+                    errors=inventory.evaluate(geometry)
+                    assert not errors,(engine,mode,width,nested,"expanded inventory",errors)
+                    detail.locator("summary").click()
+                    assert not technical.is_visible()
                 if mode=="advisory" and width==390:
                     row=page.get_by_role("row").filter(has_text="Gutenberg Animation Studio")
                     disclosure=row.get_by_text("Technical details",exact=True)
@@ -90,4 +111,4 @@ with sync_playwright() as p:
                 page.close()
                 cases+=1
         browser.close()
-print(f"PASS: {cases} UI-021 component layouts across Chromium, Firefox and WebKit; narrow panes, text geometry, native semantics and intrinsic multi-column cards.")
+print(f"PASS: {cases} UI-021 component layouts across Chromium, Firefox and WebKit; narrow panes, text geometry, native semantics, single-row inventory and intrinsic cards for other reports.")
