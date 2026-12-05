@@ -253,7 +253,7 @@ final class Storage
      * Nonblocking per-site advisory lock. If unsupported or unavailable, do not
      * initialize, execute or write. All writers must use this boundary.
      */
-    public function record(callable $collect,string $historyProducer=''): string
+    public function record(callable $collect,string $historyProducer='',?callable $afterCommit=null,?callable $authorized=null): string
     {
         $previous = $this->db->suppress_errors(true);
         $locked = false;
@@ -266,11 +266,13 @@ final class Storage
                 return (string) $lock === '0' ? 'busy' : 'restricted';
             }
             $locked = true;
+            if ($authorized!==null&&!$authorized()) return 'restricted';
             $this->ensureSchema();
             $results = $collect();
             if (!is_array($results) || !$results || count($results) > Runner::MAX_CHECKS) {
                 throw new \RuntimeException('Invalid result batch');
             }
+            if ($authorized!==null&&!$authorized()) return 'restricted';
             $runId = bin2hex(random_bytes(16));
             $this->query('START TRANSACTION');
             $transaction = true;
@@ -289,6 +291,7 @@ final class Storage
                 if (!$finding instanceof Finding) {
                     throw new \RuntimeException('Invalid finding');
                 }
+                if ($authorized!==null&&!$authorized()) throw new \RuntimeException('Authorization changed');
                 $data = array_merge(array($runId), array_values($finding->data()), array($this->lock));
                 // Guard the write in SQL too: wpdb may reconnect and retry a query.
                 $sql = $this->db->prepare(
@@ -302,6 +305,7 @@ final class Storage
             if ((string) $this->scalar($this->db->prepare('SELECT IS_USED_LOCK(%s) = CONNECTION_ID()', $this->lock)) !== '1') {
                 throw new \RuntimeException('Storage lock lost');
             }
+            if ($authorized!==null&&!$authorized()) throw new \RuntimeException('Authorization changed');
             $this->query('COMMIT');
             $transaction = false;
             $stored = $this->scalar($this->db->prepare(
@@ -309,7 +313,11 @@ final class Storage
             if ((int)$stored !== count($results)) return 'restricted';
             // Primary commit confirmed. Optional companion capture must never
             // turn a successful original write into a failed scan.
-            if ($historySite>0) {
+            if ($afterCommit!==null) {
+                try { if ($authorized===null||$authorized()) $afterCommit($runId,$results); }
+                catch (\Throwable $detailError) { /* Primary commit remains authoritative. */ }
+            }
+            if ($historySite>0 && ($authorized===null||$authorized())) {
                 try {
                     require_once dirname(__DIR__).'/History/Service.php';
                     \UIBMS\WPInternals\History\Service::manual($this->db,$historyPrefix,$historySite,$runId,$historyProducer,$results);

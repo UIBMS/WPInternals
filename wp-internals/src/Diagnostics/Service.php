@@ -28,6 +28,10 @@ final class Service
 
     public static function run(string $group = 'runtime',string $choice='',string $scanId=''): string
     {
+        if (strpos($group,'components.')===0) {
+            require_once __DIR__.'/Components.php';
+            return Components::collect($group,$choice);
+        }
         if (strpos($group,'core_audit_')===0) {
             require_once __DIR__.'/CoreWorkflow.php';
             return CoreWorkflow::run($group,$choice,$scanId);
