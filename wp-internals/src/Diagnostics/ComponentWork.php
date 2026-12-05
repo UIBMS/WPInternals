@@ -44,9 +44,9 @@ final class ComponentWork
     {
         if(!in_array($kind,array('plugin','theme'),true))return null;
         $p=get_site_option('auto_update_'.$kind.'s',array());
-        return is_array($p)&&count($p)<=2000&&array_values($p)===$p&&count(array_filter($p,'is_string'))===count($p)?$p:null;
+        return is_array($p)&&count($p)<=2000&&count(array_filter($p,'is_string'))===count($p)?array_values($p):null;
     }
-    private static function cache(string $kind): ?array
+    public static function cache(string $kind): ?array
     {
         if(!in_array($kind,array('plugin','theme'),true))return null;
         $v=get_site_transient('update_'.$kind.'s');
@@ -135,7 +135,7 @@ final class ComponentWork
         $rows[count($rows)-1]['state']=$state;
         $store->put('maintenance',array('schema'=>1,'rows'=>$rows));
     }
-    private static function fresh(array $row): bool
+    public static function fresh(array $row): bool
     {
         if(!self::validRow($row)||!self::cap($row['kind']))return false;
         return (new ComponentInventory())->verifyHeader($row);
