@@ -20,8 +20,8 @@ jobs:
       - name: Review exact product tree and deterministic ZIP
         run: |
           set -euo pipefail
-          source_commit=9c4b8914237892b9d764e10be8042806cd4a5f11
-          candidate_main=9c4b8914237892b9d764e10be8042806cd4a5f11
+          source_commit=3d428b1281e0af59503cfe17db0e1d22dbf2a538
+          candidate_main=3d428b1281e0af59503cfe17db0e1d22dbf2a538
           tree="$(git rev-parse "$source_commit:wp-internals")"
           test "$(git rev-parse "$candidate_main:wp-internals")" = "$tree"
           test "$(git rev-parse HEAD:wp-internals)" = "$tree"

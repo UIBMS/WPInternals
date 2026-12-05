@@ -93,7 +93,7 @@ nav_nonce="$(sed -nE 's/.*data-wpi-nav-nonce="([^"]+)".*/\1/p' "$work/admin.html
 [[ "$nav_nonce" =~ ^[a-zA-Z0-9]+$ ]]
 for view in overview core database runtime components health site_info infrastructure findings settings; do
     curl -fsS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-Navigation: 1' -H "X-WPI-Nav-Nonce: $nav_nonce" "$dashboard&wpi_view=$view" -o "$work/nav-$view.json"
-    python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); h=x["data"]["html"]; assert x["success"] and "id=\"wpi-dashboard\"" in h and "id=\"wpadminbar\"" not in h and "data-wpi-view=\""+sys.argv[2]+"\"" in h' "$work/nav-$view.json" "$view"
+    php -r '$x=json_decode(file_get_contents($argv[1]),true);$h=$x["data"]["html"]??"";if(($x["success"]??null)!==true||!is_string($h)||strpos($h,"id=\"wpi-dashboard\"")===false||strpos($h,"id=\"wpadminbar\"")!==false||strpos($h,"data-wpi-view=\"".$argv[2]."\"")===false){fwrite(STDERR,"FAIL: fragment ".$argv[2]."\n");exit(1);}' "$work/nav-$view.json" "$view"
 done
 nav_status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-Navigation: 1' -H 'X-WPI-Nav-Nonce: invalid' -o /dev/null -w '%{http_code}' "$dashboard")"
 [[ "$nav_status" == 403 ]]
@@ -140,7 +140,7 @@ status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{htt
 [[ "$status" == 400 ]] || { echo "FAIL: array group status $status" >&2; exit 1; }
 status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-Navigation: 1' -H "X-WPI-Nav-Nonce: $nav_nonce" -o "$work/core-response.json" -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core' "$post")"
 [[ "$status" == 200 ]]
-python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); assert x["success"] and "wpi_view=core&wpi_run=saved" in x["data"]["location"]' "$work/core-response.json"
+php -r '$x=json_decode(file_get_contents($argv[1]),true);if(($x["success"]??null)!==true||strpos($x["data"]["location"]??"","wpi_view=core&wpi_run=saved")===false){fwrite(STDERR,"FAIL: core action envelope\n");exit(1);}' "$work/core-response.json"
 status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -H 'X-WPI-Navigation: 1' -H "X-WPI-Nav-Nonce: $nav_nonce" -o /dev/null -w '%{http_code}' "$dashboard")"
 [[ "$status" == 403 ]]
 curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core" -o "$work/core.html"
