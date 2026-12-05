@@ -19,6 +19,23 @@ BOOTSTRAP={
         "ci/demo/deploy.py","ci/demo/prepare-recovery-043.py","ci/demo/preview-release.json",
     },
 }
+# UI-025: exact approved inventory renderer and meaningful replacement of the
+# former multi-column-card geometry assertion. Full shared CSS browser gate,
+# not the abbreviated header gate. Other PHP, scripts and tests remain full.
+INVENTORY={
+    ("4d5eeda6e9d55752b400c94b33744bc41570df1b","feature/ui-025-component-disclosures"): {
+        "wp-internals/src/Admin/Components.php",
+        "tests/review-components-mobile.py","tests/review-components.py",
+        "ci/consumer/presentation-scope.py",
+    },
+    ("0f358339cc75fcb99fa9649eae21bb33e6314615","demo/ui-025-045"): {
+        "wp-internals/src/Admin/Components.php",
+        "tests/review-components-mobile.py","tests/review-components.py",
+        "ci/consumer/presentation-scope.py",
+        ".github/workflows/ui-025-promotion.yml",".github/workflows/demo-preview.yml",
+        "ci/demo/deploy.py","ci/demo/prepare-recovery-044.py","ci/demo/preview-release.json",
+    },
+}
 def documentation(path):
     return path in {"README.md","AGENTS.md","CONTRIBUTING.md"} or path.endswith(".md") and path.startswith(("project/","docs/"))
 def git(*args):
@@ -43,7 +60,8 @@ def classify(base,branch):
         changed=set(x.decode("utf-8") for x in git("diff","--name-only","--no-renames","-z",base,"HEAD").split(b"\0") if x)
         code={p for p in changed if not documentation(p)}
         bootstrap=BOOTSTRAP.get((base,branch))
-        allowed=CSS|VERSION|(bootstrap or set())
+        inventory=INVENTORY.get((base,branch))
+        allowed=CSS|VERSION|(bootstrap or set())|(inventory or set())
         if not code or not code<=allowed or not (code&CSS):
             return "full"
         if any(not version_only(base,p) for p in code&VERSION):

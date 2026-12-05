@@ -37,9 +37,29 @@ with sync_playwright() as p:
                 assert page.get_by_text("No recorded component observation").is_visible()
             elif mode=="plugins":
                 assert page.locator(".wpi-component-report tbody tr").count()==20
+                inventory=page.locator(".wpi-component-inventory")
+                assert inventory.count()==1 and inventory.locator("tbody tr th > details").count()==20
+                row=inventory.get_by_role("row").filter(has_text="Example component")
+                assert row.count()==1
+                disclosure=row.locator("th > details.wpi-component-record-identity")
+                assert not disclosure.evaluate("(e)=>e.open")
+                disclosure.locator("summary").click()
+                assert disclosure.get_by_text("example/main.php",exact=True).is_visible()
+                assert disclosure.get_by_text("Declared WordPress minimum",exact=True).is_visible()
+                assert disclosure.locator(".wpi-component-record-declarations dd").all_inner_texts()==["6.4","7.4","7.1"]
+                disclosure.locator("summary").click()
+                assert not disclosure.get_by_text("example/main.php",exact=True).is_visible()
                 assert page.get_by_role("link",name="Next page").is_visible()
-                assert page.get_by_role("combobox",name="Activation state").count()==1
+                filter_panel=page.locator("details").filter(has=page.get_by_text("Search and filter",exact=False)).filter(has=page.locator("select[name=wpi_filter]"))
+                assert filter_panel.count()==1 and not filter_panel.evaluate("(e)=>e.open")
+                filter_panel.locator("summary").click()
+                assert page.get_by_role("combobox",name="Activation state").is_visible()
+                assert page.get_by_role("button",name="Filter recorded detail").is_visible()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"), (mode,width,"expanded filters")
+                filter_panel.locator("summary").click()
+                assert not filter_panel.evaluate("(e)=>e.open")
             elif mode=="themes":
+                assert page.locator(".wpi-component-inventory tbody tr th > details.wpi-component-record-identity").count()==2
                 assert page.get_by_text("Active parent",exact=False).count()>=1
                 assert page.get_by_text("Block template observed",exact=False).count()>=1
             elif mode=="special":
