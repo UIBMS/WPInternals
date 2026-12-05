@@ -525,21 +525,44 @@ class Client:
         profiles=[f for f in forms if f.get("wpi_action",{}).get("value")=="save_profile"]
         require(len(profiles)==3 and {f.get("wpi_profile",{}).get("value") for f in profiles}=={"wordpress","database","php"},
                 "Scheduled profiles unavailable.")
-        require(all(f.get("wpi_enabled",{}).get("type")=="checkbox" and "checked" not in f["wpi_enabled"]
-                    and f.get("wpi_hours",{}).get("value")=="24" for f in profiles),
-                "Demo scheduling is not in the authorized opt-out default state.")
-        require(not any(f.get("wpi_action",{}).get("value")=="disable_profile" for f in forms),
-                "Unexpected enabled schedule.")
+        require(all(f.get("wpi_enabled",{}).get("type")=="checkbox"
+                    and f.get("wpi_enabled",{}).get("value")=="1"
+                    and f.get("wpi_hours",{}).get("type")=="number"
+                    and re.fullmatch(r"[1-9][0-9]{0,2}",f.get("wpi_hours",{}).get("value","")) is not None
+                    and 1<=int(f["wpi_hours"]["value"])<=168 for f in profiles),
+                "Demo scheduling preference shape is invalid or unavailable.")
+        require(all("checked" not in f["wpi_enabled"] for f in profiles)
+                and not any(f.get("wpi_action",{}).get("value")=="disable_profile" for f in forms),
+                "An existing schedule is enabled; deployment requires owner resolution, no setting changed.")
+        intervals=tuple(sorted((f["wpi_profile"]["value"],int(f["wpi_hours"]["value"])) for f in profiles))
         raw=self.request(route+"&wpi_tab=notifications")
         page=Page(raw)
         forms=[f["fields"] for f in page.forms if f["fields"].get("action",{}).get("value")=="wpi_automation"]
         enable=[f for f in forms if f.get("wpi_action",{}).get("value")=="enable_mail"]
-        require("wpi-automation" in page.ids and len(enable)==1 and "wpi_consent" in enable[0]
-                and "checked" not in enable[0]["wpi_consent"]
-                and not any(f.get("wpi_action",{}).get("value")=="disable_mail" for f in forms)
-                and b"No notifications yet." in raw,
-                "Demo email opt-out or local inbox default not confirmed.")
-        print("PASS: three schedules disabled, email consent unchecked, empty local inbox; GET only, no schedule or email enabled.",flush=True)
+        require("wpi-automation" in page.ids and len(enable)==1 and enable[0].get("wpi_consent",{}).get("type")=="checkbox"
+                and enable[0]["wpi_consent"].get("value")=="1",
+                "Demo email consent control unavailable.")
+        require("checked" not in enable[0]["wpi_consent"]
+                and not any(f.get("wpi_action",{}).get("value")=="disable_mail" for f in forms),
+                "Existing email digest consent enabled; deployment requires owner resolution, no setting changed.")
+        # Preserve owner-selected disabled intervals and existing inbox state.
+        # Compare only in this process; never print alert identities or raw HTML.
+        alerts=tuple(sorted((f["wpi_action"]["value"],f.get("wpi_alert",{}).get("value",""))
+                            for f in forms if f.get("wpi_action",{}).get("value") in ("read","dismiss")))
+        require(all(v and len(v)<=64 and re.fullmatch(r"[A-Za-z0-9_-]+",v) for _,v in alerts)
+                and len(alerts)<=200,"Unexpected retained inbox controls.")
+        empty=b"No notifications yet." in raw
+        require(not empty or not alerts,"Inconsistent retained inbox state.")
+        snapshot=(intervals,empty,alerts)
+        baseline=getattr(self,"automation_baseline",None)
+        if baseline is None:
+            self.automation_baseline=snapshot
+        else:
+            require(snapshot==baseline,"Saved disabled schedule preferences or visible inbox state changed; do not overwrite.")
+        custom=sum(hours!=24 for _,hours in intervals)
+        print("PASS: three schedules disabled, email consent unchecked; valid saved intervals (%d non-default), retained inbox state %s; GET only." % (custom,"empty" if empty else "present"),flush=True)
+        if baseline is not None:
+            print("PASS: pre/post disabled interval preferences and visible inbox state unchanged.",flush=True)
 
     def verify_function_report(self):
         html=self.request("/wp-admin/admin.php?page=wp-internals&wpi_view=core&wpi_category=core.audit_functionality&wpi_detail=functions")
