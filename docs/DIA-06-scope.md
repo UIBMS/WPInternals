@@ -1,6 +1,6 @@
 # DIA-06 — Themes and Plugins Diagnostics
 
-Date: 2026-12-04. Status: APPROVED — owner authorized implementation, validation, merge and demo deployment in PR #88. Implementation and promotion merged; live acceptance blocked by an existing enabled schedule. Development version 0.0.39; not a public release.
+Date: 2026-12-04. Status: APPROVED AND COMPLETED — owner authorized implementation, validation, merge and demo deployment in PR #88; live acceptance verified 2026-12-05. Development version 0.0.39; not a public release.
 
 ## 1. Verified baseline and boundaries
 
@@ -74,4 +74,8 @@ Approve DIA-06A–E, eight stable diagnostic categories/check families, manual-o
 
 ## 8. Validation and deployment checkpoint — 2026-12-05
 
-See [DIA-06 handover](../project/handovers/DIA-06-2026-12-05.md) for exact heads, CI and package/recovery digests, real integration/browser evidence and two pre-install deployment stops. The revised deployment verifier distinguishes valid saved disabled preferences from enabled schedules and checks preservation. On the second authenticated attempt the live site was still v0.0.38, and at least one profile was enabled. No files replaced or settings modified. Do not change existing schedules or bypass the approved disabled-state acceptance gate without explicit owner resolution. Live verification remains outstanding; no new major batch or public release approved.
+See [DIA-06 handover](../project/handovers/DIA-06-2026-12-05.md) for exact heads, CI and package/recovery digests, real integration/browser evidence and two pre-install deployment stops. The revised deployment verifier distinguishes valid saved disabled preferences from enabled schedules and checks preservation. On the second authenticated attempt the live site was still v0.0.38, and at least one profile was enabled. No files replaced or settings modified. Do not change existing schedules or bypass the approved disabled-state acceptance gate without explicit owner resolution. At that historical checkpoint live verification remained outstanding; no new major batch or public release approved.
+
+## 9. Owner-approved deployment amendment and final acceptance — 2026-12-05
+
+Owner expressly approved preserving existing Automation settings during normal in-place updates. [Permanent CI policy](../project/CI-POLICY.md) supersedes the earlier requirement to prove all existing schedules/mail off; fresh installations remain opt-in, no new live enablement, manual execution or mail submission authorized. [PR #96](https://github.com/UIBMS/WPInternals/pull/96) passed all eight exact-head jobs and targeted pinned review. [Live deployment](https://github.com/UIBMS/WPInternals/actions/runs/47493028405) verified installed/active v0.0.39, all eight recorded-only component routes and manual history, preserved visible preferences, prior reports/navigation, public homepage and assets. Existing live profiles/mail were observed disabled both before and after; enabled state preservation verified in disposable integration fixtures, not a live enabled-state test. DIA-06 completed, 7/12 original milestones. [Completion handover](../project/handovers/DIA-06-completion-2026-12-05.md). DIA-07 needs separate scope approval.
