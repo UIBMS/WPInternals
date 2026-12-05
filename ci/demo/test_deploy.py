@@ -84,5 +84,50 @@ class Contract(unittest.TestCase):
         client.request=lambda target:b'<section id="wpi-core-report"></section>'
         with self.assertRaises(Stop):
             client.verify_function_report()
+    def test_automation_saved_preferences_and_inbox_preserved(self):
+        def form(action,fields):
+            return '<form method="post"><input name="action" value="wpi_automation"><input name="wpi_action" value="'+action+'">'+fields+'</form>'
+        def schedules(hours=(6,24,168),enabled=False):
+            rows=[]
+            for key,interval in zip(("wordpress","database","php"),hours):
+                rows.append(form("save_profile",'<input name="wpi_profile" value="'+key+'"><input name="wpi_enabled" type="checkbox" value="1"'+(" checked" if enabled else "")+'><input name="wpi_hours" type="number" value="'+str(interval)+'">'))
+            return ('<section id="wpi-automation"><h2 id="wpi-automation-heading"></h2>'+''.join(rows)+'</section>').encode()
+        def notifications(mail=False,alert="42"):
+            h='<section id="wpi-automation">'+form("enable_mail",'<input name="wpi_consent" type="checkbox" value="1"'+(" checked" if mail else "")+'>')
+            if alert:
+                h+=form("read",'<input name="wpi_alert" value="'+alert+'">')+form("dismiss",'<input name="wpi_alert" value="'+alert+'">')
+            else:
+                h+='<p>No notifications yet.</p>'
+            return (h+'</section>').encode()
+        client=Client()
+        calls=[]
+        s,n=schedules(),notifications()
+        def read(target,*args,**kwargs):
+            self.assertFalse(args or kwargs)
+            calls.append(target)
+            return n if "wpi_tab=notifications" in target else s
+        client.request=read
+        client.verify_automation_defaults("0.0.37")
+        client.verify_automation_defaults("0.0.37")
+        self.assertEqual(len(calls),4)
+        s=schedules((7,24,168))
+        with self.assertRaisesRegex(Stop,"preferences or visible inbox state changed"):
+            client.verify_automation_defaults("0.0.37")
+        s=schedules((0,24,168))
+        with self.assertRaisesRegex(Stop,"preference shape"):
+            client.verify_automation_defaults("0.0.37")
+        s=schedules(enabled=True)
+        with self.assertRaisesRegex(Stop,"existing schedule is enabled"):
+            client.verify_automation_defaults("0.0.37")
+        s=schedules()
+        n=notifications(mail=True)
+        with self.assertRaisesRegex(Stop,"email digest consent enabled"):
+            client.verify_automation_defaults("0.0.37")
+        n=notifications(alert="43")
+        with self.assertRaisesRegex(Stop,"preferences or visible inbox state changed"):
+            client.verify_automation_defaults("0.0.37")
+        n=notifications(alert="")
+        with self.assertRaisesRegex(Stop,"preferences or visible inbox state changed"):
+            client.verify_automation_defaults("0.0.37")
 if __name__ == "__main__":
     unittest.main()
