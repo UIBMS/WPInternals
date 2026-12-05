@@ -4,6 +4,7 @@ Read these records alongside [the current status](../STATUS.md) and live GitHub 
 
 | Date | Batch | Record | Recorded state |
 |---|---|---|---|
+| 2026-12-05 | DIA-06 complete | [Live deployment and preservation](DIA-06-completion-2026-12-05.md) | v0.0.39 installed/active; main 9/9, demo preservation 8/8 and 16 deployment tests; live success, preferences unchanged; next DIA-07 scope |
 | 2026-12-05 | DIA-06 | [Themes & Plugins diagnostics](DIA-06-2026-12-05.md) | v0.0.39 main 9/9, demo 8/8 and verifier correction 8/8; merged; live v0.0.38 unchanged, enabled schedule blocks replacement |
 | 2026-12-04 | Settings refinement | [Automation relocation](SETTINGS-automation-2026-12-04.md) | v0.0.38; main 9/9, demo 8/8 and pinned review; installed, active, Settings and disabled schedules/mail verified |
 | 2026-12-04 | WPDI-08 | [Historical diagnostics](WPDI-08-2026-12-04.md) | v0.0.37; main 9/9, demo 8/8 and live verified; schedules/mail off |
