@@ -144,7 +144,9 @@ with sync_playwright() as p:
     page.locator("#wpi-php-start").click();count=state["requests"]
     page.clock.run_for(61000);assert state["requests"]==count
     page.locator("#wpi-php-start").click();page.wait_for_function("document.querySelector('#wpi-php-start').getAttribute('aria-pressed')==='true'")
-    page.evaluate("document.querySelector('.wpi-nav a[href*=wpi_view=overview]').click()")
+    overview_link=page.locator('.wpi-nav a[href*="wpi_view=overview"]')
+    assert overview_link.count()==1
+    overview_link.evaluate("(e)=>e.click()")
     page.wait_for_function("document.querySelector('#wpi-dashboard').dataset.wpiView==='overview'")
     count=state["requests"];page.clock.run_for(61000);assert state["requests"]==count
     browser.close()
