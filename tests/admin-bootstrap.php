@@ -10,6 +10,7 @@ $context = isset($argv[1]) ? $argv[1] : 'site';
 expect(in_array($context, array('site', 'ajax', 'network', 'user'), true), 'Known admin test context');
 $actions = array();
 $styles = array();
+$scripts = array();
 $menu = null;
 $allowed = false;
 function is_admin() { return true; }
@@ -27,6 +28,8 @@ function plugins_url($path, $pluginFile) {
     expect(basename($pluginFile) === 'wp-internals.php', 'Asset URL relative to plugin entrypoint');
     return 'http://example.invalid/wp-content/plugins/wp-internals/' . $path;
 }
+function wp_enqueue_script($handle,$url,$deps,$version,$footer){global $scripts;$scripts[$handle]=array($url,$deps,$version,$footer);}
+function wp_create_nonce($action){expect($action==='wpi_navigation','Fragment nonce');return 'navigation-fixture';}
 function wp_enqueue_style($handle, $url, $deps, $version) {
     global $styles;
     $styles[$handle] = array($url, $deps, $version);
@@ -117,6 +120,8 @@ try {
 expect(!class_exists($dashboardClass, false), 'Denied render loads no dashboard');
 $allowed = true;
 $enqueue('toplevel_page_wp-internals');
+expect(array_keys($scripts)===array('wp-internals-navigation') && $scripts['wp-internals-navigation'][2]===$menuClass::VERSION,'One screen-only navigation script');
+expect(isset($actions['load-toplevel_page_wp-internals']),'Native fragment screen hook');
 expect(array_keys($styles) === array('wp-internals-uibms', 'wp-internals-custom', 'wp-internals-admin'), 'Only three local styles on the plugin screen');
 expect($styles['wp-internals-custom'][1] === array('wp-internals-uibms'), 'Custom configuration follows pinned framework');
 expect($styles['wp-internals-admin'][1] === array('wp-internals-custom'), 'WP bridge follows custom configuration');

@@ -201,7 +201,7 @@ final class Automation
             elseif(in_array($action,array('read','dismiss'),true)&&is_string($_POST['wpi_alert']??null))$out=Scheduler::mark($_POST['wpi_alert'],$action==='read'?'read':'dismissed');
         }
         if(!in_array($out,array('saved','busy','restricted'),true))$out='restricted';
-        wp_safe_redirect(self::url($tab).'&wpi_auto_result='.$out,303);
-        exit;
+        require_once __DIR__.'/Navigation.php';
+        Navigation::complete(self::url($tab).'&wpi_auto_result='.$out);
     }
 }

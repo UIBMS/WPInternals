@@ -84,9 +84,22 @@ framework_line="$(grep -nE "id=['\"]wp-internals-uibms-css['\"]" "$work/admin.ht
 custom_line="$(grep -nE "id=['\"]wp-internals-custom-css['\"]" "$work/admin.html" | head -n 1 | cut -d: -f1)"
 admin_line="$(grep -nE "id=['\"]wp-internals-admin-css['\"]" "$work/admin.html" | head -n 1 | cut -d: -f1)"
 [[ "$framework_line" -lt "$custom_line" && "$custom_line" -lt "$admin_line" ]]
-if grep -Eiq '<script[^>]+(wp-internals/|wp-internals[^>]*\.js)' "$work/admin.html"; then
-  echo 'FAIL: unexpected plugin JavaScript.' >&2; exit 1
+grep -Fq 'wp-internals-navigation-js' "$work/admin.html"
+if grep -Eiq '<script[^>]+wp-internals/assets/js/(core-scan|infrastructure|component-advisory)\.js' "$work/admin.html"; then
+    echo "FAIL: unrelated module scripts loaded on Overview" >&2; exit 1
 fi
+# Authenticated read-only native screen fragments; no full WP admin chrome.
+nav_nonce="$(sed -nE 's/.*data-wpi-nav-nonce="([^"]+)".*/\1/p' "$work/admin.html" | head -n 1)"
+[[ "$nav_nonce" =~ ^[a-zA-Z0-9]+$ ]]
+for view in overview core database runtime components health site_info infrastructure findings settings; do
+    curl -fsS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-Navigation: 1' -H "X-WPI-Nav-Nonce: $nav_nonce" "$dashboard&wpi_view=$view" -o "$work/nav-$view.json"
+    python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); h=x["data"]["html"]; assert x["success"] and "id=\"wpi-dashboard\"" in h and "id=\"wpadminbar\"" not in h and "data-wpi-view=\""+sys.argv[2]+"\"" in h' "$work/nav-$view.json" "$view"
+done
+nav_status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-Navigation: 1' -H 'X-WPI-Nav-Nonce: invalid' -o /dev/null -w '%{http_code}' "$dashboard")"
+[[ "$nav_status" == 403 ]]
+nav_status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-Navigation: 1' -H "X-WPI-Nav-Nonce: $nav_nonce" -o /dev/null -w '%{http_code}' --data 'wpi_info_action=refresh' "$dashboard&wpi_view=overview")"
+[[ "$nav_status" == 400 ]]
+
 for asset in uibms.scoped.min.css uibms-custom.css admin.css; do
   curl -fsS --max-time 30 "$WP_TEST_URL/wp-content/plugins/wp-internals/assets/css/$asset" -o "$work/$asset"
   cmp "$root/wp-internals/assets/css/$asset" "$work/$asset"
@@ -125,8 +138,11 @@ status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{htt
 [[ "$status" == 400 ]] || { echo "FAIL: unknown group status $status" >&2; exit 1; }
 status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group[]=core' "$post")"
 [[ "$status" == 400 ]] || { echo "FAIL: array group status $status" >&2; exit 1; }
-status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -D "$work/core.headers" -o /dev/null -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core' "$post")"
-[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_run=saved' "$work/core.headers" || { echo 'FAIL: core group not saved' >&2; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-Navigation: 1' -H "X-WPI-Nav-Nonce: $nav_nonce" -o "$work/core-response.json" -w '%{http_code}' --data-urlencode "wpi_nonce=$nonce" --data 'action=wpi_run_diagnostics&wpi_group=core' "$post")"
+[[ "$status" == 200 ]]
+python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); assert x["success"] and "wpi_view=core&wpi_run=saved" in x["data"]["location"]' "$work/core-response.json"
+status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -H 'X-WPI-Navigation: 1' -H "X-WPI-Nav-Nonce: $nav_nonce" -o /dev/null -w '%{http_code}' "$dashboard")"
+[[ "$status" == 403 ]]
 curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=core" -o "$work/core.html"
 for id in core.version core.https core.debug core.memory core.cron core.filesystem core.dropins core.connectivity; do
     grep -Fq "$id" "$work/core.html"

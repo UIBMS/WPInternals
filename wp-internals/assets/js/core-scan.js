@@ -1,5 +1,5 @@
 /* WPDI-02 correction: only an explicit POST arms a one-use automatic continuation. */
-(() => {
+function wpiInitCoreControls() {
     'use strict';
     const mode=document.querySelector('#wpi-core-mode'),choice=document.querySelector('#wpi-core-choice'),note=document.querySelector('#wpi-core-external-note'),autoChoice=document.querySelector('#wpi-core-auto-choice'),autocontinue=document.querySelector('#wpi-core-autocontinue');
     if(!mode||!choice||!note)return;
@@ -22,7 +22,7 @@
             const input=document.createElement('input');input.type='hidden';input.name='wpi_auto_token';input.value=token;mode.form.append(input);
         }catch(_){}
     });
-})();
+}
 
 /* UI-020: optional local category search; no network or stored preferences. */
 function wpiInitDiagnosticSearch() {
@@ -61,10 +61,9 @@ function wpiInitDiagnosticSearch() {
     input.addEventListener('input',filter);
     input.addEventListener('keydown',event=>{if(event.key==='Escape'){input.value='';filter();}});
 }
-wpiInitDiagnosticSearch();
 
 /* Explicit visible-page continuation. Each POST is one bounded request. */
-(() => {
+function wpiInitCoreSession() {
     'use strict';
     const panel=document.querySelector('#wpi-core-session[data-active="1"]');
     if (!panel) return;
@@ -80,7 +79,8 @@ wpiInitDiagnosticSearch();
     let action;
     try{action=new URL(endpoint,location.href);}catch(_){return;}
     if(action.origin!==location.origin||!['https:','http:'].includes(action.protocol))return;
-    let running=false,inFlight=false,generation=0,lastStage=Number(panel.querySelector('[data-core-field="completed_stages"]')?.textContent)||0;
+    const leaving=()=>window.wpiNavigation?.leaving()===true;
+    let disposed=false,refreshAbort=null,running=false,inFlight=false,generation=0,lastStage=Number(panel.querySelector('[data-core-field="completed_stages"]')?.textContent)||0;
     let nextAt=Date.now()+Math.max(0,Math.min(6,Number(panel.dataset.waitSeconds)||0))*1000;
     let cooldownTimer;
     const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -96,7 +96,7 @@ wpiInitDiagnosticSearch();
         cancel.disabled=running||inFlight;
         if(quick)quick.disabled=running||inFlight;
         clearTimeout(cooldownTimer);
-        if(!running&&remaining()>0)cooldownTimer=setTimeout(()=>{controls();if(!running&&!inFlight)status.textContent=status.dataset.step;},remaining()+20);
+        if(!disposed&&!running&&remaining()>0)cooldownTimer=setTimeout(()=>{controls();if(!running&&!inFlight)status.textContent=status.dataset.step;},remaining()+20);
     };
     const stop=()=>{running=false;generation++;controls();status.textContent=status.dataset.paused;};
     const update=(s,label)=>{
@@ -117,12 +117,17 @@ wpiInitDiagnosticSearch();
     };
     // Update saved measurements only at major stage boundaries, not on every file slice.
     const refreshResults=async()=>{
-        const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),15000);
+        const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),15000);refreshAbort=abort;
         try{
             const url=new URL(location.href);for(const key of ['wpi_autostart','wpi_auto_scan','wpi_run','wpi_reason'])url.searchParams.delete(key);
-            const r=await fetch(url.href,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:abort.signal});
-            if(!r.ok)return;
-            const doc=new DOMParser().parseFromString(await r.text(),'text/html');
+            let doc;
+            if(window.wpiNavigation)doc=await window.wpiNavigation.read(url,abort.signal);
+            else{
+                const r=await fetch(url.href,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:abort.signal});
+                if(!r.ok)return;
+                doc=new DOMParser().parseFromString(await r.text(),'text/html');
+            }
+            if(disposed||leaving()||!panel.isConnected)return;
             const current=document.querySelector('#wpi-diagnostic-workspace'),next=doc.querySelector('#wpi-diagnostic-workspace');
             if(current&&next){
                 const selected=current.querySelector('.wpi-diagnostic-choice:checked')?.id;
@@ -135,7 +140,7 @@ wpiInitDiagnosticSearch();
             const summary=document.querySelector('#wpi-diagnostic-summary'),newSummary=doc.querySelector('#wpi-diagnostic-summary');
             if(summary&&newSummary)summary.replaceWith(document.importNode(newSummary,true));
         }catch(_){/* Completed scan reloads; transient GET failure must not stop a scan. */}
-        finally{clearTimeout(timeout);}
+        finally{clearTimeout(timeout);refreshAbort=null;}
     };
     const failure=(response,body)=>{
         const data=body&&body.data;
@@ -149,12 +154,15 @@ wpiInitDiagnosticSearch();
         return status.dataset.error;
     };
     const step=async()=>{
+        if(disposed||leaving()||!panel.isConnected)return false;
         inFlight=true;controls();status.textContent=status.dataset.running;
         const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),35000);
         try{
             const fields=new FormData(form);fields.set('wpi_group','core_audit_continue');fields.set('wpi_async','1');
             const response=await fetch(action.href,{method:'POST',body:fields,credentials:'same-origin',cache:'no-store',redirect:'error',signal:abort.signal});
             let body;try{body=await response.json();}catch(_){}
+            if(disposed||!panel.isConnected)return false;
+            if(leaving()){stop();return false;}
             if(!response.ok||!body||body.success!==true||!body.data||!body.data.session){
                 running=false;status.textContent=failure(response,body);return false;
             }
@@ -163,7 +171,7 @@ wpiInitDiagnosticSearch();
             update(s,body.data.phase_label||'');
             nextAt=Date.now()+Math.max(0,Math.min(6,Number(body.data.wait_seconds)||0))*1000;
             if(body.data.active!==true){
-                running=false;location.reload();return false;
+                running=false;if(window.wpiNavigation)window.wpiNavigation.refresh();else location.reload();return false;
             }
             if(Number(s.completed_stages)>lastStage){
                 lastStage=Number(s.completed_stages);await refreshResults();
@@ -171,14 +179,14 @@ wpiInitDiagnosticSearch();
             return true;
         }catch(_){
             running=false;status.textContent=status.dataset.error;return false;
-        }finally{clearTimeout(timeout);inFlight=false;controls();}
+        }finally{clearTimeout(timeout);inFlight=false;if(!disposed)controls();}
     };
     const run=async()=>{
-        if(running||inFlight||document.visibilityState!=='visible')return;
+        if(disposed||leaving()||running||inFlight||document.visibilityState!=='visible')return;
         running=true;const token=++generation;controls();
         while(running&&token===generation&&document.visibilityState==='visible'){
             if(remaining()>0){status.textContent=status.dataset.waiting||status.dataset.running;await wait(remaining()+20);}
-            if(!running||token!==generation||document.visibilityState!=='visible')break;
+            if(leaving()||!running||token!==generation||document.visibilityState!=='visible')break;
             if(!await step())return;
             if(running&&token===generation&&remaining()===0)await wait(150);
         }
@@ -193,8 +201,10 @@ wpiInitDiagnosticSearch();
         if(inFlight||running||remaining()>0)return;
         if(await step())status.textContent=remaining()>0?status.dataset.waiting:status.dataset.step;
     });
-    document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'&&running)stop();});
-    window.addEventListener('pagehide',()=>{running=false;generation++;});
+    const onVisibility=()=>{if(document.visibilityState!=='visible'&&running)stop();};
+    const onHide=()=>{running=false;generation++;};
+    document.addEventListener('visibilitychange',onVisibility);
+    window.addEventListener('pagehide',onHide);
     // A redirect marker alone is never permission to start. Consume the same-tab
     // token created by an actual start form submission, once, within two minutes.
     try{
@@ -206,4 +216,8 @@ wpiInitDiagnosticSearch();
             if(id===panel.dataset.scanId&&armed&&armed.token===token&&Date.now()-armed.at>=0&&Date.now()-armed.at<120000&&document.visibilityState==='visible')run();
         }
     }catch(_){}
-})();
+    return ()=>{disposed=true;running=false;generation++;clearTimeout(cooldownTimer);if(refreshAbort)refreshAbort.abort();document.removeEventListener('visibilitychange',onVisibility);window.removeEventListener('pagehide',onHide);};
+}
+function wpiInitCorePage(){wpiInitCoreControls();wpiInitDiagnosticSearch();return wpiInitCoreSession();}
+if(window.wpiNavigation)window.wpiNavigation.register('core',wpiInitCorePage);
+else wpiInitCorePage();

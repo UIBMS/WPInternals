@@ -26,3 +26,5 @@ php "$root/tests/history.php"
 php "$root/tests/components.php"
 
 php "$root/tests/component-work.php"
+
+php "$root/tests/navigation.php"
