@@ -93,7 +93,7 @@ grep -Fq 'Recorded component detail' "$work/records.html"
 status="$(request -sS -b "$work/admin.cookies" -D "$work/posted.headers" -o /dev/null -w '%{http_code}' --data "action=wpi_run_diagnostics&wpi_group=components.plugins&wpi_nonce=$nonce" "$post")"
 [[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_view=components&wpi_run=saved&wpi_category=components.plugins' "$work/posted.headers"
 # Save a new exact rollback checkpoint after the successful HTTP source commit.
-wp_test eval 'global $wpdb; $s=get_option("wpi_ci_components_completed");$s["reports"]=$wpdb->get_results("SELECT * FROM {$wpdb->prefix}uibms_wpi_components ORDER BY report_key",ARRAY_A);update_option("wpi_ci_components_completed",$s,false);'
+wp_test eval 'global $wpdb; $s=get_option("wpi_ci_components_completed"); $s["canonical"]=$wpdb->get_results("SELECT * FROM {$wpdb->prefix}uibms_diagnostics ORDER BY id",ARRAY_A);$s["reports"]=$wpdb->get_results("SELECT * FROM {$wpdb->prefix}uibms_wpi_components ORDER BY report_key",ARRAY_A);update_option("wpi_ci_components_completed",$s,false);'
 request -fsS -b "$work/admin.cookies" "$url/wp-admin/admin.php?page=wp-internals&wpi_view=findings&wpi_tab=history&wpi_area=components&wpi_check=components.plugins&wpi_lane=manual_web" -o "$work/history.html"
 grep -Fq 'id="wpi-history"' "$work/history.html"
 sample initialized

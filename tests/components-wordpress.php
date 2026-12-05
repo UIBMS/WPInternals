@@ -87,6 +87,15 @@ if($phase==='prior'){
 }
 if($phase==='rollback'){
     $old=get_option('wpi_ci_components_completed');
+    cw(in_array(get_option(Storage::OPTION,false),array(2,'2'),true),'Privileged component access marker retained');
+    $diagnosticTable=$wpdb->prefix.'uibms_diagnostics';
+    cw($old['canonical']===$wpdb->get_results("SELECT * FROM $diagnosticTable ORDER BY id",ARRAY_A),'Exact canonical source retained');
+    if(!method_exists(Storage::class,'supportedVersion')){
+        $view=D::read();cw($view['storage']==='restricted'&&$view['findings']===array(),'Older binary fails closed before exposing component findings');
+        cw(D::run('runtime')==='restricted','Older writer cannot misinterpret protected storage');
+    }else{
+        cw(D::read()['storage']==='ready','Re-upgrade restores compatible canonical reads');
+    }
     cw($old['reports']===$wpdb->get_results("SELECT * FROM $table ORDER BY report_key",ARRAY_A)&&$old['automation']===$automation->load()&&
         $old['alerts']===$automation->inbox()&&$old['session']===$reports->get('session')&&$old['cron']===_get_cron_array(),'Rollback/re-upgrade retains exact component slots and original disabled state');
     echo "PASS: exact v0.0.38 rollback/re-upgrade preserves component report slots and prior sources.\n";return;
@@ -154,7 +163,8 @@ if($phase==='native'){
     cw($reports->get('session')===$prior['session']&&$automation->load()===$prior['automation']&&$automation->inbox()===$prior['alerts']&&_get_cron_array()===$prior['cron'],'Prior scanner, scheduler, alerts and events preserved');
     cw((int)$wpdb->get_var("SELECT COUNT(*) FROM $table")<=4,'Four fixed slots');
     cw((int)$wpdb->get_var("SELECT COUNT(*) FROM $table WHERE (report_key LIKE 'inventory_%' AND OCTET_LENGTH(payload)>131072) OR (report_key LIKE 'files_%' AND OCTET_LENGTH(payload)>16384)")===0,'Report payload cap');
-    update_option('wpi_ci_components_completed',array('reports'=>$wpdb->get_results("SELECT * FROM $table ORDER BY report_key",ARRAY_A),
+    cw(in_array(get_option(Storage::OPTION,false),array(2,'2'),true),'First privileged component commit advanced access marker');
+    update_option('wpi_ci_components_completed',array('canonical'=>$wpdb->get_results("SELECT * FROM {$wpdb->prefix}uibms_diagnostics ORDER BY id",ARRAY_A),'reports'=>$wpdb->get_results("SELECT * FROM $table ORDER BY report_key",ARRAY_A),
         'automation'=>$automation->load(),'alerts'=>$automation->inbox(),'session'=>$reports->get('session'),'cron'=>_get_cron_array()),false);
     echo "PASS: DIA-06 actual native inventory, compatibility, dependencies, cached metadata, selected ownership/files, exact reports, history, lock failure and bounded slots.\n";return;
 }
