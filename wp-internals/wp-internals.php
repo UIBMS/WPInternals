@@ -78,3 +78,8 @@ add_action('admin_post_wpi_automation',static function(){
     require_once __DIR__.'/src/Admin/Automation.php';
     Admin\Automation::handle();
 });
+
+add_action('admin_post_wpi_component_work',static function(){
+    require_once __DIR__.'/src/Admin/ComponentActions.php';
+    Admin\ComponentActions::handle();
+});

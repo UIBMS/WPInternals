@@ -20,9 +20,9 @@ with sync_playwright() as p:
             assert page.locator("#wpi-components").is_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"), (mode,width)
             nav=page.get_by_role("navigation",name="Component diagnostic categories")
-            assert nav.locator("a").count()==8 and nav.locator('[aria-current="page"]').count()==1
+            assert nav.locator("a").count()==9 and nav.locator('[aria-current="page"]').count()==1
             assert nav.locator(".wpi-component-nav-group").count()==4
-            assert nav.locator(".wpi-component-nav-icon").count()==8
+            assert nav.locator(".wpi-component-nav-icon").count()==9
             assert nav.locator(".wpi-component-nav-title").evaluate_all("(els) => els.every(e => e.getBoundingClientRect().width >= 85 && e.getBoundingClientRect().height <= parseFloat(getComputedStyle(e).lineHeight)*2 + 2)"), (mode,width,"narrow or fragmented category label")
             assert page.locator("script").count()==0
             assert page.locator("form form").count()==0
