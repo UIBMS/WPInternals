@@ -1,6 +1,6 @@
 # Current project status
 
-Snapshot: 2026-12-05 — UI-023 universal asynchronous administration v0.0.43 completed, fully validated, merged and installed/active on btcy.eu. Live acceptance passed at 11:54:59 UTC. Design C compact component cards retained; all ten administration sections support authenticated asynchronous navigation. Original DIA-00 through DIA-06 (7/12) and WPDI-11/07/08 complete. Existing Automation preferences preserved. See [UI-023 handover](handovers/UI-023-asynchronous-administration-2026-12-05.md). Verify live GitHub state each session.
+Snapshot: 2026-12-05 — UI-024 v0.0.44 is installed and active on btcy.eu; verified at 12:58:26 UTC. [Main #114](https://github.com/UIBMS/WPInternals/pull/114) and [demo #115](https://github.com/UIBMS/WPInternals/pull/115) merged after focused [main](https://github.com/UIBMS/WPInternals/actions/runs/47518434857) and [demo](https://github.com/UIBMS/WPInternals/actions/runs/47518444620) gates (2/2 applicable jobs each) and [pinned review](https://github.com/UIBMS/WPInternals/actions/runs/47518440791). [Live acceptance](https://github.com/UIBMS/WPInternals/actions/runs/47522222067) confirmed grouped route order, all ten asynchronous fragments, exact assets and existing Automation preferences preserved. Full compatibility matrix not rerun. [Handover](handovers/UI-024-compact-header-2026-12-05.md). Original DIA-00 through DIA-06 (7/12) and WPDI-11/07/08 complete. UI-025 Infrastructure-style component presentation requested; next major batch DIA-07.
 
 | Item | Last verified state |
 |---|---|
@@ -8,19 +8,21 @@ Snapshot: 2026-12-05 — UI-023 universal asynchronous administration v0.0.43 co
 | Approved foundational decisions | 10/10; see PRINCIPLES.md |
 | Repository | UIBMS/WPInternals (private) |
 | Target branch | main |
-| Completed batch | DIA-06 and owner-approved UI-021, UI-022, UI-023 refinements |
-| Software pull requests | [#110](https://github.com/UIBMS/WPInternals/pull/110) main UI-023; [#111](https://github.com/UIBMS/WPInternals/pull/111) pinned demo promotion; both merged |
-| Tested head | main 4014f482e9acccb8ee518b363212cc76b63adb55; demo 334a5dd34a5a10e17d98e94bc5a5461c241f3a3e |
-| Software merge commit | main c72873c5077d5038e92f29213fc26a0d4539f699; demo b9b54907a279bbe10cf90fa43b4fec75e0c9cc15 |
-| Application CI | [9/9 main](https://github.com/UIBMS/WPInternals/actions/runs/47515986676); [8/8 demo](https://github.com/UIBMS/WPInternals/actions/runs/47515629861) (successful retry of multisite assertion); [pinned review](https://github.com/UIBMS/WPInternals/actions/runs/47515576660) and 16 deployment tests passed |
+| Completed batch | DIA-06 and UI-021 through UI-024 refinements |
+| Software pull requests | [#114](https://github.com/UIBMS/WPInternals/pull/114) main UI-024; [#115](https://github.com/UIBMS/WPInternals/pull/115) demo promotion; both merged |
+| Tested head | main 1d313f19235385641a6cd9f737b85261da0fa6b2; demo 5cac1c33d8a17957a76e41438788e1f0a152b430 |
+| Software merge commit | main 97741aa6d624ce3931f452c6a24c269725667cd6; demo 425bfda42c657d1546e75c17a9e0921c01ff59f3 |
+| Application CI | [2/2 applicable main](https://github.com/UIBMS/WPInternals/actions/runs/47518434857); [2/2 applicable demo](https://github.com/UIBMS/WPInternals/actions/runs/47518444620); [pinned review](https://github.com/UIBMS/WPInternals/actions/runs/47518440791); full matrix intentionally not repeated |
 | Image publication | [46947689002](https://github.com/UIBMS/WPInternals/actions/runs/46947689002), 7/7 |
-| Build | 0.0.43 main/demo; [ZIP](https://github.com/UIBMS/WPInternals/actions/runs/47515986676/artifacts/15930289023); [browser evidence](https://github.com/UIBMS/WPInternals/actions/runs/47515986676/artifacts/15931515980); [live acceptance](https://github.com/UIBMS/WPInternals/actions/runs/47516732355) verified installed and active |
+| Build | 0.0.44 main/demo; [ZIP](https://github.com/UIBMS/WPInternals/actions/runs/47518434857/artifacts/15932280718); [browser evidence](https://github.com/UIBMS/WPInternals/actions/runs/47518434857/artifacts/15932446091); [live acceptance](https://github.com/UIBMS/WPInternals/actions/runs/47522222067) verified installed and active |
 | Completed batches | 7 of 12 |
-| Current batch | UI-023 complete; next proposed DIA-07 Frontend Diagnostics scope for separate owner approval |
+| Current batch | UI-024 complete; UI-025 presentation refinement requested; DIA-07 scope next after UI refinement |
 
 ## Demo history and verified checkpoint
 
-- Current demo v0.0.43: UI-023 v0.0.43 is installed and active on btcy.eu; verified at 11:54:59 UTC. All ten authenticated native fragments, exact navigation asset, prior routes and recorded-only component/history controls verified. Existing three schedule profiles disabled, default intervals, email digest disabled and visible inbox/preferences unchanged. [9/9 main](https://github.com/UIBMS/WPInternals/actions/runs/47515986676), [8/8 demo](https://github.com/UIBMS/WPInternals/actions/runs/47515629861), [pinned review](https://github.com/UIBMS/WPInternals/actions/runs/47515576660), [live acceptance](https://github.com/UIBMS/WPInternals/actions/runs/47516732355). [UI-023 handover](handovers/UI-023-asynchronous-administration-2026-12-05.md)
+- Current demo v0.0.44: UI-024 v0.0.44 is installed and active on btcy.eu; verified at 12:58:26 UTC. [Main #114](https://github.com/UIBMS/WPInternals/pull/114) and [demo #115](https://github.com/UIBMS/WPInternals/pull/115) merged after focused [main](https://github.com/UIBMS/WPInternals/actions/runs/47518434857) and [demo](https://github.com/UIBMS/WPInternals/actions/runs/47518444620) gates (2/2 applicable jobs each) and [pinned review](https://github.com/UIBMS/WPInternals/actions/runs/47518440791). [Live acceptance](https://github.com/UIBMS/WPInternals/actions/runs/47522222067) confirmed grouped route order, all ten asynchronous fragments, exact assets and existing Automation preferences preserved. Full compatibility matrix not rerun. [Handover](handovers/UI-024-compact-header-2026-12-05.md).
+
+- Previous demo v0.0.43: UI-023 v0.0.43 is installed and active on btcy.eu; verified at 11:54:59 UTC. All ten authenticated native fragments, exact navigation asset, prior routes and recorded-only component/history controls verified. Existing three schedule profiles disabled, default intervals, email digest disabled and visible inbox/preferences unchanged. [9/9 main](https://github.com/UIBMS/WPInternals/actions/runs/47515986676), [8/8 demo](https://github.com/UIBMS/WPInternals/actions/runs/47515629861), [pinned review](https://github.com/UIBMS/WPInternals/actions/runs/47515576660), [live acceptance](https://github.com/UIBMS/WPInternals/actions/runs/47516732355). [UI-023 handover](handovers/UI-023-asynchronous-administration-2026-12-05.md)
 
 - Previous demo UI-022 v0.0.42: owner-selected Design C compact cards, [main #108](https://github.com/UIBMS/WPInternals/pull/108), [demo #109](https://github.com/UIBMS/WPInternals/pull/109), [package-only preflight](https://github.com/UIBMS/WPInternals/actions/runs/47512959199), [live verification](https://github.com/UIBMS/WPInternals/actions/runs/47513073235) at 11:12:37 UTC. One-time owner-directed full-CI exception; no full compatibility pass claimed for v0.0.42. Retained native controls and preferences. [Scope](../docs/UI-022-compact-component-cards.md). Design C retained and its browser regressions subsequently validated on v0.0.43.
 
@@ -78,4 +80,4 @@ Original PR #15 was merged before CI finished; its first run failed seven runtim
 - Branch protection settings and measured CI billing savings remain to be verified. CI artifact expires after seven days; not a public release. Public distribution, license, naming clearance and support claims are not finalized. Do not modify production sites.
 
 ## Next action
-DIA-06 is complete (7/12 original milestones). Prepare detailed DIA-07 Frontend Diagnostics scope for separate owner approval. Follow [CI policy](CI-POLICY.md): preserve existing authorized Automation during in-place updates; new installations remain opt-in. WPDI-06 remains deferred. No new active live tests, schedule enablement, email transmission or public release without authorization.
+Complete UI-025 presentation refinement using the Infrastructure-style hierarchy; preserve evidence and existing authorization, use applicable focused presentation gates for narrowly scoped work, then prepare DIA-07 Frontend Diagnostics scope for separate owner approval. Follow [CI policy](CI-POLICY.md); preserve authorized Automation preferences during native in-place deployment. WPDI-06 deferred. No new active live tests, schedule enablement, email or public release without authorization.

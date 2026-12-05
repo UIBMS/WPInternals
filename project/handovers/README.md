@@ -4,6 +4,7 @@ Read these records alongside [the current status](../STATUS.md) and live GitHub 
 
 | Date | Batch | Record | Recorded state |
 |---|---|---|---|
+| 2026-12-05 | UI-024 | [Compact grouped primary navigation](UI-024-compact-header-2026-12-05.md) | v0.0.44 merged, focused main/demo 2/2 each, pinned review passed, live verified; UI-025 next |
 | 2026-12-05 | UI-023 / UI-022 reconciliation | [Universal asynchronous administration](UI-023-asynchronous-administration-2026-12-05.md) | v0.0.43; main 9/9, demo 8/8, pinned review and verified live install; ten native fragments and settings preservation confirmed; prior Design C checkpoint reconciled |
 | 2026-12-05 | UI-021 | [Responsive component reports](UI-021-responsive-components-2026-12-05.md) | v0.0.41; main 9/9, demo 8/8, 252 new cross-engine cases, pinned review and verified live install; settings unchanged |
 | 2026-12-05 | DIA-06 refinement | [Design A, maintenance and advisories](DIA-06-refinement-2026-12-05.md) | v0.0.40 main 9/9, demo 8/8, pinned review and verified live install; settings unchanged; next DIA-07 scope |
