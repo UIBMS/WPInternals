@@ -1,4 +1,6 @@
-# Demo preview deployment — btcy.eu
+# Demo preview deployment — historical record
+
+> **Superseded preview-era procedure.** Current demo promotion requires the applicable exact-head gate (not a blanket preview exemption), verified pinned target/recovery, activation and saved-settings preservation under the [canonical CI policy](https://github.com/UIBMS/WPInternals/blob/main/project/CI-POLICY.md). Use the [current manifest](https://github.com/UIBMS/WPInternals/blob/demo/btcy-eu/ci/demo/preview-release.json) and [workflow](https://github.com/UIBMS/WPInternals/blob/demo/btcy-eu/.github/workflows/demo-preview.yml); the original record below is preserved as history.
 
 > Historical demo-branch documentation. The environment-bound workflows, live scripts, recovery collection and preview manifest referenced here remain on `demo/btcy-eu`; they are not included in the DIA-05 main consolidation. See [demo branch source](https://github.com/UIBMS/WPInternals/tree/demo/btcy-eu/ci/demo).
 

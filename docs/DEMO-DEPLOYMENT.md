@@ -1,4 +1,6 @@
-# btcy.eu demo deployment
+# btcy.eu demo deployment — historical record
+
+> **Historical deployment record — not a current procedure.** The original v0.0.7 main-branch trigger was retired by [PR #68](https://github.com/UIBMS/WPInternals/pull/68). Current authorized promotion is on `demo/btcy-eu` using [CI policy](https://github.com/UIBMS/WPInternals/blob/main/project/CI-POLICY.md), the [pinned manifest](https://github.com/UIBMS/WPInternals/blob/demo/btcy-eu/ci/demo/preview-release.json) and the [deployment workflow](https://github.com/UIBMS/WPInternals/blob/demo/btcy-eu/.github/workflows/demo-preview.yml). Preserve existing Automation and activation state during updates; do not follow the older activation/rollback or trigger instructions below as current policy.
 
 Authorized target: https://btcy.eu, site-specific GitHub environment `btcy.eu`. Native WordPress regular admin credentials are used only in the trusted main deploy job (`USER_NAME`, `USER_PASSWORD`); email is unused. PR jobs never receive environment secrets. No SSH, new remote endpoint, public plugin release or broad filesystem access. No credential, cookie, nonce, response body or private page is logged.
 
