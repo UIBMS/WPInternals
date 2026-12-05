@@ -1274,6 +1274,6 @@
     #wpi-dashboard .wpi-component-table thead { display:table-header-group; position:static; inline-size:auto; block-size:auto; margin:0; padding:0; overflow:visible; clip-path:none; white-space:normal; border:0; }
     #wpi-dashboard .wpi-component-table tbody > tr { display:table-row; padding:0; border:0; border-radius:0; background:transparent; }
     #wpi-dashboard .wpi-component-table :is(thead,tbody) > tr > :is(th,td) { display:table-cell; inline-size:auto; min-inline-size:0; padding:calc(var(--wpi-space)*.65) var(--wpi-space); border:0; border-block-end:var(--wpi-border) solid var(--wpi-line); vertical-align:top; }
-    #wpi-dashboard .wpi-component-table thead th { background:var(--wpi-subtle); overflow-wrap:normal; }
+    #wpi-dashboard .wpi-component-table thead th { background:var(--wpi-subtle); white-space:nowrap; overflow-wrap:normal; word-break:normal; hyphens:none; }
     #wpi-dashboard .wpi-component-table .wpi-component-cell-label { display:none; }
 }
