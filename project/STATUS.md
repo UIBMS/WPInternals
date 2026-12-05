@@ -1,6 +1,6 @@
 # Current project status
 
-Snapshot: 2026-12-04 — DIA-00 through DIA-05 (6/12 original batches), WPDI-11, WPDI-07 and WPDI-08 completed. v0.0.38 Settings relocation validated, merged and deployed; live Settings > Automation and disabled schedules/mail verified. See [WPDI-08](handovers/WPDI-08-2026-12-04.md) and [Settings relocation](handovers/SETTINGS-automation-2026-12-04.md). Verify live GitHub state each session.
+Snapshot: 2026-12-05 — DIA-06 v0.0.39 validated and merged on main and demo branch; live deployment blocked by an existing enabled schedule. Last observed installed demo v0.0.38. [DIA-06 handover](handovers/DIA-06-2026-12-05.md). Verify live GitHub state each session.
 
 | Item | Last verified state |
 |---|---|
@@ -9,19 +9,21 @@ Snapshot: 2026-12-04 — DIA-00 through DIA-05 (6/12 original batches), WPDI-11,
 | Repository | UIBMS/WPInternals (private) |
 | Target branch | main |
 | Completed batch | DIA-05 — PHP Diagnostics and Upgrade Advisor |
-| Software pull requests | [PR #83](https://github.com/UIBMS/WPInternals/pull/83) Settings relocation; [PR #84](https://github.com/UIBMS/WPInternals/pull/84) demo promotion |
-| Tested head | c321ba40ef6d42b8453022bb61c3e827824398fa |
-| Software merge commit | 9e9734ea97b32c6b2d0e2566658f1d6f75e1c894 |
-| Application CI | [47402873073](https://github.com/UIBMS/WPInternals/actions/runs/47402873073) 9/9; demo [47408774833](https://github.com/UIBMS/WPInternals/actions/runs/47408774833) 8/8; [pinned review](https://github.com/UIBMS/WPInternals/actions/runs/47408766622) passed |
+| Software pull requests | [#89](https://github.com/UIBMS/WPInternals/pull/89) DIA-06 main; [#90](https://github.com/UIBMS/WPInternals/pull/90) demo promotion; [#91](https://github.com/UIBMS/WPInternals/pull/91) deployment preflight correction; all merged |
+| Tested head | main 184da14ec1119f36dcedce92b7574a7ac1d33a37; demo correction b333494ef2421507f5467eb6656341ffdca3a1ec |
+| Software merge commit | main 73fef21aa81e7d970c85de933a6018a3965c7e47; demo 7067e324a07505c5551c72d6206f3b69582534a9 |
+| Application CI | [47489671842](https://github.com/UIBMS/WPInternals/actions/runs/47489671842) 9/9; [47489892567](https://github.com/UIBMS/WPInternals/actions/runs/47489892567) 8/8; [47490412843](https://github.com/UIBMS/WPInternals/actions/runs/47490412843) 8/8 correction; [47490394274](https://github.com/UIBMS/WPInternals/actions/runs/47490394274) targeted review passed |
 | Image publication | [46947689002](https://github.com/UIBMS/WPInternals/actions/runs/46947689002), 7/7 |
-| Build | 0.0.38 main; [ZIP](https://github.com/UIBMS/WPInternals/actions/runs/47402873073/artifacts/15877268337); verified demo v0.0.38 |
+| Build | 0.0.39 main/demo branch; [ZIP](https://github.com/UIBMS/WPInternals/actions/runs/47489671842/artifacts/15919489728); last observed installed demo v0.0.38 |
 | Completed batches | 6 of 12 |
-| Current batch | Settings Automation relocation completed; next DIA-06 scope |
+| Current batch | DIA-06 live acceptance blocked; existing enabled schedule must be resolved by owner |
 
 ## Demo history and verified checkpoint
 
+- DIA-06 v0.0.39: [first deployment failed preflight](https://github.com/UIBMS/WPInternals/actions/runs/47490172299); after validated PR #91, [second deployment](https://github.com/UIBMS/WPInternals/actions/runs/47490724796) stopped before replacement because an existing schedule was enabled. Last observed installed v0.0.38; mail state not reverified. No Automation settings changed. [Handover](handovers/DIA-06-2026-12-05.md).
+
 - Previous demo v0.0.37: WPDI-08 [PR #81](https://github.com/UIBMS/WPInternals/pull/81), 9/9 main, [PR #82](https://github.com/UIBMS/WPInternals/pull/82), 8/8 demo and pinned review, [deployment verified](https://github.com/UIBMS/WPInternals/actions/runs/47392629446). History read-only, automation/mail disabled. [Handover](handovers/WPDI-08-2026-12-04.md).
-- Current demo v0.0.38 Settings relocation: main 9/9, demo 8/8 and pinned archive/recovery review passed, [PR #84](https://github.com/UIBMS/WPInternals/pull/84) merged at dcf8b2e779f0a1b661356cb8302d2a5ba67758c6, [live deployment verified](https://github.com/UIBMS/WPInternals/actions/runs/47417511651) at 20:21:52 UTC. Canonical and legacy Automation routes, independent controls, disabled schedules/mail, History and prior report routes verified. [Handover](handovers/SETTINGS-automation-2026-12-04.md).
+- Last successfully deployed demo v0.0.38 Settings relocation: main 9/9, demo 8/8 and pinned archive/recovery review passed, [PR #84](https://github.com/UIBMS/WPInternals/pull/84) merged at dcf8b2e779f0a1b661356cb8302d2a5ba67758c6, [live deployment verified](https://github.com/UIBMS/WPInternals/actions/runs/47417511651) at 20:21:52 UTC. Canonical and legacy Automation routes, independent controls, disabled schedules/mail, History and prior report routes verified. [Handover](handovers/SETTINGS-automation-2026-12-04.md).
 
 - Previous demo v0.0.36 / WPDI-07: [PR #76](https://github.com/UIBMS/WPInternals/pull/76) main 9/9, [PR #77](https://github.com/UIBMS/WPInternals/pull/77) demo 8/8 and pinned review, [successful live deployment](https://github.com/UIBMS/WPInternals/actions/runs/47385119029). Three opt-in profiles, native one-shot scheduling, bounded alerts and separately authorized digest, 320 browser and 19 protocol/UI cases, real native WP-Cron/CLI single and multisite fixtures, intercepted email only, prior reports and frontend parity preserved. [Handover](handovers/WPDI-07-2026-12-04.md). All three schedules disabled, email consent unchecked, empty local inbox verified via GET; no live enablement or email transmission.
 
@@ -66,4 +68,4 @@ Original PR #15 was merged before CI finished; its first run failed seven runtim
 - Branch protection settings and measured CI billing savings remain to be verified. CI artifact expires after seven days; not a public release. Public distribution, license, naming clearance and support claims are not finalized. Do not modify production sites.
 
 ## Next action
-Settings relocation completed with verified v0.0.38 deployment. Prepare DIA-06 Themes and Plugins scope for separate owner approval. WPDI-06 remains deferred. No active live tests, schedule enablement, email transmission or public release without authorization.
+Resolve existing enabled Automation schedule(s) with owner authorization; confirm schedules and email digest off. Rerun failed deployment 47490724796 on the same validated demo head and verify v0.0.39 live, then synchronize completion records on main/demo. No schedule modification, enablement, live collection or mail without explicit authorization. DIA-07 scope follows separate approval after DIA-06 live acceptance; WPDI-06 remains deferred. No public release authorized.
