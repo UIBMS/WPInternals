@@ -34,6 +34,7 @@ jobs:
       - name: Check shell syntax before starting the matrix
         run: |
           for script in scripts/*.sh; do bash -n "$script"; done
+          for script in wp-internals/assets/js/*.js; do node --check "$script"; done
       - name: Verify the complete immutable environment release
         id: matrix
         run: python3 ci/consumer/prepare-matrix.py matrix >> "$GITHUB_OUTPUT"
@@ -231,6 +232,7 @@ jobs:
         env:
           WPI_REVIEW_OUTPUT: ${{ runner.temp }}/wpi-review
         run: |
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-navigation.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-compact.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-filesystem.py

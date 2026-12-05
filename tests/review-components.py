@@ -38,7 +38,14 @@ with sync_playwright() as p:
             elif mode=="plugins":
                 assert page.locator(".wpi-component-report tbody tr").count()==20
                 assert page.get_by_role("link",name="Next page").is_visible()
-                assert page.get_by_role("combobox",name="Activation state").count()==1
+                filter_panel=page.locator("details").filter(has=page.get_by_text("Search and filter",exact=False)).filter(has=page.locator("select[name=wpi_filter]"))
+                assert filter_panel.count()==1 and not filter_panel.evaluate("(e)=>e.open")
+                filter_panel.locator("summary").click()
+                assert page.get_by_role("combobox",name="Activation state").is_visible()
+                assert page.get_by_role("button",name="Filter recorded detail").is_visible()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"), (mode,width,"expanded filters")
+                filter_panel.locator("summary").click()
+                assert not filter_panel.evaluate("(e)=>e.open")
             elif mode=="themes":
                 assert page.get_by_text("Active parent",exact=False).count()>=1
                 assert page.get_by_text("Block template observed",exact=False).count()>=1

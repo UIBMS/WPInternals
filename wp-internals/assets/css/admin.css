@@ -1312,3 +1312,9 @@
 #wpi-dashboard .wpi-component-table .wpi-component-identity summary { display:list-item; padding-inline:0; }
 #wpi-dashboard .wpi-component-advisory-facts { grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr)); gap:var(--wpi-component-gap,var(--wpi-space)); }
 @media (forced-colors:active) { #wpi-dashboard .wpi-component-switch-track { border-color:ButtonText; } #wpi-dashboard .wpi-component-switch[aria-checked="true"] .wpi-component-switch-track { background:Highlight; } #wpi-dashboard .wpi-component-switch[aria-checked="true"] .wpi-component-switch-track::after { background:HighlightText; } }
+
+/* UI-023 status occupies natural flow; existing geometry and chrome persist. */
+#wpi-dashboard .wpi-navigation-status { color:var(--wpi-muted); font-size:.875em; padding:calc(var(--wpi-space)*.55) var(--wpi-space); border-inline-start:var(--wpi-border) solid var(--wpi-line); }
+#wpi-dashboard .wpi-navigation-status[hidden] { display:none !important; }
+#wpi-dashboard[aria-busy="true"] { cursor:progress; }
+#wpi-dashboard .wpi-navigation-status a { display:inline-block; min-block-size:var(--wpi-target); }
