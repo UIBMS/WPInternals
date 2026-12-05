@@ -110,3 +110,9 @@ Owner approved asynchronous reloading across the existing plugin. Native screen 
 UI-024 v0.0.44 is installed and active on btcy.eu; verified at 12:58:26 UTC. [Main #114](https://github.com/UIBMS/WPInternals/pull/114) and [demo #115](https://github.com/UIBMS/WPInternals/pull/115) merged after focused [main](https://github.com/UIBMS/WPInternals/actions/runs/47518434857) and [demo](https://github.com/UIBMS/WPInternals/actions/runs/47518444620) gates (2/2 applicable jobs each) and [pinned review](https://github.com/UIBMS/WPInternals/actions/runs/47518440791). [Live acceptance](https://github.com/UIBMS/WPInternals/actions/runs/47522222067) confirmed grouped route order, all ten asynchronous fragments, exact assets and existing Automation preferences preserved. Full compatibility matrix not rerun. [Handover](handovers/UI-024-compact-header-2026-12-05.md).
 
 Owner requested the Infrastructure-style presentation of Themes & Plugins next (UI-025). Original milestones remain 7/12; no public release or new diagnostics authorized.
+
+## UI-025 — Infrastructure-style component inventory
+
+UI-025 v0.0.45 merged on main and demo after [main](https://github.com/UIBMS/WPInternals/actions/runs/47527522519) and [demo](https://github.com/UIBMS/WPInternals/actions/runs/47527700084) focused 2/2 gates and [pinned review](https://github.com/UIBMS/WPInternals/actions/runs/47527681554). Infrastructure-style Plugins and Themes inventory; 252 cross-engine component layouts passed. [Live deployment](https://github.com/UIBMS/WPInternals/actions/runs/47541604719) in_progress; last previously verified live build v0.0.44. [Handover](handovers/UI-025-component-disclosures-2026-12-05.md).
+
+Original milestones remain 7/12. Other diagnostic report layouts unchanged; next proposed DIA-07 scope requires separate approval.
