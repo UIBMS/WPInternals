@@ -224,6 +224,9 @@ jobs:
             timeout 150 "$RUNNER_TEMP/wpi-browser/bin/python" -m playwright install-deps chromium
             "$RUNNER_TEMP/wpi-browser/bin/python" "$RUNNER_TEMP/wpi-browser/smoke.py"
           fi
+      - name: Install additional mobile regression engines
+        run: |
+          "$RUNNER_TEMP/wpi-browser/bin/python" -m playwright install --with-deps firefox webkit
       - name: Browser fixture review
         env:
           WPI_REVIEW_OUTPUT: ${{ runner.temp }}/wpi-review
@@ -240,6 +243,7 @@ jobs:
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-automation.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-history.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-components.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-components-mobile.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
