@@ -25,16 +25,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      scope: ${{ steps.scope.outputs.scope }}
       lint_matrix: ${{ steps.matrix.outputs.lint_matrix }}
       integration_matrix: ${{ steps.matrix.outputs.integration_matrix }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Classify exact changed paths (full by default)
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+        run: python3 ci/consumer/presentation-scope.py "$BASE_SHA" "$HEAD_BRANCH" >> "$GITHUB_OUTPUT"
       - name: Check shell syntax before starting the matrix
         run: |
           for script in scripts/*.sh; do bash -n "$script"; done
       - name: Verify the complete immutable environment release
+        if: steps.scope.outputs.scope == 'full'
         id: matrix
         run: python3 ci/consumer/prepare-matrix.py matrix >> "$GITHUB_OUTPUT"
       - name: Package current plugin version
@@ -54,7 +63,7 @@ jobs:
           retention-days: 7
   php:
     needs: [package]
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    if: needs.package.outputs.scope == 'full' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false)
     name: PHP ${{ matrix.php }} lint and bootstrap
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -74,7 +83,7 @@ jobs:
         run: bash scripts/test-php.sh
   wordpress:
     needs: [package]
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    if: needs.package.outputs.scope == 'full' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false)
     name: WordPress ${{ matrix.wp }} / PHP ${{ matrix.php }} / ${{ matrix.database }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -166,3 +175,52 @@ jobs:
         run: bash scripts/test-history.sh
       - name: Disposable component diagnostics, native HTTP and prior release regression
         run: bash scripts/test-components.sh
+
+  presentation:
+    needs: [package]
+    if: needs.package.outputs.scope == 'header' || needs.package.outputs.scope == 'presentation'
+    name: Focused presentation, CSS and browser validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: wp-internals-zip
+          path: dist
+      - name: Package integrity and single-runtime syntax
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS)
+          python3 ci/consumer/verify-package.py "dist/wp-internals-$(bash scripts/version.sh).zip"
+          find wp-internals -name '*.php' -print0 | xargs -0 -n1 php -l >/dev/null
+          for script in wp-internals/assets/js/*.js; do node --check "$script"; done
+          php tests/navigation.php
+      - name: Install pinned browser engines
+        run: |
+          python3 -m venv "$RUNNER_TEMP/wpi-browser"
+          "$RUNNER_TEMP/wpi-browser/bin/pip" install --timeout 30 --retries 2 playwright==1.57.0
+          "$RUNNER_TEMP/wpi-browser/bin/python" -m playwright install --with-deps chromium firefox webkit
+      - name: Header, asynchronous navigation and dashboard presentation
+        env:
+          WPI_REVIEW_OUTPUT: ${{ runner.temp }}/wpi-review
+        run: |
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-header.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-navigation.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review.py
+      - name: Shared CSS regression for all existing workspaces
+        if: needs.package.outputs.scope == 'presentation'
+        env:
+          WPI_REVIEW_OUTPUT: ${{ runner.temp }}/wpi-review
+        run: |
+          for test in compact filesystem scan-controller security cron functions core-polish infrastructure automation history components components-mobile; do
+            "$RUNNER_TEMP/wpi-browser/bin/python" "tests/review-$test.py"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: presentation-browser-review
+          path: ${{ runner.temp }}/wpi-review/*.png
+          if-no-files-found: ignore
+          retention-days: 7

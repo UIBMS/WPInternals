@@ -27,9 +27,13 @@ with sync_playwright() as p:
                 assert r['scroll']<=width+1 and r['rootScroll']<=r['rootWidth']+1,(view,mode,r)
                 assert r['radius']=='0px' and 'dark' not in r['scheme'] and r['globalRadius']=='' and r['shadow']!='none' and r['motion']=='0ms',r
                 assert r['active']==1 and r['links']==10 and r['validForms'] and r['bodyBg']=='rgb(29, 35, 39)',r
+                menu=page.locator('.wpi-header-menu')
+                menu.locator('summary').click()
+                page.locator('.wpi-header nav').get_by_role('link', name='Settings', exact=True).wait_for(state='visible')
                 assert page.locator('.wpi-header nav').get_by_role('link', name='Automation', exact=True).count()==0
                 assert page.locator('.wpi-header nav').get_by_role('link', name='Settings', exact=True).count()==1
                 assert page.locator('.wpi-header nav').get_by_role('link', name='Themes & Plugins', exact=True).count()==1
+                menu.locator('summary').click()
                 expected={'overview':['core_audit_quick'],'core':['','core_audit_provider_probe','core_audit_provider_probe','core','integrity'],'database':['database'],'runtime':['php'],'health':['health_local','health_rest','health_loopback','health_dotorg'],'site_info':[''],'findings':[]}[view]
                 assert [a[0] for a in r['buttons']]==expected and all(a[1]>=44 for a in r['buttons'] if a[0] not in ('core','integrity','core_audit_provider_probe')),r
                 counts={'overview':0,'core':13,'database':2,'runtime':7,'health':2,'site_info':0,'findings':13}
