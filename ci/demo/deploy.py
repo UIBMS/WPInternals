@@ -332,7 +332,8 @@ class Client:
         public = Client().request("/")
         require(not re.search(rb"<(?:link|script)\b[^>]+(?:wp-internals/|wp-internals[^>]*\.(?:css|js))", public, re.I),
                 "Unexpected WP Internals frontend asset.")
-        page = Page(self.request("/wp-admin/admin.php?page=wp-internals"))
+        raw = self.request("/wp-admin/admin.php?page=wp-internals")
+        page = Page(raw)
         dashboard = page.ids.get("wpi-dashboard", {})
         require(dashboard.get("data-theme") == "light", "Plugin dashboard not confirmed.")
         names = {"uibms.scoped.min.css": "wp-internals-uibms-css", "admin.css": "wp-internals-admin-css"}
@@ -348,6 +349,12 @@ class Client:
         if version == "0.0.44":
             require(b'class="wpi-header-menu" data-wpi-header-menu' in raw and raw.count(b'class="wpi-nav-group"')==3
                     and b'class="wpi-nav-current"' in raw,"Grouped native header unavailable.")
+            menu = re.search(rb'<nav class="wpi-nav"[^>]*>(.*?)</nav>', raw, re.S)
+            require(menu is not None, "Primary menu unavailable.")
+            links = Page(menu.group(1)).links
+            order = [urllib.parse.parse_qs(urllib.parse.urlsplit(link["href"]).query).get("wpi_view",[""])[0] for link in links]
+            require(order == ["overview","site_info","core","components","database","runtime","infrastructure","health","findings","settings"],"Primary menu order differs.")
+            print("PASS: grouped primary navigation, exact route order and native disclosure.",flush=True)
         if version in ("0.0.43","0.0.44"):
             script = url(page.ids.get("wp-internals-navigation-js", {}).get("src", ""))
             require(urllib.parse.urlsplit(script).path == "/wp-content/plugins/wp-internals/assets/js/navigation.js"
