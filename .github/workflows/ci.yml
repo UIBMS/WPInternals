@@ -239,6 +239,7 @@ jobs:
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-infrastructure.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-automation.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-history.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-components.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -109,6 +109,8 @@ final class ComponentReport
             return 'saved';
         });
     }
+    public static function selectionToken(array $report,array $row): string
+    {return hash('sha256',$report['site'].':'.$report['run'].':'.$row['kind'].':'.$row['id']);}
     /** Select only a current, fully authorized retained inventory row by opaque identity. */
     public static function selection(string $token): ?array
     {
@@ -118,7 +120,7 @@ final class ComponentReport
             $r=self::read($id);
             if(!$r||!$r['complete']||!$r['detail_complete'])continue;
             foreach($r['rows'] as $row){
-                if($row['state']==='missing_reference'||ComponentInventory::identity($row['kind'],$row['id'])!==$token)continue;
+                if($row['state']==='missing_reference'||self::selectionToken($r,$row)!==$token)continue;
                 global $wpdb;$current=(new Storage($wpdb))->componentLatest($id);
                 if(!$current||$current['run']!==$r['run']||$found!==null)return null;$found=$row;
             }
@@ -133,7 +135,7 @@ final class ComponentReport
             $r=self::read($id);
             if(!$r||!$r['complete']||!$r['detail_complete'])continue;
             foreach($r['rows'] as $row){
-                if($row['state']!=='missing_reference')$out[ComponentInventory::identity($row['kind'],$row['id'])]=$row;
+                if($row['state']!=='missing_reference')$out[self::selectionToken($r,$row)]=$row;
             }
         }
         return $out;

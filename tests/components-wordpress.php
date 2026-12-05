@@ -129,7 +129,7 @@ if($phase==='native'){
     cw(D::run('components.updates')==='saved'&&$cache===serialize(get_site_transient('update_plugins')),'Read-only exact native cache');
     $u=Report::read('components.updates');$byUpdate=array_column($u['rows'],null,'id');
     cw($byUpdate['wpi-fixture-active/main.php']['update']==='reported'&&$byUpdate['wpi-fixture-idle/main.php']['update']==='version_unverified'&&$byUpdate['wpi-fixture-parent']['update']==='stale','Cache status distinctions');
-    $token=Inventory::identity('plugin','wpi-fixture-active/main.php');
+    $token=Report::selectionToken($p,$by['wpi-fixture-active/main.php']);
     cw(D::run('components.files','../../wp-config.php')==='restricted'&&D::run('components.files',str_repeat('f',64))==='restricted','Forged path and opaque selection denied');
     cw(D::run('components.files',$token)==='saved'&&D::run('components.ownership',$token)==='saved','Selected native metadata and ownership');
     $e=json_decode((new Storage($wpdb))->componentLatest('components.files')['finding']['evidence'],true);

@@ -73,7 +73,7 @@ final class ComponentInventory
         }
         return $out;
     }
-    private function walk(string $root,string $rel=''): \Generator
+    private function walk(string $root,string $rel='',bool $headerOnly=false): \Generator
     {
         $path=$rel===''?$root:FS::location($root,$rel);
         if($path===null||FS::root($path)!==$path){$this->complete=false;return;}
@@ -90,7 +90,7 @@ final class ComponentInventory
                 $loc=FS::location($root,$child);
                 $s=$loc===null?null:FS::stat($loc);
                 if($s===null){$this->complete=false;continue;}
-                if(FS::kind($s)==='symlink'){$this->complete=false;continue;}
+                if(FS::kind($s)==='symlink'){if(!$headerOnly||substr($child,-4)==='.php')$this->complete=false;continue;}
                 yield array($child,FS::kind($s));
             }
         }catch(\Throwable $error){$this->complete=false;}
@@ -273,7 +273,7 @@ final class ComponentInventory
                 $dir=dirname($id);
                 // Shared plugin directories cannot be assigned to one header.
                 $count=0;
-                foreach($this->walk($root,$dir) as [$file,$type]){
+                foreach($this->walk($root,$dir,true) as [$file,$type]){
                     if($type==='file'&&substr($file,-4)==='.php'&&$this->header($root,$file,'plugin')!==null)++$count;
                 }
                 if($count!==1||!$this->complete())return null;
