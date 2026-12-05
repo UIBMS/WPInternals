@@ -197,16 +197,19 @@ status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-PHP-Sample: 
 status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -H 'X-WPI-PHP-Sample: 1' -H "X-WPI-PHP-Nonce: $php_nonce" -o /dev/null -w '%{http_code}' -X POST "$php_screen")"
 [[ "$status" == 403 ]] || { echo 'FAIL: PHP sample subscriber'; exit 1; }
 curl -fsS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-PHP-Sample: 1' -H "X-WPI-PHP-Nonce: $php_nonce" -X POST "$php_screen" -o "$work/php-sample.json"
-python3 - "$work/php-sample.json" <<'PY'
-import json,sys
-env=json.load(open(sys.argv[1]))
-assert env['success'] is True
-s=env['data']['sample']
-assert isinstance(s['time'],(int,float)) and s['peak']>=s['memory']>=0
-# Real PHP built-in HTTP server, not FPM. No synthetic worker stats.
-assert not any(k in s for k in ('active','idle','total','accepted','queue','pool_token'))
-assert set(s)<=set(('time','limit','memory','peak','elapsed','op_used','op_free','op_wasted','op_total','op_hits'))
-PY
+php -r '
+$env = json_decode(file_get_contents($argv[1]), true);
+if (!is_array($env) || ($env["success"] ?? null) !== true || !is_array($env["data"]["sample"] ?? null)) {
+    fwrite(STDERR, "FAIL: PHP sample response envelope\n"); exit(1);
+}
+$s = $env["data"]["sample"];
+if ((!is_int($s["time"] ?? null) && !is_float($s["time"] ?? null)) ||
+    !isset($s["peak"], $s["memory"]) || $s["peak"] < $s["memory"] || $s["memory"] < 0 ||
+    array_intersect(array_keys($s), ["active","idle","total","accepted","queue","pool_token"]) ||
+    array_diff(array_keys($s), ["time","limit","memory","peak","elapsed","op_used","op_free","op_wasted","op_total","op_hits"])) {
+    fwrite(STDERR, "FAIL: invalid PHP sample or synthetic FPM fields\n"); exit(1);
+}
+' "$work/php-sample.json"
 echo 'PASS: actual authorized PHP admin sample, denied requests and unsupported FPM state.'
 grep -Fq 'Native tests' "$work/health-before.html"
 wp_test eval-file "$root/tests/runtime-health-wordpress.php" inert
