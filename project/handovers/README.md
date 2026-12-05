@@ -4,6 +4,7 @@ Read these records alongside [the current status](../STATUS.md) and live GitHub 
 
 | Date | Batch | Record | Recorded state |
 |---|---|---|---|
+| 2026-12-05 | DIA-06 | [Themes & Plugins diagnostics](DIA-06-2026-12-05.md) | v0.0.39 main 9/9, demo 8/8 and verifier correction 8/8; merged; live v0.0.38 unchanged, enabled schedule blocks replacement |
 | 2026-12-04 | Settings refinement | [Automation relocation](SETTINGS-automation-2026-12-04.md) | v0.0.38; main 9/9, demo 8/8 and pinned review; installed, active, Settings and disabled schedules/mail verified |
 | 2026-12-04 | WPDI-08 | [Historical diagnostics](WPDI-08-2026-12-04.md) | v0.0.37; main 9/9, demo 8/8 and live verified; schedules/mail off |
 | 2026-12-04 | WPDI-07 | [Universal scheduling and notifications](WPDI-07-2026-12-04.md) | v0.0.36; main 9/9, demo 8/8 + pinned review; installed, active, all schedules and email off verified; next WPDI-08 scope |
