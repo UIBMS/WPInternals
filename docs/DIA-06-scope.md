@@ -1,6 +1,6 @@
 # DIA-06 — Themes and Plugins Diagnostics
 
-Date: 2026-12-04. Status: APPROVED — owner authorized implementation, validation, merge and demo deployment in PR #88. Development version 0.0.39; not a public release.
+Date: 2026-12-04. Status: APPROVED — owner authorized implementation, validation, merge and demo deployment in PR #88. Implementation and promotion merged; live acceptance blocked by an existing enabled schedule. Development version 0.0.39; not a public release.
 
 ## 1. Verified baseline and boundaries
 
@@ -70,3 +70,8 @@ GET reads only selected bounded saved reports and existing findings. Suggested d
 No exhaustive malware/vulnerability scanning of themes/plugins, third-party advisory API or Wordfence integration, license management, bulk updates, runtime plugin profiling, automatic component disabling, dependency installation, file rewrites, optimizer, network-wide inventories, persistent per-component telemetry or new scheduled profiles. No public alpha. Next original batch DIA-07 Frontend Diagnostics, separate approval after DIA-06 completion; DIA-06 will bring original count to 7/12 only after all acceptance gates pass.
 
 Approve DIA-06A–E, eight stable diagnostic categories/check families, manual-only native bounded collection, proposed caps, one additive fixed-slot detailed report table using shared native SQL abstraction, manual shared history integration, Themes & Plugins workspace and permission boundaries, disposable validation and normal exact-head merge/deploy/documentation procedure. Proposed defaults and limits require owner approval. Approval does not authorize new active live tests, component changes, schedule enablement, email sending, or public release. Scope PR changes Markdown only.
+
+
+## 8. Validation and deployment checkpoint — 2026-12-05
+
+See [DIA-06 handover](../project/handovers/DIA-06-2026-12-05.md) for exact heads, CI and package/recovery digests, real integration/browser evidence and two pre-install deployment stops. The revised deployment verifier distinguishes valid saved disabled preferences from enabled schedules and checks preservation. On the second authenticated attempt the live site was still v0.0.38, and at least one profile was enabled. No files replaced or settings modified. Do not change existing schedules or bypass the approved disabled-state acceptance gate without explicit owner resolution. Live verification remains outstanding; no new major batch or public release approved.
