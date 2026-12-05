@@ -68,7 +68,11 @@ with sync_playwright() as p:
             elif mode=="advisory":
                 assert page.get_by_role("button",name="Scan all eligible").is_visible()
                 assert page.locator('input[name="wpi_targets[]"]:disabled').count()==1
-                assert page.get_by_text("1 matching recorded advisories",exact=True).is_visible()
+                result=page.get_by_role("row").filter(has_text="Example component").locator("td").nth(1)
+                assert result.is_visible() and "1 matching recorded advisories" in result.inner_text(), (width,result.inner_text())
+                result.get_by_text("Recorded advisory details",exact=True).click()
+                assert result.get_by_text("Fixture advisory",exact=True).is_visible()
+                assert result.get_by_role("link",name="CVE-2025-12345").is_visible()
             page.keyboard.press("Tab")
             assert page.evaluate("document.activeElement !== document.body")
             assert not failures,failures
