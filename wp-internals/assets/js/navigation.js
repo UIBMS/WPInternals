@@ -232,3 +232,47 @@
     // fixture/native page without this layer still runs its original controller.
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
 })();
+
+
+/* UI-024: presentation only. The existing navigation controller owns
+ * requests/history; the native disclosure stays usable without JavaScript. */
+(function(){
+    'use strict';
+    function init(){
+        const menu=document.querySelector('#wpi-dashboard [data-wpi-header-menu]');
+        if(!menu)return;
+        const header=menu.closest('.wpi-header'),summary=menu.querySelector('summary'),nav=menu.querySelector('.wpi-nav');
+        if(!header||!summary||!nav)return;
+        const current=summary.querySelector('.wpi-nav-current');
+        if(!current)return;
+        let wide=false;
+        function close(){
+            if(!menu.open)return;
+            const focus=nav.contains(document.activeElement);
+            menu.open=false;
+            if(focus)summary.focus({preventScroll:true});
+        }
+        function fit(){
+            const style=getComputedStyle(header),font=parseFloat(getComputedStyle(document.documentElement).fontSize)||16;
+            const available=header.clientWidth-parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd);
+            const next=available>=62*font;
+            if(next===wide&&header.hasAttribute('data-wpi-wide'))return;
+            wide=next;header.dataset.wpiWide=next?'1':'0';
+            if(wide)menu.open=true;
+            else close();
+        }
+        function sync(){
+            const active=nav.querySelector('a[aria-current="page"] span');
+            if(active)current.textContent=active.textContent;
+            if(!wide)close();
+        }
+        fit();
+        if(window.ResizeObserver)new ResizeObserver(fit).observe(header);
+        else window.addEventListener('resize',fit,{passive:true});
+        if(window.MutationObserver)new MutationObserver(sync).observe(nav,{subtree:true,attributes:true,attributeFilter:['aria-current']});
+        menu.addEventListener('keydown',event=>{
+            if(event.key==='Escape'&&!wide&&menu.open){event.preventDefault();close();summary.focus({preventScroll:true});}
+        });
+    }
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
