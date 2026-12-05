@@ -88,15 +88,42 @@ final class Components
             </div><?php endif; ?>
         </section><?php
     }
+    private static function navIcon(string $id): void
+    {
+        $paths=array(
+            'components.plugins'=>'M8 3v5m8-5v5M6 8h12v3a6 6 0 0 1-12 0V8Zm6 9v4',
+            'components.themes'=>'M3 4h18v16H3zM3 9h18M9 9v11',
+            'components.special'=>'M12 3 3 8l9 5 9-5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5',
+            'components.requirements'=>'M12 3 3 7v5c0 5 5 8 9 10 4-2 9-5 9-10V7l-9-4Zm-4 9 3 3 5-6',
+            'components.dependencies'=>'M9 7H4v5h5m6-5h5v5h-5m-6 0v5h6v-5M9 9h6',
+            'components.updates'=>'M20 10a8 8 0 0 0-14-5L3 8m0-5v5h5m-4 6a8 8 0 0 0 14 5l3-3m0 5v-5h-5',
+            'components.files'=>'M3 6h7l2 2h9v12H3zM3 8V6',
+            'components.ownership'=>'M12 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10ZM4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2'
+        );
+        ?><svg class="wpi-component-nav-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="<?php echo esc_attr($paths[$id]??$paths['components.plugins']); ?>"></path></svg><?php
+    }
     public static function workspace(string $id,bool $allowed,?array $summary,?array $latest,?array $usable,array $choices=array(),string $filter='all',string $search='',int $page=1): void
     {
         ?><section id="wpi-components" class="stack" aria-labelledby="wpi-components-heading">
             <header class="panel wpi-section-head"><div><h2 id="wpi-components-heading"><?php self::e(self::t('Themes & Plugins')); ?></h2>
                 <p class="wpi-muted"><?php self::e(self::t('On-demand native component diagnostics. Opening this page never scans files, refreshes updates or changes components.')); ?></p></div></header>
-            <div class="wpi-infra-layout">
-                <nav class="wpi-infra-categories" aria-label="<?php self::e(self::t('Component diagnostic categories')); ?>">
-                    <?php foreach(array('components.plugins','components.themes','components.special','components.requirements','components.dependencies','components.updates','components.files','components.ownership') as $category): ?>
-                    <a class="wpi-infra-category wpi-settings-category-link" href="<?php echo esc_url(self::url($category)); ?>"<?php if($category===$id)echo ' aria-current="page"'; ?>><span><strong><?php self::e(ComponentText::title($category)); ?></strong></span><span class="wpi-infra-chevron" aria-hidden="true"></span></a>
+            <div class="wpi-component-layout">
+                <nav class="wpi-component-navigation" aria-label="<?php self::e(self::t('Component diagnostic categories')); ?>">
+                    <?php foreach(array(
+                        'Inventory'=>array('components.plugins','components.themes','components.special'),
+                        'Assessment'=>array('components.requirements','components.dependencies'),
+                        'Maintenance'=>array('components.updates'),
+                        'Inspection'=>array('components.files','components.ownership')
+                    ) as $label=>$categories): ?>
+                    <div class="wpi-component-nav-group">
+                        <p class="wpi-component-nav-label"><?php self::e(self::t($label)); ?></p>
+                        <?php foreach($categories as $category): ?>
+                        <a class="wpi-component-nav-link" href="<?php echo esc_url(self::url($category)); ?>"<?php if($category===$id)echo ' aria-current="page"'; ?>>
+                            <?php self::navIcon($category); ?><span class="wpi-component-nav-title"><?php self::e(ComponentText::title($category)); ?></span>
+                            <span class="wpi-infra-chevron" aria-hidden="true"></span>
+                        </a>
+                        <?php endforeach; ?>
+                    </div>
                     <?php endforeach; ?>
                 </nav>
                 <div class="wpi-infra-panes stack wpi-component-pane">

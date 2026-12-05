@@ -12,7 +12,7 @@ with sync_playwright() as p:
         for asset in ["uibms.scoped.min.css","uibms-custom.css","admin.css"]:
             name="wp-internals/assets/css/"+asset
             html=html.replace('<link rel="stylesheet" href="'+name+'">','<style>'+(root/name).read_text()+'</style>')
-        for width in [320,768,1440]:
+        for width in [320,390,768,1195,1440]:
             page=browser.new_page(viewport={"width":width,"height":1000},reduced_motion="reduce")
             failures=[]
             page.on("pageerror",lambda e: failures.append(str(e)))
@@ -21,6 +21,9 @@ with sync_playwright() as p:
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"), (mode,width)
             nav=page.get_by_role("navigation",name="Component diagnostic categories")
             assert nav.locator("a").count()==8 and nav.locator('[aria-current="page"]').count()==1
+            assert nav.locator(".wpi-component-nav-group").count()==4
+            assert nav.locator(".wpi-component-nav-icon").count()==8
+            assert nav.locator(".wpi-component-nav-title").evaluate_all("(els) => els.every(e => e.getBoundingClientRect().width >= 85 && e.getBoundingClientRect().height <= parseFloat(getComputedStyle(e).lineHeight)*2 + 2)"), (mode,width,"narrow or fragmented category label")
             assert page.locator("script").count()==0
             assert page.locator("form form").count()==0
             if mode=="restricted":
