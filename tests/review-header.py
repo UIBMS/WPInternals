@@ -84,9 +84,14 @@ with sync_playwright() as pw:
         tab.close()
         tab=browser.new_page(viewport={"width":390,"height":920},java_script_enabled=False)
         routes(tab);tab.goto(BASE)
-        tab.locator(".wpi-header-menu summary").click()
-        assert tab.locator(".wpi-nav a").filter(has_text="Database").is_visible()
-        tab.locator(".wpi-nav a").filter(has_text="Database").click()
+        # A native details element can be opened by keyboard without any JS;
+        # wait for the browser's native style/layout update before inspecting.
+        tab.locator(".wpi-header-menu summary").focus()
+        tab.keyboard.press("Enter")
+        database=tab.locator(".wpi-nav a").filter(has_text="Database")
+        database.wait_for(state="visible",timeout=5000)
+        assert tab.locator(".wpi-header-menu").get_attribute("open") is not None
+        database.click()
         assert "wpi_view=database" in tab.url
         tab.close();browser.close()
 print(f"PASS: {count} header layouts across Chromium, Firefox and WebKit; nested narrow geometry, menu keyboard behavior, async active label/history, native no-JS links.")
