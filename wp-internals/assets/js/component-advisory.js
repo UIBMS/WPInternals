@@ -21,7 +21,10 @@
         if (!submitter || submitter.name !== 'wpi_batch') return; // native single form
         event.preventDefault();
         if (!form.reportValidity() || document.hidden) return;
-        var endpoint = new URL(form.action, window.location.href);
+        // WordPress posts a hidden field named action, which shadows form.action.
+        var action = form.getAttribute('action');
+        if (!action) return;
+        var endpoint = new URL(action, window.location.href);
         if (endpoint.origin !== window.location.origin) return;
         var choices = Array.from(form.querySelectorAll('input[name="wpi_targets[]"]:not(:disabled)'));
         var selected = choices.filter(function (c) { return submitter.value === 'all' || c.checked; });

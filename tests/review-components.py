@@ -91,10 +91,14 @@ with sync_playwright() as p:
     page.route("https://example.invalid/wp-admin/admin-post.php",reply)
     page.goto("https://example.invalid/wp-admin/admin.php")
     page.add_script_tag(content=js)
+    assert page.locator("[data-wpi-advisory-batch]").evaluate("(form) => form.action instanceof HTMLInputElement && form.getAttribute('action').endsWith('/admin-post.php')"), "WordPress action input must exercise the native property collision"
     assert not calls
     page.locator('input[name="wpi_confirm"]').check()
     page.get_by_role("button",name="Scan all eligible").click()
-    page.get_by_text("2 of 2 checked or reused.",exact=False).wait_for(timeout=10000)
+    try:
+        page.get_by_text("2 of 2 checked or reused.",exact=False).wait_for(timeout=10000)
+    except Exception as exc:
+        raise AssertionError((page.locator("[data-wpi-progress]").inner_text(), len(calls), page.url)) from exc
     assert len(calls)==2 and all("c"*64 not in call for call in calls)
     assert "a"*64 in calls[0] and "b"*64 in calls[1]
     page.close()
