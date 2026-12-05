@@ -49,10 +49,11 @@ def assert_header(tab,narrow):
     # A native details content box may still be transitioning from its
     # closed geometry after the open attribute changes. Require every
     # actual link to reach usable geometry; do not sample a zero-size frame.
-    tab.wait_for_function("""() => [...document.querySelectorAll('.wpi-header .wpi-nav a')].every(a => { const r=a.getBoundingClientRect(); return r.width>0 && r.height>=44; })""",timeout=5000)
+    tab.wait_for_function("""() => [...document.querySelectorAll('.wpi-header .wpi-nav a')].every(a => { const r=a.getBoundingClientRect(); return r.width>0 && r.height>=44-0.001 && parseFloat(getComputedStyle(a).minBlockSize)>=44; })""",timeout=5000)
     for a in links.all():
         box=a.bounding_box()
-        assert box and box["height"]>=44,(box,a.text_content())
+        # Browser geometry is fractional: 43.999969px is the 44px target.
+        assert box and box["height"]>=44-0.001 and a.evaluate("(e)=>parseFloat(getComputedStyle(e).minBlockSize)>=44"),(box,a.text_content())
     assert h.evaluate("(e)=>e.scrollWidth<=e.clientWidth+1")
     if narrow:
         links.first.focus()

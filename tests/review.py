@@ -29,6 +29,7 @@ with sync_playwright() as p:
                 assert r['active']==1 and r['links']==10 and r['validForms'] and r['bodyBg']=='rgb(29, 35, 39)',r
                 menu=page.locator('.wpi-header-menu')
                 menu.locator('summary').click()
+                page.locator('.wpi-header nav').get_by_role('link', name='Settings', exact=True).wait_for(state='visible')
                 assert page.locator('.wpi-header nav').get_by_role('link', name='Automation', exact=True).count()==0
                 assert page.locator('.wpi-header nav').get_by_role('link', name='Settings', exact=True).count()==1
                 assert page.locator('.wpi-header nav').get_by_role('link', name='Themes & Plugins', exact=True).count()==1
