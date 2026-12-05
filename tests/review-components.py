@@ -61,7 +61,8 @@ with sync_playwright() as p:
                 assert page.get_by_text("Matching detailed report is unavailable",exact=False).is_visible()
                 assert page.get_by_text("Last retained usable detail (not a new result)").is_visible()
             elif mode=="maintenance":
-                assert page.get_by_role("button",name="Disable auto-updates for Example component").is_visible()
+                assert page.get_by_role("switch",name="Stored auto-update preference for Example component").is_visible()
+                assert page.get_by_role("switch",name="Stored auto-update preference for Example component").get_attribute("aria-checked")=="true"
                 assert page.get_by_role("button",name="Review update for Example component").is_visible()
                 assert page.get_by_role("button",name="Confirm updates").is_visible()
                 assert page.get_by_text("Example component · 1.0 → 1.1",exact=True).is_visible()
