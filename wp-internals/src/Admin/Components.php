@@ -46,6 +46,13 @@ final class Components
         $work=$allowed?ComponentActions::context($id,$summary&&$latest&&$summary['run']===$latest['run']?$latest:null):null;
         self::workspace($id,$allowed,$summary,$latest,$usable,$choices,$filter,$search,(int)$page,$work);
     }
+    /** Visible narrow-layout labels; native table headers remain the accessible labels. */
+    public static function cellLabel(string $label): void
+    {echo '<span class="wpi-component-cell-label" aria-hidden="true">'.esc_html(self::t($label)).'</span>';}
+    public static function identityDetails(array $row): void
+    {
+        ?><details class="wpi-component-identity"><summary aria-label="<?php echo esc_attr(self::t('Technical details').' — '.$row['name']); ?>"><?php self::e(self::t('Technical details')); ?></summary><small class="wpi-component-id"><?php self::e($row['id']); ?></small></details><?php
+    }
     private static function record(array $r,string $id,string $filter,string $search,int $page,bool $older=false,?array $work=null): void
     {
         $rows=array_values(array_filter($r['rows'],static function($row)use($filter,$search){
@@ -75,12 +82,12 @@ final class Components
             <p class="wpi-muted"><?php self::e(sprintf(self::t('%d retained rows match this selection.'),count($rows))); ?></p>
             <?php if(!$rows): ?><p><?php self::e(self::t('No matching retained component detail. This is not proof that no issue exists.')); ?></p><?php else: ?>
             <?php if($work!==null&&!$older)ComponentActions::bulkForm($id); ?>
-            <div class="wpi-history-table"><table><thead><tr><th scope="col"><?php self::e(self::t('Component')); ?></th><th scope="col"><?php self::e(self::t('Recorded state')); ?></th><th scope="col"><?php self::e(self::t('Observed detail')); ?></th><?php if($work!==null&&!$older): ?><th scope="col"><?php self::e(self::t('Auto-update')); ?></th><th scope="col"><?php self::e(self::t('Update')); ?></th><?php endif; ?></tr></thead><tbody>
+            <div class="wpi-component-table"><table role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col"><?php self::e(self::t('Component')); ?></th><th role="columnheader" scope="col"><?php self::e(self::t('Recorded state')); ?></th><th role="columnheader" scope="col"><?php self::e(self::t('Observed detail')); ?></th><?php if($work!==null&&!$older): ?><th role="columnheader" scope="col"><?php self::e(self::t('Auto-update')); ?></th><th role="columnheader" scope="col"><?php self::e(self::t('Update')); ?></th><?php endif; ?></tr></thead><tbody role="rowgroup">
             <?php foreach(array_slice($rows,($page-1)*20,20) as $row): ?>
-                <tr><th scope="row"><?php self::e($row['name']); ?><small class="wpi-component-id"><?php self::e($row['kind'].' · '.$row['id']); ?></small></th>
-                    <td><?php self::e(ComponentText::state($row['state'])); ?><small class="wpi-component-id"><?php self::e(self::t('Version').': '.self::value($row['version'])); ?></small></td>
-                    <td><?php if($row['issue']!=='none'): ?><p><?php self::e(ComponentText::issue($row['issue'])); ?></p><?php endif; ?>
-                        <?php if($id==='components.updates'): ?><p><?php self::e(ComponentText::update($row['update'])); ?><?php if($row['new_version']!==''){self::e(' · '.$row['new_version']);} ?></p><small><?php self::e(self::t('Stored auto-update selection').': '.self::t(array('enabled'=>'Enabled','disabled'=>'Disabled','unknown'=>'Not verified')[$row['preference']])); ?></small>
+                <tr role="row"><th role="rowheader" scope="row"><span class="wpi-component-name"><?php self::e($row['name']); ?></span><small class="wpi-component-id"><?php self::e($row['kind']); ?></small><?php self::identityDetails($row); ?></th>
+                    <td role="cell"><?php self::cellLabel('Recorded state'); self::e(ComponentText::state($row['state'])); ?><small class="wpi-component-id"><?php self::e(self::t('Version').': '); ?><span class="wpi-component-version"><?php self::e(self::value($row['version'])); ?></span></small></td>
+                    <td role="cell"><?php self::cellLabel('Observed detail'); ?><?php if($row['issue']!=='none'): ?><p><?php self::e(ComponentText::issue($row['issue'])); ?></p><?php endif; ?>
+                        <?php if($id==='components.updates'): ?><p><?php self::e(ComponentText::update($row['update'])); ?><?php if($row['new_version']!==''): ?> · <span class="wpi-component-version"><?php self::e($row['new_version']); ?></span><?php endif; ?></p><small><?php self::e(self::t('Stored auto-update selection').': '.self::t(array('enabled'=>'Enabled','disabled'=>'Disabled','unknown'=>'Not verified')[$row['preference']])); ?></small>
                         <?php elseif($id==='components.requirements'): ?><small><?php self::e(self::t('Requires WordPress').': '.self::value($row['wp_min'])); ?><br><?php self::e(self::t('Requires PHP').': '.self::value($row['php_min'])); ?><br><?php self::e(self::t('Tested up to').': '.self::value($row['tested'])); ?></small>
                         <?php elseif($id==='components.dependencies'): ?><small><?php self::e(self::t('Declared slugs').': '.($row['deps']?implode(', ',$row['deps']):self::t('None recorded'))); ?></small>
                         <?php elseif($row['kind']==='theme'): ?><small><?php self::e(self::t(array('block'=>'Block template observed','classic'=>'Classic metadata','unknown'=>'Theme type unverified')[$row['format']])); ?><?php if($row['parent']!==''){self::e(' · '.self::t('Declared parent').': '.$row['parent']);} ?></small>
