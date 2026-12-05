@@ -1,7 +1,7 @@
 /* UI-018 / INF-001: compact duration control and authorized, bounded fragment sampling.
  * No frontend script, scheduled job, persistence of readings or concurrent browser request.
  */
-(function () {
+function wpiInitInfrastructure() {
     'use strict';
     const form=document.getElementById('wpi-infra-refresh');
     const toggle=document.getElementById('wpi-infra-live');
@@ -156,6 +156,7 @@
     async function run(manual){
         clear();
         if(stopped||request||document.hidden||(!manual&&!toggle.checked))return;
+        if(window.wpiNavigation?.leaving()){schedule();return;}
         const panes=document.getElementById('wpi-infra-panes');
         if(!panes){toggle.checked=false;normalStatus();return;}
         // Preserve focused controls while the user is interacting with a detail card.
@@ -176,7 +177,7 @@
             if(!result.ok)throw Error('request rejected');
             const envelope=JSON.parse(await boundedText(result)), fresh=envelope.data;
             if(!envelope.success||!fresh||fresh.mode!==mode||typeof fresh.time!=='string'||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC$/.test(fresh.time))throw Error('unexpected snapshot');
-            if(stopped)return;
+            if(stopped||window.wpiNavigation?.leaving())return;
             if(mode==='fast')mergeFast(fresh);else mergeFull(fresh,mode);
             document.getElementById('wpi-infra-fast-time').textContent='Live compute sample: '+fresh.time;
             observed(fresh.sample);history();
@@ -201,12 +202,15 @@
         if(toggle.checked&&!document.hidden&&!request)run(null);
         // An already in-flight request may finish; no subsequent request is scheduled.
     });
-    document.addEventListener('visibilitychange',()=>{
+    const onVisibility=()=>{
         clear();normalStatus();
         if(!document.hidden&&!request){if(pending){const next=pending;pending=null;run(next);}else if(toggle.checked)run(null);}
-    });
-    window.addEventListener('pagehide',()=>{stopped=true;clear();pending=null;samples=[];if(request)request.abort();});
-    window.addEventListener('pageshow',e=>{if(e.persisted){stopped=false;lastFull=null;samples=[];if(!request&&toggle.checked&&!document.hidden)run(null);}});
+    };
+    const onHide=()=>{stopped=true;clear();pending=null;samples=[];if(request)request.abort();};
+    const onShow=e=>{if(e.persisted){stopped=false;lastFull=null;samples=[];if(!request&&toggle.checked&&!document.hidden)run(null);}};
+    document.addEventListener('visibilitychange',onVisibility);
+    window.addEventListener('pagehide',onHide);
+    window.addEventListener('pageshow',onShow);
     form.addEventListener('submit',e=>{
         e.preventDefault();
         const mode=e.submitter?.value==='storage'?'storage':'full';
@@ -217,4 +221,7 @@
     if(initial?.dataset.time)observed(initial.dataset);
     history();normalStatus();
     if(toggle.checked&&!document.hidden){if(lastFull===null)run(null);else schedule();}
-})();
+    return ()=>{onHide();document.removeEventListener('visibilitychange',onVisibility);window.removeEventListener('pagehide',onHide);window.removeEventListener('pageshow',onShow);};
+}
+if(window.wpiNavigation)window.wpiNavigation.register('infrastructure',wpiInitInfrastructure);
+else wpiInitInfrastructure();

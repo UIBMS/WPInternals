@@ -329,7 +329,7 @@ final class Dashboard
         $last = $records ? $records[0]['measured_at'] . ' UTC' : __('No recorded findings', 'wp-internals');
         ?>
         <div class="wrap wpi-wrap">
-            <div id="wpi-dashboard" class="stack" data-uibms data-theme="light" data-palette="custom" data-density="compact" data-shape="sharp" data-border="subtle" data-shadow="default" data-typography="default" data-effects="minimal" data-material="default">
+            <div id="wpi-dashboard" class="stack" data-wpi-view="<?php echo esc_html($active); ?>" data-wpi-version="<?php echo esc_html(Menu::VERSION); ?>" data-wpi-nav-nonce="<?php echo esc_html(function_exists('wp_create_nonce')?wp_create_nonce('wpi_navigation'):''); ?>" data-uibms data-theme="light" data-palette="custom" data-density="compact" data-shape="sharp" data-border="subtle" data-shadow="default" data-typography="default" data-effects="minimal" data-material="default">
                 <header class="wpi-header panel">
                     <div class="wpi-identity"><span class="wpi-brand"><?php self::icon('brand'); ?></span><div><h1><?php esc_html_e('WP Internals', 'wp-internals'); ?></h1><p><?php esc_html_e('Website intelligence by UIBMS', 'wp-internals'); ?></p></div></div>
                     <div class="wpi-header-meta"><span class="wpi-version">v<?php echo esc_html(Menu::VERSION); ?></span><span class="wpi-local"><?php self::icon('shield'); ?><?php esc_html_e('Local diagnostics', 'wp-internals'); ?></span></div>

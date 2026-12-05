@@ -69,10 +69,10 @@ try{
 } finally {if($link)unlink($base.'/uploads/symlink');unlink($base.'/uploads/a.txt');unlink($base.'/plugins/sub/b.txt');rmdir($base.'/uploads');rmdir($base.'/plugins/sub');rmdir($base.'/plugins');rmdir($base);}
 Menu::register(ABSPATH.'wp-internals/wp-internals.php');
 $enqueue=$actions['admin_enqueue_scripts'][0];
-$_GET['wpi_view']='overview';$enqueue('toplevel_page_wp-internals');expect(!$scripts,'No live-view assets on other WP Internals screens');
-$_GET['wpi_view']='infrastructure';$enqueue('index.php');expect(!$scripts,'No live-view assets on unrelated admin screens');
+$_GET['wpi_view']='overview';$scripts=array();$enqueue('toplevel_page_wp-internals');expect(count($scripts)===1&&$scripts[0][0]==='wp-internals-navigation','Only navigation asset on Overview');
+$_GET['wpi_view']='infrastructure';$scripts=array();$enqueue('index.php');expect(!$scripts,'No WP Internals assets on unrelated admin screens');
 $allowed=false;$enqueue('toplevel_page_wp-internals');expect(!$scripts,'No script without capability');
-$allowed=true;$enqueue('toplevel_page_wp-internals');expect(count($scripts)===1&&$scripts[0][0]==='wp-internals-infrastructure'&&$scripts[0][3]===Menu::VERSION&&$scripts[0][4]===true,'Only scoped footer script on infrastructure route');
+$allowed=true;$enqueue('toplevel_page_wp-internals');expect(count($scripts)===2&&$scripts[0][0]==='wp-internals-navigation'&&$scripts[1][0]==='wp-internals-infrastructure'&&$scripts[1][2]===array('wp-internals-navigation')&&$scripts[1][3]===Menu::VERSION&&$scripts[1][4]===true,'Navigation plus scoped infrastructure footer script');
 expect(S::defaults()===array('live'=>true,'interval'=>30,'missing_open'=>false),'Approved defaults');
 expect(S::validInterval(1)&&S::validInterval(359999)&&!S::validInterval(0)&&!S::validInterval(360000)&&!S::validInterval('1'),'Strict duration bound');
 $p=array('wpi_duration_hours'=>'00','wpi_duration_minutes'=>'00','wpi_duration_seconds'=>'01','wpi_default_live'=>'1','wpi_missing_open'=>'1');
@@ -118,7 +118,7 @@ $nonceValid=true;$_POST['wpi_infra_sample']=array('fast');
 try{UI::handleSample();expect(false,'Forged mode');}catch(JsonResponse $e){expect($e->getCode()===400,'Strict sample allowlist');}
 $_POST['wpi_infra_sample']='fast';
 try{UI::handleSample();expect(false,'Sample must emit JSON');}catch(JsonResponse $e){expect($e->success&&$e->data['mode']==='fast'&&$calls===$before,'Authorized compute sample');}
-$_GET['wpi_view']='settings';$enqueue('toplevel_page_wp-internals');expect(count($scripts)===1,'No live script on Settings');
+$_GET['wpi_view']='settings';$scripts=array();$enqueue('toplevel_page_wp-internals');expect(count($scripts)===1&&$scripts[0][0]==='wp-internals-navigation','No monitoring script on Settings');
 $settingsClass='UIBMS\\WPInternals\\Admin\\Settings';
 expect($settingsClass::isAutomation(array('wpi_view'=>'automation'))&&$settingsClass::isAutomation(array('wpi_view'=>'settings','wpi_settings_category'=>'automation')),'Legacy and canonical automation routes');
 expect(!$settingsClass::isAutomation(array('wpi_view'=>'settings','wpi_settings_category'=>array('automation')))&&!$settingsClass::isAutomation(array('wpi_view'=>'overview','wpi_settings_category'=>'automation')),'Reject non-scalar and unrelated route');
@@ -126,5 +126,5 @@ expect(strpos($settingsClass::url('automation','notifications'),'wpi_view=settin
 $multi=true;$super=false;
 expect(!$settingsClass::infrastructureAllowed()&&current_user_can('manage_options'),'Ordinary multisite settings gate remains separate');
 $super=true;expect($settingsClass::infrastructureAllowed(),'Super administrator retains Infrastructure settings');$multi=false;$super=false;
-$_GET=array('wpi_view'=>'settings','wpi_settings_category'=>'automation');$enqueue('toplevel_page_wp-internals');expect(count($scripts)===1,'No live script on relocated Automation');
+$_GET=array('wpi_view'=>'settings','wpi_settings_category'=>'automation');$scripts=array();$enqueue('toplevel_page_wp-internals');expect(count($scripts)===1&&$scripts[0][0]==='wp-internals-navigation','No monitoring script on relocated Automation');
 echo "PASS: infrastructure parsers, permissions, bounded surveys, typed availability, settings/nonce/restore, fast sample isolation and scoped assets.\n";
