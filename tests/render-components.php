@@ -16,17 +16,19 @@ use UIBMS\WPInternals\Diagnostics\Finding;
 $mode=$argv[1]??'empty';
 $ids=array('empty'=>'components.plugins','plugins'=>'components.plugins','themes'=>'components.themes','special'=>'components.special',
     'requirements'=>'components.requirements','dependencies'=>'components.dependencies','updates'=>'components.updates','partial'=>'components.files',
-    'ownership'=>'components.ownership','restricted'=>'components.plugins','mismatch'=>'components.plugins','maintenance'=>'components.plugins','advisory'=>'components.vulnerabilities');
+    'ownership'=>'components.ownership','restricted'=>'components.plugins','mismatch'=>'components.plugins','maintenance'=>'components.plugins','maintenance-history'=>'components.updates','advisory'=>'components.vulnerabilities');
 $id=$ids[$mode];$run=str_repeat('a',32);
 function cr(string $kind,string $id,string $name,string $state): array{
     return array('kind'=>$kind,'id'=>$id,'name'=>$name,'version'=>'1.0','wp_min'=>'6.4','php_min'=>'7.4','tested'=>'7.1','state'=>$state,
         'parent'=>'','format'=>'unknown','deps'=>array(),'deps_known'=>true,'issue'=>'none','update'=>'unknown','preference'=>'unknown','new_version'=>'');
 }
 $row=cr('plugin','example/main.php','Example component','active');
+if($mode==='plugins')$row['version']='1.58.6';
 $rows=array($row);$choices=array();$allowed=$mode!=='restricted';
 if($mode==='plugins'){
     for($i=0;$i<25;$i++)$rows[]=cr('plugin','inactive-'.$i.'.php','Inactive component '.$i,'inactive');
     $rows[]=cr('plugin','network/main.php','Network component','network');
+    $long=cr('plugin','Gutenberg-Animation-Studio-main/gutenberg-animation-studio.php','Gutenberg Animation Studio','active');$long['version']='0.1.16';$rows[]=$long;
 }
 if($mode==='themes'){
     $row=cr('theme','child','Child theme','active');$row['parent']='parent';$row['format']='block';
@@ -61,9 +63,12 @@ if($mode==='advisory'){
     require_once ABSPATH.'wp-internals/src/Diagnostics/ComponentAdvisory.php';
     $items=array(str_repeat('a',64)=>array('row'=>$row,'slug'=>'example'),
         str_repeat('b',64)=>array('row'=>cr('theme','example-theme','Example theme','active'),'slug'=>'example-theme'),
-        str_repeat('c',64)=>array('row'=>cr('plugin','private/main.php','Private component','active'),'slug'=>null));
+        str_repeat('c',64)=>array('row'=>cr('plugin','Gutenberg-Animation-Studio-main/gutenberg-animation-studio.php','Gutenberg Animation Studio','active'),'slug'=>null));
+    $items[str_repeat('b',64)]['row']['version']='3.9.2';
+    $items[str_repeat('b',64)]['row']['name']='Kadence Blocks – Gutenberg Blocks for Page Builder Features';
+    $items[str_repeat('c',64)]['row']['version']='0.1.16';
     $result=array('at'=>time(),'state'=>'recorded','slug'=>'example','version'=>'1.0','source_at'=>time(),'total'=>1,'omitted'=>0,'advisories'=>array(array('name'=>'Fixture advisory','cves'=>array('CVE-2025-12345'),'score'=>8.1,'min'=>'','max'=>'lt 1.1','unfixed'=>false,'link'=>null)));
     $work=array('items'=>$items,'reports'=>array('latest'=>array(\UIBMS\WPInternals\Diagnostics\ComponentAdvisory::key($row)=>$result),'usable'=>array()));
     $summary=$r=null;
 }
-?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Component fixture</title><link rel="stylesheet" href="wp-internals/assets/css/uibms.scoped.min.css"><link rel="stylesheet" href="wp-internals/assets/css/uibms-custom.css"><link rel="stylesheet" href="wp-internals/assets/css/admin.css"><style>body{margin:0;background:#f0f0f1;font:13px system-ui}.wrap{margin:10px 20px}@media(max-width:480px){.wrap{margin:10px}}</style></head><body><main class="wrap wpi-wrap"><div id="wpi-dashboard" class="stack" data-uibms data-theme="light" data-palette="custom" data-density="compact" data-shape="sharp" data-border="subtle" data-shadow="default" data-typography="default" data-effects="minimal" data-material="default"><?php Components::workspace($id,$allowed,$summary,$r,$usable,$choices,'all','',1,$work); ?></div></main></body></html>
+?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Component fixture</title><link rel="stylesheet" href="wp-internals/assets/css/uibms.scoped.min.css"><link rel="stylesheet" href="wp-internals/assets/css/uibms-custom.css"><link rel="stylesheet" href="wp-internals/assets/css/admin.css"><style>body{margin:0;background:#f0f0f1;font:13px system-ui}.wrap{margin:10px 20px}@media(max-width:480px){.wrap{margin:10px}}</style></head><body><main class="wrap wpi-wrap"><div id="wpi-dashboard" class="stack" data-uibms data-theme="light" data-palette="custom" data-density="compact" data-shape="sharp" data-border="subtle" data-shadow="default" data-typography="default" data-effects="minimal" data-material="default"><?php Components::workspace($id,$allowed,$summary,$r,$usable,$choices,'all','',1,$work); if($mode==='maintenance-history'){ require_once ABSPATH.'wp-internals/src/Admin/ComponentActions.php'; \UIBMS\WPInternals\Admin\ComponentActions::maintenance($id,array(),array(array('at'=>time(),'op'=>'update','name'=>'Gutenberg Animation Studio','before'=>'0.1.15','after'=>'0.1.16','state'=>'saved'))); } ?></div></main></body></html>
