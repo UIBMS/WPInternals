@@ -165,6 +165,8 @@ jobs:
         run: bash scripts/test-automation.sh
       - name: Disposable historical comparison and prior release regression
         run: bash scripts/test-history.sh
+      - name: Disposable component diagnostics, native HTTP and prior release regression
+        run: bash scripts/test-components.sh
 
   review:
     needs: [package]

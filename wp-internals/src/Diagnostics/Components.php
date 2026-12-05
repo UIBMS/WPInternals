@@ -22,7 +22,7 @@ final class Components implements Check
     private function result(array $e,bool $complete,bool $warning=false): Finding
     {
         $e['inventory_complete']=$complete;
-        $this->finding=new Finding($this->id,$warning?'warning':($complete?'information':'not_verified'),
+        $this->finding=new Finding($this->id,$complete?($warning?'warning':'information'):'not_verified',
             $warning?'components_attention':($complete?'components_observed':'components_partial'),
             'wordpress_components','component',$complete?'limited':'unknown',$e);
         return $this->finding;
