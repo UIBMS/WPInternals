@@ -241,6 +241,7 @@ jobs:
         env:
           WPI_REVIEW_OUTPUT: ${{ runner.temp }}/wpi-review
         run: |
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-php-performance.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-header.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-navigation.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review.py
@@ -256,7 +257,6 @@ jobs:
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-history.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-components.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-components-mobile.py
-          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-php-performance.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

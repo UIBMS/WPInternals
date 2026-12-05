@@ -278,7 +278,13 @@ with sync_playwright() as p:
                     page.locator('label[for="wpi-info-select-wordpress"]').click()
                     if width==1440: page.screenshot(path=str(output/'wpi-workspace-wordpress-desktop.png'),full_page=True)
                     if width==320: page.screenshot(path=str(output/'wpi-workspace-wordpress-mobile.png'),full_page=True)
-                if mode=='restricted':assert page.get_by_role('status').count()==1
+                if mode=='restricted':
+                    assert page.locator('.wpi-notice[role="status"]').count()==1
+                    assert 'Diagnostic storage is unavailable or restricted' in page.locator('.wpi-notice[role="status"]').inner_text()
+                    assert page.get_by_role('status').count()==(2 if view=='runtime' else 1)
+                if view=='runtime':
+                    assert page.locator('#wpi-php-state[role="status"]').count()==1
+                    assert 'Monitoring stopped' in page.locator('#wpi-php-state').inner_text()
                 if (view,mode,width) in [('overview','empty',1440),('overview','empty',320),('overview','sample',1440),('database','sample',1440),('core','sample',1440),('runtime','empty',1440),('runtime','sample',1440),('findings','sample',1440),('health','sample',1440),('health','empty',320),('site_info','sample',1440),('site_info','empty',320)]:
                     page.screenshot(path=str(output/f'wpi-info-workspace-{view}-{mode}-{width}.png'),full_page=True)
                 passed+=1;page.close()
