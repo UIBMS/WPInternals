@@ -61,7 +61,7 @@ final class ComponentActions
             <?php else: self::e(self::t('Not verified')); endif; ?>
         </td><td role="cell"><?php Components::cellLabel('Update'); ?>
             <?php if($v&&is_string($v['update_token'])): ?>
-            <label class="wpi-component-work-choice"><input type="checkbox" form="wpi-component-bulk" name="wpi_select[]" value="<?php echo esc_attr($v['update_token']); ?>"><span><?php self::e($v['target']); ?><small class="wpi-component-id"><?php self::e(self::t('Select for update')); ?> · <?php self::e($row['name']); ?></small></span></label>
+            <label class="wpi-component-work-choice"><input type="checkbox" form="wpi-component-bulk" name="wpi_select[]" value="<?php echo esc_attr($v['update_token']); ?>"><span><span class="wpi-component-version"><?php self::e($v['target']); ?></span><small class="wpi-component-id"><?php self::e(self::t('Select for update')); ?> · <?php self::e($row['name']); ?></small></span></label>
             <button type="submit" form="wpi-component-bulk" name="wpi_one" value="<?php echo esc_attr($v['update_token']); ?>" aria-label="<?php self::e(self::t('Review update for').' '.$row['name']); ?>"><?php self::e(self::t('Update')); ?></button>
             <?php else: self::e(self::t($row['kind']==='plugin'&&$row['id']===Work::SELF?'Use native plugin administration':'No actionable offer confirmed')); endif; ?>
         </td><?php
@@ -114,7 +114,11 @@ final class ComponentActions
         $fresh=$report['state']==='recorded'&&time()-$report['at']<=ComponentAdvisory::MAX_AGE&&$report['source_at']>0&&time()-$report['source_at']<=CoreIntelligence::FRESH_SECONDS;
         if($fresh)self::e($report['total']?sprintf(self::t('%d matching recorded advisories'),$report['total']):self::t('No matching advisories returned by this source'));
         else self::e(self::status($report['state']==='recorded'?'stale':$report['state']));
-        ?><small class="wpi-component-id"><?php self::e(gmdate('Y-m-d H:i:s',$report['at']).' UTC'); ?><?php if($report['source_at']>0): ?> · <?php self::e(self::t('Source updated').' '.gmdate('Y-m-d H:i:s',$report['source_at']).' UTC'); ?><?php endif; ?></small>
+        ?><small class="wpi-component-id"><?php self::e(self::t('Checked').' '.gmdate('Y-m-d',$report['at']).' UTC'); ?></small>
+        <details class="wpi-component-identity"><summary><?php self::e(self::t('Source and timestamps')); ?></summary>
+            <small class="wpi-component-id"><?php self::e(self::t('Checked').' '.gmdate('Y-m-d H:i:s',$report['at']).' UTC'); ?></small>
+            <?php if($report['source_at']>0): ?><small class="wpi-component-id"><?php self::e(self::t('Source updated').' '.gmdate('Y-m-d H:i:s',$report['source_at']).' UTC'); ?></small><?php endif; ?>
+        </details>
         <?php if($report['advisories']): ?><details class="wpi-component-work-details"><summary><?php self::e(self::t('Recorded advisory details')); ?></summary><ul>
             <?php foreach($report['advisories'] as $a): ?><li><strong><?php self::e($a['name']); ?></strong><br>
                 <?php self::e($a['score']===null?self::t('CVSS not provided'):'CVSS '.number_format($a['score'],1)); ?> · <?php self::e(trim($a['min'].' '.$a['max'])); ?>

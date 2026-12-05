@@ -23,10 +23,12 @@ function cr(string $kind,string $id,string $name,string $state): array{
         'parent'=>'','format'=>'unknown','deps'=>array(),'deps_known'=>true,'issue'=>'none','update'=>'unknown','preference'=>'unknown','new_version'=>'');
 }
 $row=cr('plugin','example/main.php','Example component','active');
+if($mode==='plugins')$row['version']='1.58.6';
 $rows=array($row);$choices=array();$allowed=$mode!=='restricted';
 if($mode==='plugins'){
     for($i=0;$i<25;$i++)$rows[]=cr('plugin','inactive-'.$i.'.php','Inactive component '.$i,'inactive');
     $rows[]=cr('plugin','network/main.php','Network component','network');
+    $long=cr('plugin','Gutenberg-Animation-Studio-main/gutenberg-animation-studio.php','Gutenberg Animation Studio','active');$long['version']='0.1.16';$rows[]=$long;
 }
 if($mode==='themes'){
     $row=cr('theme','child','Child theme','active');$row['parent']='parent';$row['format']='block';
@@ -63,6 +65,7 @@ if($mode==='advisory'){
         str_repeat('b',64)=>array('row'=>cr('theme','example-theme','Example theme','active'),'slug'=>'example-theme'),
         str_repeat('c',64)=>array('row'=>cr('plugin','Gutenberg-Animation-Studio-main/gutenberg-animation-studio.php','Gutenberg Animation Studio','active'),'slug'=>null));
     $items[str_repeat('b',64)]['row']['version']='3.9.2';
+    $items[str_repeat('b',64)]['row']['name']='Kadence Blocks – Gutenberg Blocks for Page Builder Features';
     $items[str_repeat('c',64)]['row']['version']='0.1.16';
     $result=array('at'=>time(),'state'=>'recorded','slug'=>'example','version'=>'1.0','source_at'=>time(),'total'=>1,'omitted'=>0,'advisories'=>array(array('name'=>'Fixture advisory','cves'=>array('CVE-2025-12345'),'score'=>8.1,'min'=>'','max'=>'lt 1.1','unfixed'=>false,'link'=>null)));
     $work=array('items'=>$items,'reports'=>array('latest'=>array(\UIBMS\WPInternals\Diagnostics\ComponentAdvisory::key($row)=>$result),'usable'=>array()));
