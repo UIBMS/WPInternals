@@ -104,5 +104,16 @@ phase rollback
 wp_test plugin install "$archive" --force
 wp_test plugin is-active wp-internals
 phase rollback
+wp_test eval-file "$root/tests/component-work-wordpress.php" "$work"
+status="$(request -sS -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' "$post?action=wpi_component_work")"
+[[ "$status" == 405 ]]
+status="$(request -sS -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' --data 'action=wpi_component_work&wpi_category=components.plugins&wpi_operation=refresh&wpi_nonce=invalid' "$post")"
+[[ "$status" == 403 ]]
+status="$(request -sS -b "$work/reader.cookies" -o /dev/null -w '%{http_code}' --data 'action=wpi_component_work&wpi_category=components.plugins&wpi_operation=refresh' "$post")"
+[[ "$status" == 403 ]]
+request -fsS -b "$work/admin.cookies" "$dashboard&wpi_category=components.vulnerabilities" -o "$work/advisories.html"
+grep -Fq 'Recorded component coverage' "$work/advisories.html"
+sample maintained
+cmp "$work/baseline.count" "$work/maintained.count"
 (cd "$site" && sha256sum --quiet -c /opt/uibms/wordpress.SHA256SUMS)
 echo "PASS: DIA-06 exact prior release, native HTTP permission and POST, read-only History, rollback and frontend parity."

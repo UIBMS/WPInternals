@@ -1179,3 +1179,42 @@
 #wpi-dashboard .wpi-component-filter button { justify-self:start; }
 #wpi-dashboard .wpi-component-id { display:block; font-weight:400; overflow-wrap:anywhere; }
 #wpi-dashboard .wpi-component-report :is(th,td) { min-inline-size:0; overflow-wrap:anywhere; }
+
+/* DIA-06 refinement: independent grouped component navigation, not the
+   Infrastructure card grid. Keep label column intrinsic and targets token-driven. */
+#wpi-dashboard .wpi-component-layout { display:grid; grid-template-columns:minmax(12rem,min(24%,17rem)) minmax(0,1fr); align-items:start; gap:var(--wpi-space); }
+#wpi-dashboard .wpi-component-navigation { display:grid; gap:0; min-inline-size:0; padding:calc(var(--wpi-space)*.5); background:var(--wpi-panel); border:var(--wpi-border) solid var(--wpi-line); border-radius:var(--wpi-surface-radius); box-shadow:var(--wpi-shadow); }
+#wpi-dashboard .wpi-component-nav-group { display:grid; gap:0; min-inline-size:0; }
+#wpi-dashboard .wpi-component-nav-group + .wpi-component-nav-group { border-block-start:var(--wpi-border) solid var(--wpi-line); margin-block-start:calc(var(--wpi-space)*.5); padding-block-start:calc(var(--wpi-space)*.5); }
+#wpi-dashboard .wpi-component-nav-label { margin:0; padding:calc(var(--wpi-space)*.5) var(--wpi-space); color:var(--wpi-muted); font-size:.75rem; line-height:1.4; font-weight:600; }
+#wpi-dashboard .wpi-component-nav-link { display:grid; grid-template-columns:1.125em minmax(0,1fr) max-content; align-items:center; gap:calc(var(--wpi-space)*.75); min-inline-size:0; min-block-size:var(--wpi-target); padding:calc(var(--wpi-space)*.6) var(--wpi-space); border-inline-start:var(--wpi-border) solid transparent; border-radius:var(--wpi-inner-radius); color:var(--wpi-ink); background:transparent; text-decoration:none; font-size:.875rem; line-height:1.45; }
+#wpi-dashboard .wpi-component-nav-title { min-inline-size:0; overflow-wrap:break-word; word-break:normal; }
+#wpi-dashboard .wpi-component-nav-icon { inline-size:1.125em; block-size:1.125em; color:var(--wpi-muted); }
+#wpi-dashboard .wpi-component-nav-link[aria-current="page"] { background:var(--wpi-subtle); border-inline-start-color:var(--wpi-ink); font-weight:650; }
+#wpi-dashboard .wpi-component-nav-link:hover { background:var(--wpi-subtle); }
+#wpi-dashboard .wpi-component-nav-link:focus-visible { outline:2px solid var(--wpi-focus); outline-offset:-2px; }
+@media (max-width:1000px) {
+    #wpi-dashboard .wpi-component-layout { grid-template-columns:minmax(0,1fr); }
+    #wpi-dashboard .wpi-component-navigation { grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap:calc(var(--wpi-space)*.5); }
+    #wpi-dashboard .wpi-component-nav-group + .wpi-component-nav-group { border-block-start:0; margin-block-start:0; padding-block-start:0; }
+}
+@media (max-width:480px) {
+    #wpi-dashboard .wpi-component-navigation { grid-template-columns:1fr; }
+    #wpi-dashboard .wpi-component-nav-group + .wpi-component-nav-group { border-block-start:var(--wpi-border) solid var(--wpi-line); margin-block-start:calc(var(--wpi-space)*.5); padding-block-start:calc(var(--wpi-space)*.5); }
+}
+@media (forced-colors:active) {
+    #wpi-dashboard .wpi-component-nav-link[aria-current="page"] { border-inline-start:3px solid Highlight; }
+}
+
+#wpi-dashboard .wpi-component-work-controls { display:flex; flex-wrap:wrap; align-items:center; gap:var(--wpi-space); }
+#wpi-dashboard .wpi-component-work-controls form,#wpi-dashboard .wpi-component-inline-form { margin:0; }
+#wpi-dashboard .wpi-component-inline-form button { min-block-size:var(--wpi-target); }
+#wpi-dashboard .wpi-component-work-choice { display:flex; align-items:center; gap:calc(var(--wpi-space)*.5); min-inline-size:0; }
+#wpi-dashboard .wpi-component-work-choice input { flex:none; margin:0; }
+#wpi-dashboard .wpi-component-work-choice span { overflow-wrap:anywhere; }
+#wpi-dashboard .wpi-component-work-details { overflow-wrap:anywhere; }
+#wpi-dashboard .wpi-component-work-details ul { padding-inline-start:1.25em; }
+#wpi-dashboard .wpi-component-advisory-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr)); gap:var(--wpi-space); }
+#wpi-dashboard .wpi-component-advisory-facts div { min-inline-size:0; border-inline-start:var(--wpi-border) solid var(--wpi-line); padding-inline-start:var(--wpi-space); }
+#wpi-dashboard .wpi-component-advisory-facts strong { display:block; font-size:1.25rem; }
+#wpi-dashboard .wpi-component-work-status { min-block-size:1.45em; overflow-wrap:anywhere; }

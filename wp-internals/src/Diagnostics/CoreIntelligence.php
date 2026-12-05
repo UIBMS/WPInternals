@@ -47,19 +47,19 @@ final class CoreIntelligence
     private static function stable($version): bool
     { return is_string($version)&&preg_match('/\A\d{1,3}\.\d{1,3}(?:\.\d{1,3})?\z/D',$version)===1; }
     /** Optional provider ranges are compared locally; otherwise the version-specific endpoint scopes results. */
-    private static function applicability(array $entry,string $version): array
+    private static function applicability(array $entry,string $version,bool $component=false): array
     {
-        if (!array_key_exists('operator',$entry)||$entry['operator']===null) return array(true,null,null,null,null);
+        if (!array_key_exists('operator',$entry)||$entry['operator']===null) return array($component?null:true,null,null,null,null);
         $op=$entry['operator'];
         if (!is_array($op)) return array(null,null,null,null,null);
         $ok=true;$bounds=0;$values=array();
         foreach (array('min','max') as $side) {
             $operator=$op[$side.'_operator']??null;$value=$op[$side.'_version']??null;
             if (($operator===null||$operator==='')&&($value===null||$value==='')) { $values[]=null;$values[]=null;continue; }
-            if (!is_string($operator)||!in_array($operator,array('lt','le','eq','ne','gt','ge'),true)||!self::stable($value)) return array(null,null,null,null,null);
+            if (!is_string($operator)||!in_array($operator,array('lt','le','eq','ne','gt','ge'),true)||!($component?ComponentInventory::stable($value):self::stable($value))) return array(null,null,null,null,null);
             ++$bounds;$ok=$ok&&version_compare($version,$value,$operator);$values[]=$operator;$values[]=$value;
         }
-        if ($bounds===0) return array(true,null,null,null,null);
+        if ($bounds===0) return array($component?null:true,null,null,null,null);
         return array_merge(array($ok),$values);
     }
     private static function cvss(array $entry): ?float
@@ -120,13 +120,17 @@ final class CoreIntelligence
     public static function parseVulnerabilities(array $response,string $version,string $scanId): ?array
     {
         if(self::wpvIssue($response,$version)!==null)return null;
+        return self::parseWpvRows($response,$version,$scanId,false);
+    }
+    private static function parseWpvRows(array $response,string $version,string $scanId,bool $component): array
+    {
         $data=$response['data'];$updated=(int)$response['updated'];
         $records=array();$malformed=0;$notApplicable=0;
         foreach ($data['vulnerability'] as $entry) {
             if (!is_array($entry)) { ++$malformed;continue; }
             $name=self::text($entry['name']??null,200);
             if ($name===null) { ++$malformed;continue; }
-            list($applies,$minOp,$min,$maxOp,$max)=self::applicability($entry,$version);
+            list($applies,$minOp,$min,$maxOp,$max)=self::applicability($entry,$version,$component);
             if ($applies===null) { ++$malformed;continue; }
             if (!$applies) { ++$notApplicable;continue; }
             $link=self::link($entry['link']??null);
@@ -175,6 +179,55 @@ final class CoreIntelligence
         $partial=count($bounded)!==count($records);$records=$bounded;$counts=self::countRecords($records);
         return array('partial'=>$partial,'scan_id'=>$scanId,'version'=>$version,'provider'=>'WPVulnerability','source_updated'=>$updated,'checked_at'=>gmdate('Y-m-d H:i:s'),'fresh'=>time()-$updated<=self::FRESH_SECONDS,'counts'=>$counts,'malformed'=>$malformed,'not_applicable'=>$notApplicable,'advisories'=>$records);
     }
+
+    /** Slug endpoints are not version-specific. Validate identity and require
+     * an explicit range for every applicable or excluded advisory. */
+    public static function componentWpvIssue(array $response,string $kind,string $slug,string $version): ?string
+    {
+        require_once __DIR__.'/ComponentInventory.php';
+        if(!in_array($kind,array('plugin','theme'),true)||!preg_match('/\A[a-z0-9][a-z0-9-]{0,63}\z/D',$slug)||!ComponentInventory::stable($version))return 'unsupported_identity';
+        if(!in_array($response['error']??null,array(0,'0'),true))return 'provider_error';
+        $data=$response['data']??null;if(!is_array($data))return 'missing_product_data';
+        $confirmed=false;
+        foreach(array('slug',$kind) as $key)if(array_key_exists($key,$data)){
+            if(!is_string($data[$key])||$data[$key]!==$slug)return 'product_mismatch';
+            $confirmed=true;
+        }
+        // Some provider responses identify the directory product only by link.
+        $link=$data['link']??null;
+        if(is_string($link)&&in_array(rtrim($link,'/'),array('https://wordpress.org/'.$kind.'s/'.$slug,'https://wordpress.org/'.$kind.'s/'.$slug.'/'),true))$confirmed=true;
+        if(!$confirmed)return 'unconfirmed_product';
+        $updated=$response['updated']??null;
+        if((!is_int($updated)&&!(is_string($updated)&&preg_match('/\A\d{1,10}\z/D',$updated)))||(int)$updated<=0||(int)$updated>time()+300)return 'invalid_timestamp';
+        if(!array_key_exists('vulnerability',$data))return 'missing_advisory_list';
+        if($data['vulnerability']===null)return 'null_advisory_list';
+        if(!is_array($data['vulnerability']))return 'invalid_advisory_list';
+        if(count($data['vulnerability'])>self::MAX_ADVISORIES)return 'record_limit';
+        return null;
+    }
+    public static function parseComponentVulnerabilities(array $response,string $kind,string $slug,string $version,string $scanId): ?array
+    {
+        if(self::componentWpvIssue($response,$kind,$slug,$version)!==null)return null;
+        return self::parseWpvRows($response,$version,$scanId,true);
+    }
+    public static function queryComponent(string $kind,string $slug,string $version): array
+    {
+        require_once __DIR__.'/ComponentInventory.php';
+        if(!in_array($kind,array('plugin','theme'),true)||!preg_match('/\A[a-z0-9][a-z0-9-]{0,63}\z/D',$slug)||!ComponentInventory::stable($version))return array('unverified',null);
+        $url='https://www.wpvulnerability.net/'.$kind.'/'.rawurlencode($slug).'/';
+        $response=wp_safe_remote_get($url,self::options());
+        if(is_wp_error($response))return array('unreachable',null);
+        $status=(int)wp_remote_retrieve_response_code($response);
+        if($status!==200)return array($status===429?'rate_limited':'unreachable',null);
+        list($reason,$data)=self::decodeProviderBody(wp_remote_retrieve_body($response));
+        if($reason!==null)return array('unverified',null);
+        $reason=self::componentWpvIssue($data,$kind,$slug,$version);
+        if($reason!==null)return array($reason==='null_advisory_list'?'no_advisory_list':'unverified',null);
+        $report=self::parseComponentVulnerabilities($data,$kind,$slug,$version,bin2hex(random_bytes(16)));
+        if(!$report)return array('unverified',null);
+        return array(!$report['fresh']?'stale':($report['malformed']||$report['partial']?'partial':'recorded'),$report);
+    }
+
     /** Attribution from actual source codes or reference hostnames, not from the
      * fact that an aggregator supports a source in general. */
     private static function origin(string $value): ?string
