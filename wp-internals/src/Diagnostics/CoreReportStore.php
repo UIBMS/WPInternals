@@ -127,10 +127,14 @@ final class CoreReportStore
         $previous=$this->db->suppress_errors(true);
         try {
             $payload=$this->scalar($this->db->prepare("SELECT payload FROM \x60$table\x60 WHERE report_key=%s AND OCTET_LENGTH(payload)<=%d",$key,$this->limit($key)));
-            if (!is_string($payload)||strlen($payload)>$this->limit($key)) return null;
+            if (!is_string($payload)||strlen($payload)>$this->limit($key)) {
+                if($this->componentOnly&&$this->locked&&$this->scalar($this->db->prepare("SELECT report_key FROM \x60$table\x60 WHERE report_key=%s",$key))!==null)throw new \RuntimeException('Component payload unreadable');
+                return null;
+            }
             $data=json_decode($payload,true,16);
-            return is_array($data)&&json_last_error()===JSON_ERROR_NONE?$data:null;
-        } catch (\Throwable $e) { return null; }
+            if(!is_array($data)||json_last_error()!==JSON_ERROR_NONE){if($this->componentOnly&&$this->locked)throw new \RuntimeException('Component payload invalid');return null;}
+            return $data;
+        } catch (\Throwable $e) { if($this->componentOnly&&$this->locked)throw $e;return null; }
         finally { $this->db->suppress_errors($previous); }
     }
     /** Only the locked probe can distinguish an absent row from unreadable data. */

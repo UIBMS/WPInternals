@@ -11,7 +11,7 @@ final class Contract
     const REVISION=1;
     const LANES=array('manual_web','manual_cli','scheduled_cron','scheduled_cli','legacy');
     const SAPIS=array('cli','cli-server','fpm-fcgi','cgi-fcgi','apache2handler','litespeed','unknown');
-    const METHODS=array('core_local','core_official','database','runtime','unknown');
+    const METHODS=array('core_local','core_official','database','runtime','components','unknown');
     const GROUPS=array(
         'core'=>array('core.audit_version','core.audit_configuration','core.audit_integrity','core.audit_installation',
             'core.audit_permissions','core.audit_security','core.audit_vulnerabilities','core.audit_cron','core.audit_maintenance',
@@ -19,6 +19,7 @@ final class Contract
             'core.version','core.https','core.debug','core.memory','core.cron','core.filesystem','core.dropins','core.connectivity','core.integrity'),
         'database'=>array('database.version','database.connection','database.tables','database.options','database.transients','database.revisions'),
         'runtime'=>array('runtime.php_version','runtime.lifecycle','runtime.extensions','runtime.memory','runtime.request_limits','runtime.wordpress','runtime.database_advisor'),
+        'components'=>array('components.plugins','components.special','components.themes','components.requirements','components.dependencies','components.updates','components.files','components.ownership'),
         'health'=>array('health.scheduled_events','health.ssl_support','health.rest_availability','health.loopback_requests','health.dotorg_communication')
     );
     const PROFILES=array(
@@ -38,6 +39,7 @@ final class Contract
         foreach(self::PROFILES as $ids)if(in_array($id,$ids,true))return true;
         return false;
     }
+    public static function manualEligible(string $id): bool {return self::eligible($id)||in_array($id,self::GROUPS['components'],true);}
     public static function token($v): bool {return is_string($v)&&preg_match('/\A[a-f0-9]{32}\z/D',$v)===1;}
     public static function sequence($v): bool {return is_string($v)&&preg_match('/\A[1-9][0-9]{0,19}\z/D',$v)===1;}
     public static function utc($v): bool
@@ -57,6 +59,7 @@ final class Contract
     }
     public static function method(string $producer,string $id): ?string
     {
+        if($producer==='components'&&in_array($id,self::GROUPS['components'],true))return 'components';
         if($producer==='core_local'&&in_array($id,self::PROFILES['wordpress'],true))return 'core_local';
         if($producer==='core_official'&&$id==='core.audit_version')return 'core_official';
         if($producer==='database'&&in_array($id,self::PROFILES['database'],true))return 'database';
@@ -64,7 +67,7 @@ final class Contract
         return null;
     }
     public static function scheduledMethod(string $profile,string $id): ?string
-    {return self::method($profile==='wordpress'?'core_local':$profile,$id);}
+    {return isset(self::PROFILES[$profile])&&in_array($id,self::PROFILES[$profile],true)?self::method($profile==='wordpress'?'core_local':$profile,$id):null;}
     public static function profile(string $id): string
     {foreach(self::PROFILES as $p=>$ids)if(in_array($id,$ids,true))return $p;return '';}
 
@@ -74,6 +77,9 @@ final class Contract
     private static function fields(string $id): array
     {
         switch($id){
+            case 'components.plugins':return array('observed_components'=>'i','active_components'=>'i','inactive_components'=>'i','network_active_components'=>'i');
+            case 'components.themes':return array('observed_components'=>'i','active_components'=>'i','inactive_components'=>'i','parent_themes'=>'i','block_themes'=>'i','classic_themes'=>'i');
+            case 'components.special':return array('mu_files'=>'i','dropin_files'=>'i','external_object_cache_active'=>'b');
             case 'core.audit_version':return array('version'=>'t','update_state'=>'c');
             case 'core.audit_configuration':return array('environment_code'=>'i','wp_debug'=>'b','debug_display'=>'b','debug_log'=>'b',
                 'script_debug'=>'b','development_mode'=>'b','wp_cache_enabled'=>'b','http_block_external'=>'b','revisions_enabled'=>'b',
@@ -145,6 +151,10 @@ final class Contract
     {
         $id=$row['check_id'];$e=json_decode($row['evidence'],true);
         if(!is_array($e))return null;
+        if(strpos($id,'components.')===0){
+            if(($e['inventory_complete']??null)!==true||!is_bool($e['multisite_scope']??null))return null;
+            return array('multisite_scope'=>$e['multisite_scope']);
+        }
         if($id==='core.audit_version'){
             if(($e['stable_release']??null)!==true||($e['fresh_update_metadata']??null)!==true||
                 !self::unsigned($e['metadata_age_seconds']??null)||$e['metadata_age_seconds']>86400)return null;
@@ -191,6 +201,15 @@ final class Contract
     public static function complete(array $row,string $method): bool
     {
         $id=$row['check_id'];
+        if($method==='components'){
+            if(!in_array($id,array('components.plugins','components.themes','components.special'),true)||$row['source']!=='wordpress_components'||$row['scope']!=='component'||$row['code']!=='components_observed'||$row['status']!=='information'||$row['confidence']!=='limited'||self::coverage($row)===null)return false;
+            $e=json_decode($row['evidence'],true);
+            foreach(self::fields($id) as $key=>$type)if(self::metric($row,$key)===null)return false;
+            if($id==='components.special')return $e['mu_files']<=25&&$e['dropin_files']<=12;
+            if(($e['missing_references']??null)!==0||($e['unknown_components']??null)!==0)return false;
+            $sum=$e['active_components']+$e['inactive_components']+($id==='components.plugins'?$e['network_active_components']:$e['parent_themes']);
+            return $sum===$e['observed_components']&&$sum<=($id==='components.plugins'?100:50)&&($id!=='components.themes'||$e['block_themes']+$e['classic_themes']===$sum);
+        }
         if(!self::eligible($id)||$method==='core_official'||$method==='unknown'||
             self::method($method==='runtime'?'php':$method,$id)!==$method||
             !in_array($row['code'],self::codes($id),true)||
@@ -257,7 +276,7 @@ final class Contract
             !in_array($lane,self::LANES,true)||!in_array($sapi,self::SAPIS,true)||!in_array($method,self::METHODS,true)||
             $revision<0||$revision>self::REVISION||($complete&&($revision!==self::REVISION||!self::complete($row,$method))))
             throw new \InvalidArgumentException('Invalid history point');
-        if($revision===self::REVISION&&(!self::eligible($row['check_id'])||$method==='unknown'||$lane==='legacy'||
+        if($revision===self::REVISION&&(!(strpos($lane,'manual_')===0?self::manualEligible($row['check_id']):self::eligible($row['check_id']))||$method==='unknown'||$lane==='legacy'||
             self::method($method==='runtime'?'php':$method,$row['check_id'])!==$method))
             throw new \InvalidArgumentException('Invalid history provenance');
         return array('run'=>$run,'sequence'=>$sequence,'lane'=>$lane,'sapi'=>$sapi,'method'=>$method,'revision'=>$revision,'complete'=>$complete,'finding'=>$row);

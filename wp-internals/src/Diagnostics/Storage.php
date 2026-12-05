@@ -197,6 +197,20 @@ final class Storage
         }
     }
 
+    /** Exact canonical identity for a selected authorized component report. */
+    public function componentLatest(string $id): ?array
+    {
+        require_once __DIR__.'/ComponentAccess.php';
+        if(!ComponentAccess::allowed($id))return null;
+        $previous=$this->db->suppress_errors(true);
+        try{
+            if(!in_array(get_option(self::OPTION,false),array(self::VERSION,(string)self::VERSION),true))return null;
+            $rows=$this->rows($this->db->prepare("SELECT run_id,check_id,status,code,source,scope,confidence,evidence,measured_at FROM \x60$this->diagnostics\x60 WHERE check_id=%s ORDER BY measured_at DESC,id DESC LIMIT 1",$id));
+            if(!$rows||!preg_match('/\\A[a-f0-9]{32}\\z/D',$rows[0]['run_id'])||!ComponentAccess::allowed($id))return null;
+            return array('run'=>$rows[0]['run_id'],'finding'=>Finding::fromRow($rows[0])->data());
+        }catch(\Throwable $error){return null;}finally{$this->db->suppress_errors($previous);}
+    }
+
     /** Read a bounded history for one validated identifier; never prunes or initializes on GET. */
     public function history(string $id): array
     {

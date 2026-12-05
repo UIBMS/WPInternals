@@ -49,7 +49,7 @@ final class ComponentInventory
     {return is_string($s)&&strlen($s)<=40&&preg_match('/\A[0-9]{1,6}(?:\.[0-9]{1,6}){0,3}\z/D',$s)===1;}
     private static function display($s,string $fallback): string
     {
-        if(!is_string($s)||strlen($s)>96||!preg_match('/\A[\p{L}\p{N} .,_()+&!:-]{1,96}\z/uD',$s))return $fallback;
+        if(!is_string($s)||strlen($s)>96||!preg_match('/\A[\p{L}\p{N} .,_()+&!:-]{1,96}\z/uD',$s))return substr($fallback,0,96);
         return $s;
     }
     public static function identity(string $kind,string $id): string {return hash('sha256',$kind.':'.$id);}
@@ -188,7 +188,7 @@ final class ComponentInventory
     }
     private function blank(string $kind,string $id,string $state): array
     {
-        return array('kind'=>$kind,'id'=>$id,'name'=>$id,'version'=>'','wp_min'=>'','php_min'=>'','tested'=>'','state'=>$state,
+        return array('kind'=>$kind,'id'=>$id,'name'=>substr($id,0,96),'version'=>'','wp_min'=>'','php_min'=>'','tested'=>'','state'=>$state,
             'parent'=>'','format'=>'unknown','deps'=>array(),'deps_known'=>false,'issue'=>'none','update'=>'unknown','preference'=>'unknown','new_version'=>'');
     }
     public function special(): array
@@ -240,6 +240,7 @@ final class ComponentInventory
         foreach($rows as $id=>&$row){
             $row['state']=$id===$active?'active':($id===$parent?'parent':'inactive');
             if($row['parent']!==''&&(!isset($rows[$row['parent']])||$row['parent']===$id)){$row['issue']='missing_parent';$this->complete=false;}
+            if($row['parent']!==''&&isset($rows[$row['parent']])&&$row['format']==='classic'&&$rows[$row['parent']]['format']==='block')$row['format']='block';
             if($id===$active&&$active!==$parent&&$row['parent']!==$parent){$row['issue']='unknown_parent';$this->complete=false;}
         }unset($row);
         foreach(array_unique(array($active,$parent)) as $id)if(!isset($rows[$id])){
@@ -282,7 +283,12 @@ final class ComponentInventory
             $matches[]=$path;
         }
         if(count($matches)!==1||!$this->complete())return null;
-        return array('path'=>$matches[0],'directory'=>is_dir($matches[0]));
+        $selected=$matches[0];
+        if(is_dir($selected))foreach(array('plugin','theme','mu') as $other){
+            if($other===$kind)continue;
+            foreach(self::roots($other) as $root)if($selected===$root||strpos($selected,$root.'/')===0||strpos($root,$selected.'/')===0)return null;
+        }
+        return array('path'=>$selected,'directory'=>is_dir($selected));
     }
 
     /** Metadata-only DFS; no contents, hashes, queue persistence or symlink traversal. */
@@ -294,8 +300,8 @@ final class ComponentInventory
         if($before===null||realpath($path)!==$path){$m['inventory_complete']=false;return $m;}
         $seen=array();
         $visit=function(string $file,string $root,string $relative,int $depth)use(&$visit,&$m,&$seen): void {
-            if(!$this->budget()||$m['visited_entries']>=self::FILE_CAP||$depth>self::DEPTH_CAP){$m['inventory_complete']=false;return;}
-            ++$m['visited_entries'];$s=FS::stat($file);
+            if(!$this->budget()||$m['visited_entries']>=self::FILE_CAP){$m['inventory_complete']=false;return;}
+            ++$m['visited_entries'];if($depth>self::DEPTH_CAP){$m['inventory_complete']=false;return;}$s=FS::stat($file);
             if($s===null){++$m['unreadable_entries'];$m['inventory_complete']=false;return;}
             $type=FS::kind($s);
             if($type==='symlink'){++$m['symbolic_links'];$m['inventory_complete']=false;return;}

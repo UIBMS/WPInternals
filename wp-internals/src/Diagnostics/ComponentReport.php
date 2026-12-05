@@ -18,8 +18,8 @@ final class ComponentReport
     {
         $keys=array('kind','id','name','version','wp_min','php_min','tested','state','parent','format','deps','deps_known','issue','update','preference','new_version');
         if(array_keys($r)!==$keys||!in_array($r['kind'],array('plugin','theme','mu','dropin'),true)||!is_string($r['id'])||
-            !LocalFilesystem::relative($r['id'])||!is_string($r['name'])||strlen($r['name'])>192||
-            ($r['name']!==$r['id']&&(!preg_match('/\A[\p{L}\p{N} .,_()+&!:-]{1,96}\z/uD',$r['name'])||strlen($r['name'])>96))||
+            !LocalFilesystem::relative($r['id'])||!is_string($r['name'])||strlen($r['name'])>96||
+            ($r['name']!==substr($r['id'],0,96)&&(!preg_match('/\A[\p{L}\p{N} .,_()+&!:-]{1,96}\z/uD',$r['name'])||strlen($r['name'])>96))||
             !is_string($r['parent'])||($r['parent']!==''&&!LocalFilesystem::relative($r['parent']))||
             !in_array($r['state'],array('unknown','active','network','inactive','parent','mu','dropin','missing_reference'),true)||
             !in_array($r['format'],array('unknown','classic','block'),true)||!is_array($r['deps'])||count($r['deps'])>32||
@@ -85,7 +85,9 @@ final class ComponentReport
             'complete'=>$complete,'detail_complete'=>true,'rows'=>array_values($rows));
         if(!self::valid($report,$id,$site))return 'restricted';
         $store=new CoreReportStore($db,false,false,true);
-        return $store->exclusive(static function(CoreReportStore $s)use($db,$prefix,$site,$id,$report){
+        $started=hrtime(true);$queries=$db->num_queries;$memory=memory_get_usage();
+        return $store->exclusive(static function(CoreReportStore $s)use($db,$prefix,$site,$id,$report,$started,$queries,$memory){
+            $within=static function()use($db,$started,$queries,$memory): bool {return $db->num_queries-$queries<=14&&(hrtime(true)-$started)/1000000<250&&memory_get_usage()-$memory<1048576;};
             $allowed=static function()use($db,$prefix,$site,$id): bool {return $db->prefix===$prefix&&(int)get_current_blog_id()===$site&&ComponentAccess::allowed($id);};
             if(!$allowed())return 'restricted';
             $slot=self::slot($id);$usable=self::slot($id,true);
@@ -98,11 +100,11 @@ final class ComponentReport
             while(strlen((string)json_encode($latest,JSON_UNESCAPED_SLASHES))>$cap&&$r['rows']){
                 $r['rows']=array_slice($r['rows'],0,intdiv(count($r['rows']),2));$r['detail_complete']=false;$latest[$id]=$r;
             }
-            if(strlen((string)json_encode($latest,JSON_UNESCAPED_SLASHES))>$cap||!$allowed())return 'restricted';
+            if(strlen((string)json_encode($latest,JSON_UNESCAPED_SLASHES))>$cap||!$allowed()||!$within())return 'restricted';
             $s->put($slot,$latest);
             if($r['complete']&&$r['detail_complete']){
                 $good[$id]=$r;
-                if(strlen((string)json_encode($good,JSON_UNESCAPED_SLASHES))<=$cap&&$allowed())$s->put($usable,$good);
+                if(strlen((string)json_encode($good,JSON_UNESCAPED_SLASHES))<=$cap&&$allowed()&&$within())$s->put($usable,$good);
             }
             return 'saved';
         });
@@ -117,7 +119,8 @@ final class ComponentReport
             if(!$r||!$r['complete']||!$r['detail_complete'])continue;
             foreach($r['rows'] as $row){
                 if($row['state']==='missing_reference'||ComponentInventory::identity($row['kind'],$row['id'])!==$token)continue;
-                if($found!==null)return null;$found=$row;
+                global $wpdb;$current=(new Storage($wpdb))->componentLatest($id);
+                if(!$current||$current['run']!==$r['run']||$found!==null)return null;$found=$row;
             }
         }
         return $found;

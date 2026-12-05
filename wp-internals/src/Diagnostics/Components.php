@@ -64,7 +64,7 @@ final class Components implements Check
         $rows=$this->metadata();
         $e=array('observed_components'=>count($rows),'requirements_verified'=>0,'requirements_unknown'=>0,
             'wp_below_minimum'=>0,'php_below_minimum'=>0,'tested_version_older'=>0);
-        $wp=get_bloginfo('version');$php=PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION.'.'.PHP_RELEASE_VERSION;
+        $wp=get_bloginfo('version');$php=PHP_VERSION;
         foreach($rows as &$r){
             if(!$this->inventory->budget()){$this->inventory->incomplete();break;}
             $a=ComponentInventory::stable($r['wp_min'])&&ComponentInventory::stable($wp);
@@ -107,14 +107,14 @@ final class Components implements Check
                 }
             }
         }unset($r);
-        $color=array();$cyclic=array();
-        $visit=function(int $i)use(&$visit,&$color,&$cyclic,$edges): void{
-            $color[$i]=1;
+        $color=array();$cyclic=array();$stack=array();
+        $visit=function(int $i)use(&$visit,&$color,&$cyclic,&$stack,$edges): void{
+            $color[$i]=1;$stack[]=$i;
             foreach($edges[$i] as $target){
-                if(($color[$target]??0)===1){$cyclic[$i]=true;$cyclic[$target]=true;}
+                if(($color[$target]??0)===1){$at=array_search($target,$stack,true);foreach(array_slice($stack,$at) as $node)$cyclic[$node]=true;}
                 elseif(($color[$target]??0)===0)$visit($target);
             }
-            $color[$i]=2;
+            array_pop($stack);$color[$i]=2;
         };
         foreach(array_keys($edges) as $i)if(!isset($color[$i]))$visit($i);
         foreach(array_keys($cyclic) as $i)$rows[$i]['issue']='dependency_cycle';
@@ -213,8 +213,8 @@ final class Components implements Check
                 $f=$results[0]->data();$e=json_decode($f['evidence'],true);
                 ComponentReport::save($wpdb,$id,$run,$f['measured_at'],$rows,($e['inventory_complete']??null)===true);
             };
-            return (new Storage($wpdb))->record(static function()use($check,$id,$wpdb,$authorized){
-                if(!$authorized())throw new \RuntimeException('Component permission changed');
+            return (new Storage($wpdb))->record(static function()use($check,$id,$wpdb,$authorized,$selected,$choice){
+                if(!$authorized()||($selected!==null&&ComponentReport::selection($choice)!==$selected))throw new \RuntimeException('Component permission changed');
                 $r=new Registry();$r->add($check);
                 return Runner::execute($r,array($id),static function()use($wpdb){return $wpdb->num_queries;});
             },'components',$after,$authorized);

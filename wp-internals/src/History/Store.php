@@ -71,6 +71,7 @@ final class Store
     public static function allowed(string $id): bool
     {
         if(!Contract::registered($id)||!current_user_can('manage_options'))return false;
+        if(strpos($id,'components.')===0){require_once dirname(__DIR__).'/Diagnostics/ComponentAccess.php';return \UIBMS\WPInternals\Diagnostics\ComponentAccess::allowed($id);}
         if(strpos($id,'health.')===0&&!current_user_can('view_site_health_checks'))return false;
         if(in_array($id,CoreAccess::NETWORK_CHECKS,true)&&!CoreAccess::network())return false;
         if(in_array($id,array('core.audit_roles','core.audit_security','core.audit_multisite'),true)&&
