@@ -136,7 +136,7 @@ final class Components
                 <div class="wpi-infra-panes stack wpi-component-pane">
                     <?php if($id==='components.vulnerabilities'):
                         require_once __DIR__.'/ComponentActions.php';
-                        ComponentActions::advisoryWorkspace($allowed);
+                        ComponentActions::advisoryWorkspace($allowed,$work['items']??null,$work['reports']??null);
                     else: ?>
                     <section class="panel stack"><h3><?php self::e(ComponentText::title($id)); ?></h3><p><?php self::e(ComponentText::explanation($id)); ?></p>
                     <?php if(!$allowed): ?><p role="status"><?php self::e(self::t('Component diagnostics restricted. Installation-wide inventory requires native component capabilities and network authority on multisite.')); ?></p>

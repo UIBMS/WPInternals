@@ -26,7 +26,7 @@ final class ComponentAdvisory
         if(!is_array($item)||($item[$kind]??null)!==$id||isset($item['slug'])&&$item['slug']!==$slug)return null;
         $official='https://wordpress.org/'.$kind.'s/'.$slug;
         $uri=$item['id']??null;$url=$item['url']??null;
-        if(is_string($uri)&&in_array(rtrim($uri,'/'),array('w.org/'.$kind.'s/'.$slug,$official),true))return $slug;
+        if($uri!==null)return is_string($uri)&&in_array(rtrim($uri,'/'),array('w.org/'.$kind.'s/'.$slug,$official),true)?$slug:null;
         if(is_string($url)&&rtrim($url,'/')===$official)return $slug;
         return null;
     }
@@ -106,7 +106,7 @@ final class ComponentAdvisory
     /** At most one explicit HTTPS provider request; retained on failure, no background work. */
     public static function scan(string $token): string
     {
-        if(!self::allowed()||!ComponentWork::validToken($token))return 'restricted';
+        if(!self::allowed()||!ComponentWork::validToken($token)||!isset(self::candidates()[$token]))return 'restricted';
         return ComponentWork::store()->exclusive(static function(CoreReportStore $s)use($token){
             if(!self::allowed())return 'restricted';
             $items=self::candidates();$item=$items[$token]??null;

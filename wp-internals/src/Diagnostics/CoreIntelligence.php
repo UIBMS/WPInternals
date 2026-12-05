@@ -201,7 +201,7 @@ final class CoreIntelligence
         if((!is_int($updated)&&!(is_string($updated)&&preg_match('/\A\d{1,10}\z/D',$updated)))||(int)$updated<=0||(int)$updated>time()+300)return 'invalid_timestamp';
         if(!array_key_exists('vulnerability',$data))return 'missing_advisory_list';
         if($data['vulnerability']===null)return 'null_advisory_list';
-        if(!is_array($data['vulnerability'])||array_values($data['vulnerability'])!==$data['vulnerability'])return 'invalid_advisory_list';
+        if(!is_array($data['vulnerability']))return 'invalid_advisory_list';
         if(count($data['vulnerability'])>self::MAX_ADVISORIES)return 'record_limit';
         return null;
     }

@@ -23,7 +23,7 @@ final class ComponentActions
     {echo '<button type="submit"'.$extra.'>'.esc_html(self::t($label)).'</button>';}
     private static function status(string $s): string
     {
-        return self::t(array('saved'=>'Verified operation completed','requested'=>'Native update check requested; cached results may be reused',
+        return self::t(array('saved'=>'Verified operation completed','requested'=>'Native update check requested; inspect the resulting cache',
             'restricted'=>'Action not authorized or current identity/offer not confirmed','failed'=>'Operation not confirmed; review native WordPress updates and retained operation history',
             'busy'=>'Another component operation is active','cached'=>'Recently checked; retained result reused','unreachable'=>'Provider unavailable; previous usable results retained',
             'rate_limited'=>'Provider rate limit reached; previous usable results retained','started'=>'Operation started; completion not confirmed',
@@ -94,7 +94,7 @@ final class ComponentActions
                 </form>
                 <a href="<?php echo esc_url(is_multisite()?network_admin_url('update-core.php'):admin_url('update-core.php')); ?>"><?php self::e(self::t('Open WordPress Updates')); ?></a>
             </div>
-            <small class="wpi-muted"><?php self::e(self::t('The explicit native check can send installed component metadata and site context to WordPress.org or configured update providers. WordPress may reuse a recent cache.')); ?></small>
+            <small class="wpi-muted"><?php self::e(self::t('The explicit native check can send installed component metadata and site context to WordPress.org or configured update providers. An unavailable response is not proof that all components are current.')); ?></small>
         </section><?php
         self::preview($id,$controls);
         if($id==='components.updates'){
@@ -125,7 +125,7 @@ final class ComponentActions
             <?php if($report['omitted']): ?><li><?php self::e(sprintf(self::t('%d additional parsed matches omitted from retained details.'),$report['omitted'])); ?></li><?php endif; ?>
         </ul></details><?php endif;
     }
-    public static function advisoryWorkspace(bool $allowed): void
+    public static function advisoryWorkspace(bool $allowed,?array $items=null,?array $reports=null): void
     {
         require_once dirname(__DIR__).'/Diagnostics/ComponentAdvisory.php';
         ?><section class="panel stack"><h3><?php self::e(self::t('Vulnerabilities')); ?></h3>
@@ -140,7 +140,7 @@ final class ComponentActions
                 <a href="https://patchstack.com/database/" target="_blank" rel="noopener noreferrer">Patchstack</a>
             </div>
         </section><?php
-        $items=ComponentAdvisory::candidates();$reports=ComponentAdvisory::read();
+        $items=$items??ComponentAdvisory::candidates();$reports=$reports??ComponentAdvisory::read();
         $checked=0;$matches=0;$unknown=0;$eligible=0;
         foreach($items as $item){
             $r=$reports['latest'][ComponentAdvisory::key($item['row'])]??null;

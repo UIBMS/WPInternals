@@ -70,7 +70,7 @@ final class ComponentWork
             if(isset($offer[$key])&&$offer[$key]!==''&&(!ComponentInventory::stable($offer[$key])||!version_compare($installed,$offer[$key],'>=')))return null;
         }
         // Package URLs/credentials are never retained, returned to the browser or constructed from requests.
-        return array('version'=>$target);
+        return array('version'=>$target,'fingerprint'=>hash('sha256',$package));
     }
     public static function controls(string $id,?array $report): array
     {
@@ -83,9 +83,9 @@ final class ComponentWork
             $enabled=$p===null?null:in_array($row['id'],$p,true);
             $offer=$row['id']===self::SELF&&$kind==='plugin'?null:self::offer($row,$caches[$kind]);
             $out[self::identity($row)]=array('row'=>$row,'enabled'=>$enabled,
-                'auto_token'=>$enabled===null?null:hash('sha256',$base.':auto:'.(int)$enabled),
-                'update_token'=>$offer===null?null:hash('sha256',$base.':update:'.$offer['version']),
-                'target'=>$offer['version']??null);
+                'auto_token'=>$enabled===null||($kind==='plugin'&&$row['id']===self::SELF&&!$enabled)?null:hash('sha256',$base.':auto:'.(int)$enabled),
+                'update_token'=>$offer===null?null:hash('sha256',$base.':update:'.$offer['version'].':'.$offer['fingerprint']),
+                'target'=>$offer['version']??null,'offer_fingerprint'=>$offer['fingerprint']??null);
         }
         return $out;
     }
@@ -144,8 +144,8 @@ final class ComponentWork
     private static function auto(array $item): string
     {
         $r=$item['row'];$kind=$r['kind'];$id=$r['id'];$p=self::prefs($kind);
-        if(!self::fresh($r)||$p===null||!is_bool($item['enabled'])||in_array($id,$p,true)!==$item['enabled'])return 'restricted';
-        if(!$item['enabled']&&!wp_is_auto_update_enabled_for_type($kind))return 'restricted';
+        if(!self::fresh($r)||self::nativeVersion($r)!==$r['version']||$p===null||!is_bool($item['enabled'])||in_array($id,$p,true)!==$item['enabled'])return 'restricted';
+        if(!$item['enabled']&&(($kind==='plugin'&&$id===self::SELF)||!wp_is_auto_update_enabled_for_type($kind)))return 'restricted';
         $next=$item['enabled']?array_values(array_diff($p,array($id))):array_values(array_unique(array_merge($p,array($id))));
         if(count($next)>2000)return 'restricted';
         update_site_option('auto_update_'.$kind.'s',$next);
@@ -174,7 +174,7 @@ final class ComponentWork
         $r=$item['row'];$kind=$r['kind'];$id=$r['id'];
         if(($kind==='plugin'&&$id===self::SELF)||!self::fresh($r)||self::nativeVersion($r)!==$r['version'])return 'restricted';
         $offer=self::offer($r,self::cache($kind));
-        if(!$offer||$offer['version']!==$item['target'])return 'restricted';
+        if(!$offer||$offer['version']!==$item['target']||$offer['fingerprint']!==$item['offer_fingerprint'])return 'restricted';
         require_once ABSPATH.'wp-admin/includes/class-wp-upgrader.php';
         $active=self::activation($r);
         $skin=new \WP_Ajax_Upgrader_Skin();
@@ -192,6 +192,7 @@ final class ComponentWork
     {
         if(!self::allowed($category)||!in_array($op,array('auto','update','refresh'),true))return 'restricted';
         if($op==='refresh'&&$tokens)return 'restricted';
+        if($op!=='refresh'&&!self::selected(self::controls($category,self::current($category)),$tokens,$op==='auto'?'auto_token':'update_token',$op==='auto'?1:self::MAX_BATCH))return 'restricted';
         $store=self::store();
         return $store->exclusive(static function(CoreReportStore $s)use($category,$op,$tokens){
             if(!self::allowed($category))return 'restricted';
@@ -200,8 +201,8 @@ final class ComponentWork
                 $entry=self::entry('refresh',array('kind'=>$kind,'id'=>'','name'=>'Native update check'),'','','started');
                 self::append($s,$entry);
                 try{
-                    if($kind!=='theme')wp_update_plugins();
-                    if($kind!=='plugin')wp_update_themes();
+                    if($kind!=='theme'){delete_site_transient('update_plugins');wp_update_plugins();}
+                    if($kind!=='plugin'){delete_site_transient('update_themes');wp_update_themes();}
                     $state='requested';
                 }catch(\Throwable $e){$state='failed';}
                 self::finish($s,$entry,$state);return $state;
