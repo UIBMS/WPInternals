@@ -1356,3 +1356,70 @@
 #wpi-dashboard .wpi-header[data-wpi-wide="1"] .wpi-nav-group + .wpi-nav-group { border-block-start:0; padding-block-start:0; border-inline-start:var(--wpi-border) solid var(--wpi-line); padding-inline-start:var(--wpi-space); }
 #wpi-dashboard .wpi-header[data-wpi-wide="1"] .wpi-nav-group:nth-child(2) .wpi-nav-group-links { grid-template-columns:repeat(3,minmax(0,1fr)); gap:calc(var(--wpi-space)*.25); }
 @media (forced-colors:active) { #wpi-dashboard .wpi-header-menu .wpi-nav a[aria-current="page"] { border-inline-start-color:Highlight; } }
+
+/* UI-025: Infrastructure-style inventory rows. One native semantic table,
+ * one record per line, one native identity disclosure. No hidden actions
+ * or duplicate data; geometry follows the actual retained-report width. */
+#wpi-dashboard .wpi-component-inventory-view .wpi-component-toolbar h3 {
+    display:flex; align-items:center; gap:var(--wpi-space); min-inline-size:0;
+}
+#wpi-dashboard .wpi-component-inventory-view .wpi-component-toolbar h3 .wpi-component-nav-icon {
+    flex:none; inline-size:1.35em; block-size:1.35em;
+}
+#wpi-dashboard .wpi-component-inventory-view .wpi-component-metrics > div {
+    background:var(--wpi-panel); border:var(--wpi-border) solid var(--wpi-line);
+    padding:var(--wpi-surface-padding); gap:calc(var(--wpi-space)*.35);
+}
+#wpi-dashboard .wpi-component-table.wpi-component-inventory tbody {
+    grid-template-columns:minmax(0,1fr); gap:var(--wpi-component-gap,var(--wpi-space));
+}
+#wpi-dashboard .wpi-component-inventory tbody > tr {
+    grid-template-columns:minmax(0,1fr);
+    gap:calc(var(--wpi-space)*.45) var(--wpi-space);
+    align-items:start;
+}
+#wpi-dashboard .wpi-component-inventory tbody > tr > th[scope="row"] {
+    padding-block-end:0; border-block-end:0;
+}
+#wpi-dashboard .wpi-component-inventory .wpi-component-record-identity {
+    margin:0; padding:0; min-inline-size:0;
+}
+#wpi-dashboard .wpi-component-inventory .wpi-component-record-identity > summary {
+    display:grid; grid-template-columns:minmax(0,1fr) auto;
+    align-items:center; gap:calc(var(--wpi-space)*.55);
+    padding-block:calc(var(--wpi-space)*.35); padding-inline:0;
+    min-block-size:var(--wpi-target); list-style:none; cursor:pointer;
+    color:var(--wpi-ink);
+}
+#wpi-dashboard .wpi-component-record-identity > summary::-webkit-details-marker { display:none; }
+#wpi-dashboard .wpi-component-record-identity > summary::after {
+    content:""; inline-size:.45em; block-size:.45em; margin-inline-end:.25em;
+    border-inline-end:var(--wpi-border) solid currentColor;
+    border-block-end:var(--wpi-border) solid currentColor;
+    transform:rotate(45deg);
+}
+#wpi-dashboard .wpi-component-record-identity[open] > summary::after { transform:rotate(225deg); }
+#wpi-dashboard .wpi-component-record-title { display:grid; min-inline-size:0; gap:calc(var(--wpi-space)*.15); }
+#wpi-dashboard .wpi-component-record-technical {
+    display:grid; gap:calc(var(--wpi-space)*.35); padding-block-start:calc(var(--wpi-space)*.55);
+    border-block-start:var(--wpi-border) solid var(--wpi-line); font-weight:400;
+    min-inline-size:0;
+}
+#wpi-dashboard .wpi-component-record-technical .wpi-component-id { overflow-wrap:anywhere; }
+#wpi-dashboard .wpi-component-inventory .wpi-component-state { display:grid; gap:calc(var(--wpi-space)*.15); }
+#wpi-dashboard .wpi-component-inventory .wpi-component-observed { gap:calc(var(--wpi-space)*.15); }
+@container wpi-component-table (min-width:30rem) {
+    #wpi-dashboard .wpi-component-inventory tbody > tr { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); }
+    #wpi-dashboard .wpi-component-inventory tbody > tr > .wpi-component-observed { grid-column:1/-1; }
+}
+@container wpi-component-table (min-width:42rem) {
+    #wpi-dashboard .wpi-component-inventory tbody > tr { grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.2fr); }
+    #wpi-dashboard .wpi-component-inventory tbody > tr > .wpi-component-observed { grid-column:auto; }
+    #wpi-dashboard .wpi-component-inventory tbody > tr > .wpi-component-offer { grid-column:span 2; }
+}
+@container wpi-component-table (min-width:60rem) {
+    #wpi-dashboard .wpi-component-inventory tbody > tr:has(> .wpi-component-auto) {
+        grid-template-columns:minmax(0,1.55fr) minmax(0,1.15fr) minmax(0,1.2fr) minmax(0,.8fr) minmax(0,1.35fr);
+    }
+    #wpi-dashboard .wpi-component-inventory tbody > tr > .wpi-component-offer { grid-column:auto; }
+}
