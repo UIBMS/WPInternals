@@ -14,6 +14,11 @@ final class CoreReportStore
     const CRON_KEYS=array('cron_test');
     const FUNCTION_KEYS=array('function_latest','function_usable','function_cache','function_media');
     const MAX_BYTES=2097152;
+    const COMPONENT_KEYS=array('inventory_latest','inventory_usable','files_latest','files_usable');
+    private $componentOnly;
+    private $componentTable;
+    private $componentPrefix;
+    private $componentSite;
     private $db;
     private $table;
     private $advisoryTable;
@@ -30,15 +35,18 @@ final class CoreReportStore
     private $functionTable;
     private $lock;
     private $locked=false;
-    public function __construct($db,bool $cronOnly=false,bool $functionOnly=false)
+    public function __construct($db,bool $cronOnly=false,bool $functionOnly=false,bool $componentOnly=false)
     {
         $prefix=$db->prefix;
         if (!is_string($prefix)||!preg_match('/\A[A-Za-z0-9_]+\z/D',$prefix)||strlen($prefix.'uibms_core_advisory')>64) { throw new \RuntimeException('Unsupported prefix'); }
         $this->db=$db; $this->table=$prefix.'uibms_core_reports'; $this->advisoryTable=$prefix.'uibms_core_advisory';$this->fileTable=$prefix.'uibms_core_files';$this->runTable=$prefix.'uibms_core_runs';$this->securityTable=$prefix.'uibms_core_security';
-        if($cronOnly&&$functionOnly)throw new \InvalidArgumentException('Conflicting report scope');
+        if(($cronOnly&&$functionOnly)||($componentOnly&&($cronOnly||$functionOnly)))throw new \InvalidArgumentException('Conflicting report scope');
         $this->cronOnly=$cronOnly;$this->cronTable=$prefix.'uibms_core_cron';
         $this->functionOnly=$functionOnly;$this->functionTable=$prefix.'uibms_core_function';
-        $this->lock=($functionOnly?'wpf:':($cronOnly?'wpt:':'wpc:')).substr(hash('sha256',DB_NAME.':'.$prefix),0,60);
+        $this->componentOnly=$componentOnly;$this->componentTable=$prefix.'uibms_wpi_components';$this->componentPrefix=$prefix;
+        $this->componentSite=$componentOnly?(int)get_current_blog_id():0;
+        if($componentOnly&&strlen($this->componentTable)>64)throw new \RuntimeException('Unsupported component prefix');
+        $this->lock=($componentOnly?'wpm:':($functionOnly?'wpf:':($cronOnly?'wpt:':'wpc:'))).substr(hash('sha256',DB_NAME.':'.$prefix),0,60);
     }
     private function query(string $sql)
     {
@@ -58,10 +66,18 @@ final class CoreReportStore
         if (!is_array($r)||$this->db->last_error!=='') { throw new \RuntimeException('Report schema unavailable'); }
         return $r;
     }
+    private function componentAllowed(): bool
+    {
+        if(!$this->componentOnly)return true;
+        require_once __DIR__.'/ComponentAccess.php';
+        return $this->db->prefix===$this->componentPrefix&&(int)get_current_blog_id()===$this->componentSite&&ComponentAccess::any();
+    }
+    private function limit(string $key): int
+    {return $this->componentOnly?(strpos($key,'inventory_')===0?131072:16384):($this->functionOnly?16384:($this->cronOnly?1024:self::MAX_BYTES));}
     private function validKey(string $key): void
-    { if (!in_array($key,$this->functionOnly?self::FUNCTION_KEYS:($this->cronOnly?self::CRON_KEYS:array_merge(self::KEYS,self::ADVISORY_KEYS,self::FILE_KEYS,self::RUN_KEYS,self::SECURITY_KEYS)),true)) { throw new \InvalidArgumentException('Unknown report slot'); } }
+    { if (!in_array($key,$this->componentOnly?self::COMPONENT_KEYS:($this->functionOnly?self::FUNCTION_KEYS:($this->cronOnly?self::CRON_KEYS:array_merge(self::KEYS,self::ADVISORY_KEYS,self::FILE_KEYS,self::RUN_KEYS,self::SECURITY_KEYS))),true)) { throw new \InvalidArgumentException('Unknown report slot'); } }
     private function tableFor(string $key): string
-    { if($this->functionOnly)return $this->functionTable;if($this->cronOnly)return $this->cronTable;return in_array($key,self::SECURITY_KEYS,true)?$this->securityTable:(in_array($key,self::RUN_KEYS,true)?$this->runTable:(in_array($key,self::FILE_KEYS,true)?$this->fileTable:(in_array($key,self::ADVISORY_KEYS,true)?$this->advisoryTable:$this->table))); }
+    { if($this->componentOnly)return $this->componentTable;if($this->functionOnly)return $this->functionTable;if($this->cronOnly)return $this->cronTable;return in_array($key,self::SECURITY_KEYS,true)?$this->securityTable:(in_array($key,self::RUN_KEYS,true)?$this->runTable:(in_array($key,self::FILE_KEYS,true)?$this->fileTable:(in_array($key,self::ADVISORY_KEYS,true)?$this->advisoryTable:$this->table))); }
     private function ensureTable(string $name,array $keys): void
     {
         $table="\x60$name\x60";
@@ -73,17 +89,26 @@ final class CoreReportStore
         if (array_column($columns,'Field')!==array('report_key','payload','updated_at')||array_map('strtolower',array_column($columns,'Type'))!==array('varchar(32)','mediumtext','datetime')||array_column($columns,'Null')!==array('NO','NO','NO')) throw new \RuntimeException('Unexpected report schema');
         $indexes=$this->rows("SHOW INDEX FROM $table");
         if (count($indexes)!==1||$indexes[0]['Key_name']!=='PRIMARY'||$indexes[0]['Column_name']!=='report_key'||(int)$indexes[0]['Non_unique']!==0) throw new \RuntimeException('Unexpected report index');
+        if($this->componentOnly){
+            $observed=$this->rows("SELECT report_key FROM $table LIMIT 5");
+            if(count($observed)>count($keys)||array_diff(array_column($observed,'report_key'),$keys))throw new \RuntimeException('Unexpected component slots');
+            return;
+        }
         $count=$this->scalar("SELECT COUNT(*) FROM $table");
         if ((int)$count>count($keys)) throw new \RuntimeException('Unexpected report capacity');
     }
     public function exclusive(callable $work): string
     {
+        if(!$this->componentAllowed())return 'restricted';
         $previous=$this->db->suppress_errors(true);
         try {
             $locked=$this->scalar($this->db->prepare('SELECT GET_LOCK(%s,0)',$this->lock));
             if ((string)$locked!=='1') return (string)$locked==='0'?'busy':'restricted';
             $this->locked=true;
-            if($this->functionOnly)$this->ensureTable($this->functionTable,self::FUNCTION_KEYS);
+            if($this->componentOnly){
+                if(!$this->componentAllowed()||(string)$this->scalar($this->db->prepare('SELECT IS_USED_LOCK(%s)=CONNECTION_ID()', 'wpi:'.substr(hash('sha256',DB_NAME.':'.$this->componentPrefix),0,60)))!=='1')return 'restricted';
+                $this->ensureTable($this->componentTable,self::COMPONENT_KEYS);
+            }elseif($this->functionOnly)$this->ensureTable($this->functionTable,self::FUNCTION_KEYS);
             else $this->ensureTable($this->cronOnly?$this->cronTable:$this->table,$this->cronOnly?self::CRON_KEYS:self::KEYS);
             $this->advisoryReady=false;$this->fileReady=false;$this->runReady=false;$this->securityReady=false;
             return $work($this);
@@ -97,14 +122,19 @@ final class CoreReportStore
     public function get(string $key): ?array
     {
         $this->validKey($key);
+        if(!$this->componentAllowed())return null;
         $table=$this->tableFor($key);
         $previous=$this->db->suppress_errors(true);
         try {
-            $payload=$this->scalar($this->db->prepare("SELECT payload FROM \x60$table\x60 WHERE report_key=%s AND OCTET_LENGTH(payload)<=%d",$key,$this->functionOnly?16384:($this->cronOnly?1024:self::MAX_BYTES)));
-            if (!is_string($payload)||strlen($payload)>($this->functionOnly?16384:($this->cronOnly?1024:self::MAX_BYTES))) return null;
+            $payload=$this->scalar($this->db->prepare("SELECT payload FROM \x60$table\x60 WHERE report_key=%s AND OCTET_LENGTH(payload)<=%d",$key,$this->limit($key)));
+            if (!is_string($payload)||strlen($payload)>$this->limit($key)) {
+                if($this->componentOnly&&$this->locked&&$this->scalar($this->db->prepare("SELECT report_key FROM \x60$table\x60 WHERE report_key=%s",$key))!==null)throw new \RuntimeException('Component payload unreadable');
+                return null;
+            }
             $data=json_decode($payload,true,16);
-            return is_array($data)&&json_last_error()===JSON_ERROR_NONE?$data:null;
-        } catch (\Throwable $e) { return null; }
+            if(!is_array($data)||json_last_error()!==JSON_ERROR_NONE){if($this->componentOnly&&$this->locked)throw new \RuntimeException('Component payload invalid');return null;}
+            return $data;
+        } catch (\Throwable $e) { if($this->componentOnly&&$this->locked)throw $e;return null; }
         finally { $this->db->suppress_errors($previous); }
     }
     /** Only the locked probe can distinguish an absent row from unreadable data. */
@@ -116,16 +146,18 @@ final class CoreReportStore
     public function put(string $key,array $data): void
     {
         $this->validKey($key);
-        if (!$this->locked) throw new \RuntimeException('Report write requires lock');
+        if (!$this->locked||!$this->componentAllowed()) throw new \RuntimeException('Report write requires lock');
         $table=$this->tableFor($key);
         if($table===$this->advisoryTable&&!$this->advisoryReady){$this->ensureTable($table,self::ADVISORY_KEYS);$this->advisoryReady=true;}
         if($table===$this->fileTable&&!$this->fileReady){$this->ensureTable($table,self::FILE_KEYS);$this->fileReady=true;}
         if($table===$this->runTable&&!$this->runReady){$this->ensureTable($table,self::RUN_KEYS);$this->runReady=true;}
         if($table===$this->securityTable&&!$this->securityReady){$this->ensureTable($table,self::SECURITY_KEYS);$this->securityReady=true;}
         $payload=json_encode($data,JSON_UNESCAPED_SLASHES|JSON_PRESERVE_ZERO_FRACTION);
-        if (!is_string($payload)||strlen($payload)>($this->functionOnly?16384:($this->cronOnly?1024:self::MAX_BYTES))) throw new \RuntimeException('Report size limit reached');
+        if (!is_string($payload)||strlen($payload)>$this->limit($key)) throw new \RuntimeException('Report size limit reached');
+        $guard='IS_USED_LOCK(%s)=CONNECTION_ID()';
+        if($this->componentOnly)$guard.=$this->db->prepare(' AND IS_USED_LOCK(%s)=CONNECTION_ID()','wpi:'.substr(hash('sha256',DB_NAME.':'.$this->componentPrefix),0,60));
         $sql=$this->db->prepare("INSERT INTO \x60$table\x60 (report_key,payload,updated_at)
-            SELECT %s,%s,%s WHERE IS_USED_LOCK(%s)=CONNECTION_ID()
+            SELECT %s,%s,%s WHERE $guard
             ON DUPLICATE KEY UPDATE payload=VALUES(payload),updated_at=VALUES(updated_at)",
             $key,$payload,gmdate('Y-m-d H:i:s'),$this->lock);
         $this->query($sql);

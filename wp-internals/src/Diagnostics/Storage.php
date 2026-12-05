@@ -9,6 +9,11 @@ final class Storage
 {
     const OPTION = 'uibms_wpi_schema_version';
     const VERSION = 1;
+    // Same physical schema. Version 2 marks the first privileged component
+    // finding: older binaries do not know its access policy and must fail closed.
+    const COMPONENT_ACCESS_VERSION = 2;
+    public static function supportedVersion($version): bool
+    {return in_array($version,array(self::VERSION,(string)self::VERSION,self::COMPONENT_ACCESS_VERSION,(string)self::COMPONENT_ACCESS_VERSION),true);}
     const MAX_ROWS = 500;
     const RETENTION_DAYS = 30;
     const MAX_PRUNE = 50;
@@ -99,7 +104,7 @@ final class Storage
     private function ensureSchema(): void
     {
         $version = get_option(self::OPTION, false);
-        if ($version !== false && !in_array($version, array(self::VERSION, (string) self::VERSION), true)) {
+        if ($version !== false && !self::supportedVersion($version)) {
             throw new \RuntimeException('Unsupported storage schema version');
         }
         if ($version === false) {
@@ -165,7 +170,7 @@ final class Storage
             if ($version === false) {
                 return array('storage' => 'uninitialized', 'findings' => array());
             }
-            if (!in_array($version, array(self::VERSION, (string) self::VERSION), true)) {
+            if (!self::supportedVersion($version)) {
                 return array('storage' => 'restricted', 'findings' => array());
             }
             // Timestamp first, then insertion order for same-second measurements.
@@ -197,13 +202,27 @@ final class Storage
         }
     }
 
+    /** Exact canonical identity for a selected authorized component report. */
+    public function componentLatest(string $id): ?array
+    {
+        require_once __DIR__.'/ComponentAccess.php';
+        if(!ComponentAccess::allowed($id))return null;
+        $previous=$this->db->suppress_errors(true);
+        try{
+            if(!self::supportedVersion(get_option(self::OPTION,false)))return null;
+            $rows=$this->rows($this->db->prepare("SELECT run_id,check_id,status,code,source,scope,confidence,evidence,measured_at FROM \x60$this->diagnostics\x60 WHERE check_id=%s ORDER BY measured_at DESC,id DESC LIMIT 1",$id));
+            if(!$rows||!preg_match('/\\A[a-f0-9]{32}\\z/D',$rows[0]['run_id'])||!ComponentAccess::allowed($id))return null;
+            return array('run'=>$rows[0]['run_id'],'finding'=>Finding::fromRow($rows[0])->data());
+        }catch(\Throwable $error){return null;}finally{$this->db->suppress_errors($previous);}
+    }
+
     /** Read a bounded history for one validated identifier; never prunes or initializes on GET. */
     public function history(string $id): array
     {
         if (!Finding::validIdentifier($id)) { return array(); }
         $previous=$this->db->suppress_errors(true);
         try {
-            if (!in_array(get_option(self::OPTION,false),array(self::VERSION,(string) self::VERSION),true)) { return array(); }
+            if (!self::supportedVersion(get_option(self::OPTION,false))) { return array(); }
             $rows=$this->rows($this->db->prepare(
                 "SELECT check_id,status,code,source,scope,confidence,evidence,measured_at
                  FROM \x60$this->diagnostics\x60 WHERE check_id=%s ORDER BY measured_at DESC,id DESC LIMIT %d",$id,self::HISTORY_LIMIT));
@@ -253,7 +272,7 @@ final class Storage
      * Nonblocking per-site advisory lock. If unsupported or unavailable, do not
      * initialize, execute or write. All writers must use this boundary.
      */
-    public function record(callable $collect,string $historyProducer=''): string
+    public function record(callable $collect,string $historyProducer='',?callable $afterCommit=null,?callable $authorized=null): string
     {
         $previous = $this->db->suppress_errors(true);
         $locked = false;
@@ -266,10 +285,28 @@ final class Storage
                 return (string) $lock === '0' ? 'busy' : 'restricted';
             }
             $locked = true;
+            if ($authorized!==null&&!$authorized()) return 'restricted';
             $this->ensureSchema();
             $results = $collect();
             if (!is_array($results) || !$results || count($results) > Runner::MAX_CHECKS) {
                 throw new \RuntimeException('Invalid result batch');
+            }
+            if ($authorized!==null&&!$authorized()) return 'restricted';
+            // Protect all new privileged component IDs even during a downgrade.
+            // No table definition changes and no existing rows are rewritten.
+            // This marker is committed before the first component finding.
+            $component=false;
+            foreach($results as $finding){
+                if(!$finding instanceof Finding)throw new \RuntimeException('Invalid finding');
+                if(strpos($finding->data()['check_id'],'components.')===0)$component=true;
+            }
+            if($component){
+                if($historyProducer!=='components'||$authorized===null||!$authorized())return 'restricted';
+                if(!in_array(get_option(self::OPTION,false),array(2,'2'),true)){
+                    update_option(self::OPTION,self::COMPONENT_ACCESS_VERSION,false);
+                    if(!in_array(get_option(self::OPTION,false),array(2,'2'),true))return 'restricted';
+                }
+                if(!$authorized()||(string)$this->scalar($this->db->prepare('SELECT IS_USED_LOCK(%s)=CONNECTION_ID()',$this->lock))!=='1')return 'restricted';
             }
             $runId = bin2hex(random_bytes(16));
             $this->query('START TRANSACTION');
@@ -289,6 +326,7 @@ final class Storage
                 if (!$finding instanceof Finding) {
                     throw new \RuntimeException('Invalid finding');
                 }
+                if ($authorized!==null&&!$authorized()) throw new \RuntimeException('Authorization changed');
                 $data = array_merge(array($runId), array_values($finding->data()), array($this->lock));
                 // Guard the write in SQL too: wpdb may reconnect and retry a query.
                 $sql = $this->db->prepare(
@@ -302,6 +340,7 @@ final class Storage
             if ((string) $this->scalar($this->db->prepare('SELECT IS_USED_LOCK(%s) = CONNECTION_ID()', $this->lock)) !== '1') {
                 throw new \RuntimeException('Storage lock lost');
             }
+            if ($authorized!==null&&!$authorized()) throw new \RuntimeException('Authorization changed');
             $this->query('COMMIT');
             $transaction = false;
             $stored = $this->scalar($this->db->prepare(
@@ -309,7 +348,11 @@ final class Storage
             if ((int)$stored !== count($results)) return 'restricted';
             // Primary commit confirmed. Optional companion capture must never
             // turn a successful original write into a failed scan.
-            if ($historySite>0) {
+            if ($afterCommit!==null) {
+                try { if ($authorized===null||$authorized()) $afterCommit($runId,$results); }
+                catch (\Throwable $detailError) { /* Primary commit remains authoritative. */ }
+            }
+            if ($historySite>0 && ($authorized===null||$authorized())) {
                 try {
                     require_once dirname(__DIR__).'/History/Service.php';
                     \UIBMS\WPInternals\History\Service::manual($this->db,$historyPrefix,$historySite,$runId,$historyProducer,$results);
