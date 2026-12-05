@@ -70,7 +70,14 @@ final class Components
     {
         ?><details class="wpi-component-record-identity">
             <summary aria-label="<?php echo esc_attr(self::t('Technical details').' — '.$row['name']); ?>"><span class="wpi-component-record-title"><?php self::componentName($row); ?><small class="wpi-component-id"><?php self::e($row['kind']); ?></small></span></summary>
-            <div class="wpi-component-record-technical"><span class="wpi-component-cell-label"><?php self::e(self::t('Recorded identifier')); ?></span><small class="wpi-component-id"><?php self::e($row['id']); ?></small><?php if($row['issue']==='none'&&$row['kind']!=='theme'): ?><small><?php self::e(self::t('Recorded metadata only')); ?></small><?php endif; ?></div>
+            <div class="wpi-component-record-technical"><span class="wpi-component-cell-label"><?php self::e(self::t('Recorded identifier')); ?></span><small class="wpi-component-id"><?php self::e($row['id']); ?></small>
+                <small class="wpi-muted"><?php self::e(self::t('Recorded declarations, not a compatibility assessment.')); ?></small>
+                <dl class="wpi-component-record-declarations">
+                    <?php foreach(array('wp_min'=>'Declared WordPress minimum','php_min'=>'Declared PHP minimum','tested'=>'Declared tested up to') as $field=>$label): ?>
+                    <div><dt><?php self::e(self::t($label)); ?></dt><dd><?php self::e(self::value($row[$field])); ?></dd></div>
+                    <?php endforeach; ?>
+                </dl>
+            </div>
         </details><?php
     }
     /** Project recorded evidence only; no new observation or synthetic counts. */

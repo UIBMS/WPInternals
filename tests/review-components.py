@@ -45,6 +45,8 @@ with sync_playwright() as p:
                 assert not disclosure.evaluate("(e)=>e.open")
                 disclosure.locator("summary").click()
                 assert disclosure.get_by_text("example/main.php",exact=True).is_visible()
+                assert disclosure.get_by_text("Declared WordPress minimum",exact=True).is_visible()
+                assert disclosure.locator(".wpi-component-record-declarations dd").all_inner_texts()==["6.4","7.4","7.1"]
                 disclosure.locator("summary").click()
                 assert not disclosure.get_by_text("example/main.php",exact=True).is_visible()
                 assert page.get_by_role("link",name="Next page").is_visible()

@@ -1423,3 +1423,7 @@
     }
     #wpi-dashboard .wpi-component-inventory tbody > tr > .wpi-component-offer { grid-column:auto; }
 }
+#wpi-dashboard .wpi-component-record-declarations { display:grid; gap:calc(var(--wpi-space)*.35); margin:0; }
+#wpi-dashboard .wpi-component-record-declarations > div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:calc(var(--wpi-space)*.35); align-items:baseline; }
+#wpi-dashboard .wpi-component-record-declarations dt { font-size:.8125em; color:var(--wpi-muted); overflow-wrap:break-word; }
+#wpi-dashboard .wpi-component-record-declarations dd { margin:0; text-align:end; font-variant-numeric:tabular-nums; overflow-wrap:break-word; }
