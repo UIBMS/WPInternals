@@ -51,15 +51,14 @@ final class ComponentActions
     public static function rowControls(string $id,array $row,array $controls): void
     {
         $v=$controls[Work::identity($row)]??null;
-        ?><td role="cell"><?php Components::cellLabel('Auto-update'); ?>
+        ?><td role="cell" class="wpi-component-auto"><?php Components::cellLabel('Auto-update'); ?>
             <?php if($v&&is_string($v['auto_token'])): ?>
             <form class="wpi-component-inline-form" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
                 <?php self::start('auto',$id);self::hidden('wpi_targets[]',$v['auto_token']); ?>
-                <small class="wpi-component-id"><?php self::e(self::t($v['enabled']?'Enabled (stored)':'Disabled (stored)')); ?></small>
-                <button type="submit" aria-label="<?php self::e(self::t($v['enabled']?'Disable auto-updates for':'Enable auto-updates for').' '.$row['name']); ?>"><?php self::e(self::t($v['enabled']?'Disable':'Enable')); ?></button>
+                <button type="submit" class="wpi-component-switch" role="switch" aria-checked="<?php echo $v['enabled']?'true':'false'; ?>" aria-label="<?php self::e(self::t('Stored auto-update preference for').' '.$row['name']); ?>"><span><?php self::e(self::t($v['enabled']?'On':'Off')); ?></span><span class="wpi-component-switch-track" aria-hidden="true"></span></button>
             </form>
             <?php else: self::e(self::t('Not verified')); endif; ?>
-        </td><td role="cell"><?php Components::cellLabel('Update'); ?>
+        </td><td role="cell" class="wpi-component-offer"><?php Components::cellLabel('Update'); ?>
             <?php if($v&&is_string($v['update_token'])): ?>
             <label class="wpi-component-work-choice"><input type="checkbox" form="wpi-component-bulk" name="wpi_select[]" value="<?php echo esc_attr($v['update_token']); ?>"><span><span class="wpi-component-version"><?php self::e($v['target']); ?></span><small class="wpi-component-id"><?php self::e(self::t('Select for update')); ?> · <?php self::e($row['name']); ?></small></span></label>
             <button type="submit" form="wpi-component-bulk" name="wpi_one" value="<?php echo esc_attr($v['update_token']); ?>" aria-label="<?php self::e(self::t('Review update for').' '.$row['name']); ?>"><?php self::e(self::t('Update')); ?></button>
@@ -83,19 +82,25 @@ final class ComponentActions
             <div class="cluster"><?php self::button('Confirm updates',' class="primary"'); ?><a href="<?php echo esc_url(Components::url($id)); ?>"><?php self::e(self::t('Cancel')); ?></a></div>
         </form><?php endif; ?></section><?php
     }
-    public static function maintenance(string $id,array $controls,?array $history=null): void
+    public static function maintenanceControls(string $id): void
     {
-        ?><section class="panel stack"><h4><?php self::e(self::t('Native maintenance')); ?></h4>
-            <?php self::notice(); ?>
-            <p><?php self::e(self::t('Saved auto-update preferences may be overridden by hosting, WordPress or plugin policy. Recorded inventory versions do not change until you run a new inventory check.')); ?></p>
-            <div class="wpi-component-work-controls">
-                <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
-                    <?php self::start('refresh',$id);self::button('Check for updates'); ?>
-                </form>
-                <a href="<?php echo esc_url(is_multisite()?network_admin_url('update-core.php'):admin_url('update-core.php')); ?>"><?php self::e(self::t('Open WordPress Updates')); ?></a>
-            </div>
-            <small class="wpi-muted"><?php self::e(self::t('The explicit native check can send installed component metadata and site context to WordPress.org or configured update providers. An unavailable response is not proof that all components are current.')); ?></small>
-        </section><?php
+        self::notice();
+        ?><form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+            <?php self::start('refresh',$id);self::button('Check for updates'); ?>
+        </form>
+        <a href="<?php echo esc_url(is_multisite()?network_admin_url('update-core.php'):admin_url('update-core.php')); ?>"><?php self::e(self::t('Open WordPress Updates')); ?></a><?php
+    }
+    public static function maintenanceExplanation(): void
+    {
+        ?><p><?php self::e(self::t('Saved auto-update preferences may be overridden by hosting, WordPress or plugin policy. Recorded inventory versions do not change until you run a new inventory check.')); ?></p>
+        <p><?php self::e(self::t('The explicit native check can send installed component metadata and site context to WordPress.org or configured update providers. An unavailable response is not proof that all components are current.')); ?></p><?php
+    }
+    public static function maintenance(string $id,array $controls,?array $history=null,bool $embedded=false): void
+    {
+        if(!$embedded): ?><section class="panel stack wpi-component-toolbar"><h4><?php self::e(self::t('Native maintenance')); ?></h4>
+            <div class="wpi-component-work-controls"><?php self::maintenanceControls($id); ?></div>
+            <details class="wpi-component-disclosure"><summary><?php self::e(self::t('About native maintenance')); ?></summary><?php self::maintenanceExplanation(); ?></details>
+        </section><?php endif;
         self::preview($id,$controls);
         if($id==='components.updates'){
             $rows=$history??Work::audit();
@@ -132,11 +137,11 @@ final class ComponentActions
     public static function advisoryWorkspace(bool $allowed,?array $items=null,?array $reports=null): void
     {
         require_once dirname(__DIR__).'/Diagnostics/ComponentAdvisory.php';
-        ?><section class="panel stack"><h3><?php self::e(self::t('Vulnerabilities')); ?></h3>
-            <p><?php self::e(self::t('Compare recorded plugin and theme versions with public WPVulnerability advisory ranges. This is not a malware scan or proof of security.')); ?></p>
+        ?><section class="panel stack wpi-component-toolbar"><h3><?php self::e(self::t('Vulnerabilities')); ?></h3>
+            <p><?php self::e(self::t('Public advisory lookup only; not a malware scan or proof of security.')); ?></p>
             <?php if(!$allowed): ?><p role="status"><?php self::e(self::t('Component advisory checks restricted by installation-wide permissions.')); ?></p></section><?php return; endif;
             self::notice(); ?>
-            <small class="wpi-muted"><?php self::e(self::t('Only an explicitly selected, verified public directory slug is sent to WPVulnerability. Custom or ambiguous products are not queried. No site URL, credentials or file contents are sent by this lookup.')); ?></small>
+            <details class="wpi-component-disclosure"><summary><?php self::e(self::t('About advisory checks')); ?></summary><p><?php self::e(self::t('Compare recorded plugin and theme versions with public WPVulnerability advisory ranges. Only an explicitly selected, verified public directory slug is sent to WPVulnerability. Custom or ambiguous products are not queried. No site URL, credentials or file contents are sent by this lookup.')); ?></p></details>
             <div class="cluster"><a href="<?php echo esc_url(Components::url('components.plugins')); ?>"><?php self::e(self::t('Plugin inventory')); ?></a>
                 <a href="<?php echo esc_url(Components::url('components.themes')); ?>"><?php self::e(self::t('Theme inventory')); ?></a>
                 <a href="https://www.wpvulnerability.com/license/" target="_blank" rel="noopener noreferrer">WPVulnerability</a>
@@ -169,13 +174,13 @@ final class ComponentActions
                 <div class="wpi-component-table"><table role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col"><?php self::e(self::t('Component')); ?></th><th role="columnheader" scope="col"><?php self::e(self::t('Recorded version')); ?></th><th role="columnheader" scope="col"><?php self::e(self::t('Advisory status')); ?></th><th role="columnheader" scope="col"><?php self::e(self::t('Action')); ?></th></tr></thead><tbody role="rowgroup">
                 <?php foreach($items as $token=>$item): $row=$item['row'];$key=ComponentAdvisory::key($row);$latest=$reports['latest'][$key]??null;$good=$reports['usable'][$key]??null; ?>
                     <tr role="row"><th role="rowheader" scope="row">
-                        <label class="wpi-component-work-choice"><input type="checkbox" name="wpi_targets[]" value="<?php echo esc_attr($token); ?>"<?php if($item['slug']===null)echo ' disabled'; ?>><span><span class="wpi-component-name"><?php self::e($row['name']); ?></span><small class="wpi-component-id"><?php self::e($row['kind']); ?></small></span></label>
+                        <label class="wpi-component-work-choice"><input type="checkbox" name="wpi_targets[]" value="<?php echo esc_attr($token); ?>"<?php if($item['slug']===null)echo ' disabled'; ?>><span><?php Components::componentName($row); ?><small class="wpi-component-id"><?php self::e($row['kind']); ?></small></span></label>
                         <?php Components::identityDetails($row); ?>
-                    </th><td role="cell"><?php Components::cellLabel('Recorded version'); ?><span class="wpi-component-version"><?php self::e($row['version']); ?></span></td><td role="cell"><?php Components::cellLabel('Advisory status'); ?>
+                    </th><td role="cell" class="wpi-component-state"><?php Components::cellLabel('Recorded version'); ?><span class="wpi-component-version"><?php self::e($row['version']); ?></span></td><td role="cell" class="wpi-component-advisory-result"><?php Components::cellLabel('Advisory status'); ?>
                         <?php if($item['slug']===null): self::e(self::status('identity_unverified')); ?><small class="wpi-component-id"><?php self::e(self::t('Check native updates and refresh inventory; private/custom coverage may remain unavailable.')); ?></small>
                         <?php else: self::advisoryResult($latest); endif; ?>
                         <?php if($good&&(!$latest||$latest['at']!==$good['at'])): ?><details><summary><?php self::e(self::t('Earlier usable result, not a new scan')); ?></summary><?php self::advisoryResult($good); ?></details><?php endif; ?>
-                    </td><td role="cell"><?php Components::cellLabel('Action'); ?><?php if($item['slug']!==null): ?><button type="submit" name="wpi_one" value="<?php echo esc_attr($token); ?>" aria-label="<?php self::e(self::t('Check advisories for').' '.$row['name']); ?>"><?php self::e(self::t('Check')); ?></button><?php else:self::e(self::t('Not eligible'));endif; ?></td></tr>
+                    </td><td role="cell" class="wpi-component-offer"><?php Components::cellLabel('Action'); ?><?php if($item['slug']!==null): ?><button type="submit" name="wpi_one" value="<?php echo esc_attr($token); ?>" aria-label="<?php self::e(self::t('Check advisories for').' '.$row['name']); ?>"><?php self::e(self::t('Check')); ?></button><?php else:self::e(self::t('Not eligible'));endif; ?></td></tr>
                 <?php endforeach; ?></tbody></table></div>
             </form>
         <?php endif; ?></section><?php

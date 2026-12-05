@@ -24,15 +24,15 @@ geometry="""(table) => {
             if(new Set([...r.getClientRects()].filter(x=>x.width>0).map(x=>Math.round(x.top))).size>1)return m[0];
         }}return null;};
     const errors=[];
-    const narrow=table.parentElement.clientWidth < 48*parseFloat(getComputedStyle(document.documentElement).fontSize);
-    if(narrow&&getComputedStyle(table.querySelector('thead')).position!=='absolute')errors.push('header not compact');
-    if(!narrow&&getComputedStyle(table.querySelector('thead')).display!=='table-header-group')errors.push('desktop header missing');
+    if(getComputedStyle(table.querySelector('thead')).position!=='absolute')errors.push('header not compact');
+    const grid=getComputedStyle(table.querySelector('tbody')).gridTemplateColumns;
+    if(!grid||grid==='none')errors.push('card grid absent');
     if(table.parentElement.scrollWidth>table.parentElement.clientWidth+1)errors.push('ordinary data requires horizontal scrolling');
     for(const row of rows){
         const rr=rect(row);
-        if(narrow&&(getComputedStyle(row).display!=='grid'||rr.width>rect(table).width+1))errors.push('row not card');
+        if(getComputedStyle(row).display!=='grid'||rr.width>rect(table).width+1)errors.push('row not card');
         for(const cell of row.children){
-            if(narrow&&(rect(cell).width<rr.width-50||rect(cell).right>rr.right+1))errors.push('squeezed cell');
+            if(rect(cell).right>rr.right+1||rect(cell).left<rr.left-1)errors.push('squeezed cell');
         }
         for(const e of row.querySelectorAll('.wpi-component-name,.wpi-component-version,.wpi-component-cell-label,button')){
             if(!rect(e).width||!rect(e).height)continue;
@@ -42,10 +42,11 @@ geometry="""(table) => {
         }
         for(const cell of row.querySelectorAll('td')){
             const label=cell.querySelector(':scope > .wpi-component-cell-label');
-            if(!label||(narrow?getComputedStyle(label).display==='none':getComputedStyle(label).display!=='none'))errors.push('incorrect responsive label');
+            if(!label||getComputedStyle(label).display==='none')errors.push('incorrect responsive label');
         }
     }
-    if(!narrow)for(const e of table.querySelectorAll('thead th'))if(splitWord(e))errors.push('fragmented column header '+e.textContent.trim()+': '+splitWord(e));
+    const w=table.parentElement.clientWidth,root=parseFloat(getComputedStyle(document.documentElement).fontSize);
+    if(rows.length>1&&w>=45*root&&grid.split(' ').length<2)errors.push('wide card grid has only one column');
     return errors;
 }"""
 cases=0
@@ -89,4 +90,4 @@ with sync_playwright() as p:
                 page.close()
                 cases+=1
         browser.close()
-print(f"PASS: {cases} UI-021 component layouts across Chromium, Firefox and WebKit; narrow panes, text geometry, native semantics and desktop tables.")
+print(f"PASS: {cases} UI-021 component layouts across Chromium, Firefox and WebKit; narrow panes, text geometry, native semantics and intrinsic multi-column cards.")
