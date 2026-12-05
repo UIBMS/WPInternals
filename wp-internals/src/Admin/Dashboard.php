@@ -416,22 +416,13 @@ final class Dashboard
                 <?php elseif ($active === 'core') : require_once __DIR__.'/CoreAuditView.php'; $prepared=CoreAuditView::prepare($groups['core']); $auditState=$view['core_audit']??array(); ?>
                     <?php CoreAuditView::controls($auditState); ?><div class="wpi-core-split"><?php CoreAuditView::session($auditState); self::diagnosticSummary($prepared['actual'],count($prepared['ordered'])); ?></div><?php self::diagnosticWorkspace($prepared['ordered'],__('Diagnostics','wp-internals'),__('Run a check to collect evidence.','wp-internals'),true,$auditState); CoreAuditView::details($auditState); CoreAuditView::legacy($prepared['legacy']); ?>
                     <?php if (current_user_can('view_site_health_checks')) : ?><a class="wpi-text-action" href="<?php echo self::link('health'); ?>"><?php esc_html_e('Run native connectivity checks in WP Internals', 'wp-internals'); ?><?php self::icon('arrow'); ?></a><?php endif; ?>
+                <?php elseif ($active==='runtime'): require_once __DIR__.'/PhpPerformance.php';
+                    PhpPerformance::render($groups['runtime'],static function(){self::form('php',__('Run PHP diagnostics','wp-internals'));},
+                        static function($record){self::status($record['status']);},static function($record){return self::explanation($record);});
+                ?>
                 <?php elseif (isset($modules[$active])) : $module = $modules[$active]; ?>
-                    <section class="panel wpi-module-hero"><div class="wpi-module-intro"><span class="wpi-module-icon"><?php self::icon($active); ?></span><div><h2><?php echo esc_html($module['title']); ?></h2><p><?php echo esc_html($module['intro']); ?></p></div></div><?php self::form($active === 'runtime' ? 'php' : $active, $module['action']); ?></section>
+                    <section class="panel wpi-module-hero"><div class="wpi-module-intro"><span class="wpi-module-icon"><?php self::icon($active); ?></span><div><h2><?php echo esc_html($module['title']); ?></h2><p><?php echo esc_html($module['intro']); ?></p></div></div><?php self::form($active, $module['action']); ?></section>
                     <?php self::diagnosticSummary($groups[$active]); self::diagnosticWorkspace($groups[$active], __('Latest findings', 'wp-internals'), __('Run the check above to start reviewing this area.', 'wp-internals')); ?>
-                    <?php if ($active === 'runtime') : ?>
-                        <section class="panel wpi-results" aria-labelledby="wpi-upgrade-heading">
-                            <header class="wpi-section-head"><div><h2 id="wpi-upgrade-heading"><?php esc_html_e('Upgrade advisor', 'wp-internals'); ?></h2><p class="wpi-muted"><?php esc_html_e('A safe path forward, not an automatic upgrade.', 'wp-internals'); ?></p></div><?php self::icon('shield'); ?></header>
-                            <ol class="wpi-upgrade-steps">
-                                <li><?php esc_html_e('Confirm supported PHP and database versions with your host, including any vendor security backports.', 'wp-internals'); ?></li>
-                                <li><?php esc_html_e('Back up your files and database and confirm that you can restore them.', 'wp-internals'); ?></li>
-                                <li><?php esc_html_e('Test compatible WordPress, plugin and theme updates on a staging copy, then test one runtime upgrade at a time.', 'wp-internals'); ?></li>
-                                <li><?php esc_html_e('Verify key website functions, administration, errors and performance before applying the tested change to production. Keep a rollback plan.', 'wp-internals'); ?></li>
-                            </ol>
-                            <p class="wpi-muted"><?php esc_html_e('Bundled upstream reference reviewed 2026-12-03; refresh within 180 days. Recorded support assessments apply to the measurement date. The advisor does not test installed plugin/theme compatibility or patch status.', 'wp-internals'); ?></p>
-                            <p class="cluster"><a href="https://www.php.net/supported-versions.php"><?php esc_html_e('PHP support dates', 'wp-internals'); ?></a><a href="https://wordpress.org/about/requirements/"><?php esc_html_e('WordPress requirements', 'wp-internals'); ?></a><a href="https://mariadb.org/about/"><?php esc_html_e('MariaDB maintenance', 'wp-internals'); ?></a><a href="https://make.wordpress.org/hosting/handbook/server-environment/"><?php esc_html_e('Hosting Handbook', 'wp-internals'); ?></a></p>
-                        </section>
-                    <?php endif; ?>
 
                 <?php elseif ($active==='findings' && ($_GET['wpi_tab']??'')==='history') : require_once __DIR__.'/History.php'; History::render(); ?>
                 <?php else : ?>
@@ -439,7 +430,7 @@ final class Dashboard
                     <section class="panel wpi-module-hero"><div class="wpi-module-intro"><span class="wpi-module-icon"><?php self::icon('findings'); ?></span><div><h2><?php esc_html_e('Recorded findings', 'wp-internals'); ?></h2><p><?php esc_html_e('Review evidence from recent diagnostics, with technical details when you need them.', 'wp-internals'); ?></p></div></div><a class="wpi-text-action" href="<?php echo self::link('overview'); ?>"><?php esc_html_e('Explore diagnostics', 'wp-internals'); ?><?php self::icon('arrow'); ?></a></section>
                     <?php self::findings($records, __('Recent findings', 'wp-internals'), __('Choose a diagnostic area to collect your first findings.', 'wp-internals')); ?>
                 <?php endif; ?>
-                <?php if(in_array($active,array('core','database','runtime','health'),true)): ?><a class="wpi-text-action" href="<?php echo esc_url(admin_url('admin.php?page=wp-internals&wpi_view=findings&wpi_tab=history&wpi_area='.$active)); ?>"><?php esc_html_e('Review recorded history','wp-internals'); ?></a><?php endif; ?>
+                <?php if(in_array($active,array('core','database','health'),true)): ?><a class="wpi-text-action" href="<?php echo esc_url(admin_url('admin.php?page=wp-internals&wpi_view=findings&wpi_tab=history&wpi_area='.$active)); ?>"><?php esc_html_e('Review recorded history','wp-internals'); ?></a><?php endif; ?>
                 <footer class="wpi-footer"><span><?php self::icon('shield'); ?><?php esc_html_e('WP Internals by UIBMS', 'wp-internals'); ?></span><details><summary><?php esc_html_e('About diagnostic data', 'wp-internals'); ?></summary><p><?php esc_html_e('Your first run initializes two dedicated database tables. Results stay local to this site. Up to 500 findings are retained. The latest attempt and last usable observation per check are protected from routine pruning; older history has 30-day retention. Detailed core reports use separate bounded storage. Scheduled diagnostics are opt-in and stored separately. History captures only authorized committed observations, with bounded retention and context-specific comparisons. No automatic optimizer or repairs are active.', 'wp-internals'); ?></p></details></footer>
             </div>
         </div>
