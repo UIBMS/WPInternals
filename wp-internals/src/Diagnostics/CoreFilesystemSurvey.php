@@ -3,6 +3,7 @@ namespace UIBMS\WPInternals\Diagnostics;
 
 if (!defined('ABSPATH')) { exit; }
 require_once __DIR__.'/CoreIntegrityScan.php';
+require_once __DIR__.'/LocalFilesystem.php';
 
 /** Explicit, local, resumable core filesystem survey; no execution or repair. */
 final class CoreFilesystemSurvey
@@ -32,13 +33,11 @@ final class CoreFilesystemSurvey
     }
     private static function stat(string $path): ?array
     {
-        clearstatcache(true,$path);$s=@lstat($path);return is_array($s)?$s:null;
+        return LocalFilesystem::stat($path);
     }
     private static function same(array $a,?array $b): bool
     {
-        if($b===null)return false;
-        foreach(array('dev','ino','mode','size','mtime','ctime','uid','gid') as $k)if($a[$k]!==$b[$k])return false;
-        return true;
+        return LocalFilesystem::same($a,$b);
     }
     private static function token(array $s): string
     {

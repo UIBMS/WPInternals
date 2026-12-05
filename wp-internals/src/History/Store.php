@@ -71,6 +71,7 @@ final class Store
     public static function allowed(string $id): bool
     {
         if(!Contract::registered($id)||!current_user_can('manage_options'))return false;
+        if(strpos($id,'components.')===0){require_once dirname(__DIR__).'/Diagnostics/ComponentAccess.php';return \UIBMS\WPInternals\Diagnostics\ComponentAccess::allowed($id);}
         if(strpos($id,'health.')===0&&!current_user_can('view_site_health_checks'))return false;
         if(in_array($id,CoreAccess::NETWORK_CHECKS,true)&&!CoreAccess::network())return false;
         if(in_array($id,array('core.audit_roles','core.audit_security','core.audit_multisite'),true)&&
@@ -198,7 +199,7 @@ final class Store
             $source=$this->source();
             $expired=$this->db->prepare('measured_at<%s',$cutoff);
             $schema=get_option(Storage::OPTION,false);
-            $orphan=in_array($schema,array(1,'1'),true)
+            $orphan=Storage::supportedVersion($schema)
                 ?" OR (kind='manual' AND NOT EXISTS (SELECT 1 FROM $source d WHERE d.run_id=$table.run_id AND d.check_id=$table.check_id))":'';
             // Delete only companion rows, at most 20. Protected source evidence remains untouched.
             $this->query("DELETE FROM $table WHERE site_id=".(int)$this->site." AND ($expired$orphan) AND $guard ORDER BY id LIMIT ".self::PRUNE);
@@ -280,7 +281,7 @@ final class Store
         try{
             $schema=get_option(Storage::OPTION,false);
             if($schema===false)return array('state'=>'uninitialized','points'=>array());
-            if(!in_array($schema,array(1,'1'),true))throw new \RuntimeException('Unknown source schema');
+            if(!Storage::supportedVersion($schema))throw new \RuntimeException('Unknown source schema');
             $ready=self::initialized();$source=$this->source();$table=$this->table();
             if(!$ready&&$lane!=='legacy')return array('state'=>'uninitialized','points'=>array());
             $cols='d.id,d.run_id,d.check_id,d.status,d.code,d.source,d.scope,d.confidence,d.evidence,d.measured_at';
