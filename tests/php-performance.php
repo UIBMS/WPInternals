@@ -25,7 +25,7 @@ pol(Collector::fpm($raw,'secret','other-host')['pool_token']!==$s['pool_token'],
 pol(!isset(Collector::fpm($raw,'','host')['pool_token']),'No unkeyed pool identity');
 $bad=$raw;$bad['total-processes']=2;$bad['listen-queue']=-1;$bad['accepted-conn']='0';
 $partial=Collector::fpm($bad,'secret','host');
-pol(!isset($partial['active'],$partial['idle'],$partial['total'])&&!isset($partial['queue'])&&!isset($partial['accepted']),'Inconsistent/invalid aggregate readings withheld');
+pol(!isset($partial['active'])&&!isset($partial['idle'])&&!isset($partial['total'])&&!isset($partial['queue'])&&!isset($partial['accepted']),'Inconsistent/invalid aggregate readings withheld');
 $allowed=false;$multi=false;$super=false;
 $_GET=array('page'=>'wp-internals','wpi_view'=>'runtime');$_POST=array();$_SERVER['REQUEST_METHOD']='POST';$_SERVER['HTTP_X_WPI_PHP_NONCE']='fixture';
 $deny=static function($status){try{UI::handleSample();throw new LogicException('Expected denial');}catch(RuntimeException $e){pol($e->getCode()===$status,'Expected '.$status.', got '.$e->getCode());}};

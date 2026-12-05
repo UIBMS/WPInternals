@@ -40,7 +40,13 @@ final class PhpPerformance
                 $raw=@fpm_get_status();
                 if (is_array($raw)) {
                     $host=function_exists('gethostname')?@gethostname():false;
-                    $out=self::fpm($raw,function_exists('wp_salt')?wp_salt('nonce'):'',is_string($host)?$host:'');
+                    // Read configured constants only. wp_salt() can initialize
+                    // missing database options, which a read-only sample must not do.
+                    $key=defined('NONCE_KEY')?NONCE_KEY:null;$salt=defined('NONCE_SALT')?NONCE_SALT:null;
+                    $secret=is_string($key)&&is_string($salt)&&strlen($key)>=32&&strlen($salt)>=32&&
+                        $key!=='put your unique phrase here'&&$salt!=='put your unique phrase here'&&$key!==$salt
+                        ?$key."\0".$salt:'';
+                    $out=self::fpm($raw,$secret,is_string($host)?$host:'');
                 }
                 unset($raw);
             } catch (\Throwable $e) {}

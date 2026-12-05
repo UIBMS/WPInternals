@@ -1634,3 +1634,9 @@
 #wpi-dashboard .wpi-php .hero-controls select:disabled { cursor:default; opacity:.65; }
 #wpi-dashboard .wpi-php .chart-panel .chart-headline { flex:0 1 auto; min-inline-size:0; }
 #wpi-dashboard .wpi-php .chart-panel .section-head > div { min-inline-size:0; }
+
+@media (forced-colors:active) {
+    #wpi-dashboard .wpi-php .line-secondary, #wpi-dashboard .wpi-php .line-queue,
+    #wpi-dashboard .wpi-php .donut-waste { stroke:CanvasText; }
+    #wpi-dashboard .wpi-php .bar { fill:CanvasText; }
+}

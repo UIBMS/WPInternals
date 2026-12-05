@@ -120,6 +120,7 @@ with sync_playwright() as p:
     assert state["requests"]==2
     assert page.locator("[data-chart=workers] .area-primary").count()==1
     assert page.locator("[data-chart=connections] .bar").count()==1
+    assert page.locator("[data-chart=workers] .area-primary").first.get_attribute("d").endswith(" Z")
     next_sample=sample(2);next_sample.update(accepted=4,pool_token="b"*64,limit=-1,queue=2)
     state["pending"]=next_sample
     page.clock.run_for(31000)

@@ -171,7 +171,12 @@
                 const r=await fetch(endpoint.href,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal,headers:{'X-WPI-PHP-Sample':'1','X-WPI-PHP-Nonce':root.dataset.phpNonce,'Accept':'application/json'}});
                 if(!r.ok||!/^application\/json\b/i.test(r.headers.get('content-type')||''))throw Error('response');
                 const size=Number(r.headers.get('content-length')||0);if(size>16384)throw Error('size');
-                const raw=await r.text();if(raw.length>16384)throw Error('size');
+                let raw='';
+                if(r.body&&r.body.getReader){
+                    const reader=r.body.getReader(),decoder=new TextDecoder();let length=0;
+                    try{for(;;){const part=await reader.read();if(part.done)break;length+=part.value.length;if(length>16384){await reader.cancel();throw Error('size');}raw+=decoder.decode(part.value,{stream:true});}raw+=decoder.decode();}
+                    finally{reader.releaseLock();}
+                }else{raw=await r.text();if(raw.length>16384)throw Error('size');}
                 const env=JSON.parse(raw);
                 if(env?.success!==true||env.data?.version!==dashboard.dataset.wpiVersion)throw Error('version');
                 if(own!==generation||!running||disposed||document.hidden)return;

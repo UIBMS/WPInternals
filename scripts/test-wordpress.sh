@@ -85,7 +85,7 @@ custom_line="$(grep -nE "id=['\"]wp-internals-custom-css['\"]" "$work/admin.html
 admin_line="$(grep -nE "id=['\"]wp-internals-admin-css['\"]" "$work/admin.html" | head -n 1 | cut -d: -f1)"
 [[ "$framework_line" -lt "$custom_line" && "$custom_line" -lt "$admin_line" ]]
 grep -Fq 'wp-internals-navigation-js' "$work/admin.html"
-if grep -Eiq '<script[^>]+wp-internals/assets/js/(core-scan|infrastructure|component-advisory)\.js' "$work/admin.html"; then
+if grep -Eiq '<script[^>]+wp-internals/assets/js/(core-scan|infrastructure|component-advisory|php-performance)\.js' "$work/admin.html"; then
     echo "FAIL: unrelated module scripts loaded on Overview" >&2; exit 1
 fi
 # Authenticated read-only native screen fragments; no full WP admin chrome.

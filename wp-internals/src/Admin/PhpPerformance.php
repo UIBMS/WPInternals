@@ -60,7 +60,9 @@ final class PhpPerformance
                     if (($e[$ext]??null)===true) ++$loaded;
                     elseif (($e[$ext]??null)===false) ++$missing;
                 }
-                $parts[]=sprintf(__('%1$d loaded / %2$d not loaded','wp-internals'),$loaded,$missing);
+                $unknown=count(\UIBMS\WPInternals\Diagnostics\RuntimeDiagnostics::EXTENSIONS)-$loaded-$missing;
+                if ($loaded+$missing>0) $parts[]=sprintf(__('%1$d loaded / %2$d not loaded','wp-internals'),$loaded,$missing);
+                if ($unknown>0) $parts[]=sprintf(__('%d unverified','wp-internals'),$unknown);
             } else {
                 foreach ($rows as $row) if ($row[4]===$key && $row[3]) { $parts[]=$row[1];break; }
             }
