@@ -149,10 +149,12 @@ for mode in directory subdomain; do
     wp_test eval-file "$root/tests/automation-multisite.php" reactivated
     wp_test eval-file "$root/tests/components-wordpress.php" multisite
     request -fsS -b "$work/admin.cookies" "http://$host/wp-admin/admin.php?page=wp-internals&wpi_view=components" -o "$work/components-restricted.html"
-    grep -Fq 'Component diagnostics restricted' "$work/components-restricted.html"
+    grep -Fq 'id="wpi-components"' "$work/components-restricted.html" || { echo 'Missing component workspace for site admin'; exit 1; }
+    grep -Fq 'Component diagnostics restricted' "$work/components-restricted.html" || { echo 'Missing component access denial'; exit 1; }
     ! grep -Fq 'Recorded component detail' "$work/components-restricted.html"
     request -fsS -b "$work/super.cookies" "http://$host/wp-admin/admin.php?page=wp-internals&wpi_view=components" -o "$work/components-super.html"
-    grep -Fq 'Recorded component detail' "$work/components-super.html"
+    grep -Fq 'id="wpi-components"' "$work/components-super.html" || { echo 'Missing component workspace for superadmin'; exit 1; }
+    grep -Fq 'Recorded component detail' "$work/components-super.html" || { echo 'Missing authorized component detail'; exit 1; }
     (cd "$site" && sha256sum --quiet -c /opt/uibms/wordpress.SHA256SUMS)
     printf 'PASS: disposable %s multisite fixture with retained prior data and correct activation scope.\n' "$mode"
     cleanup
