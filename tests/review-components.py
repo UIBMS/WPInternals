@@ -7,7 +7,7 @@ output.mkdir(parents=True,exist_ok=True)
 cases=0
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get("WPI_CHROMIUM"),headless=True,args=["--no-sandbox","--disable-gpu"])
-    for mode in ["empty","plugins","themes","special","requirements","dependencies","updates","partial","ownership","restricted","mismatch"]:
+    for mode in ["empty","plugins","themes","special","requirements","dependencies","updates","partial","ownership","restricted","mismatch","maintenance","advisory"]:
         html=subprocess.check_output(["php",str(root/"tests/render-components.php"),mode],text=True)
         for asset in ["uibms.scoped.min.css","uibms-custom.css","admin.css"]:
             name="wp-internals/assets/css/"+asset
@@ -30,7 +30,7 @@ with sync_playwright() as p:
                 assert page.get_by_text("Component diagnostics restricted",exact=False).is_visible()
                 assert page.locator('form[method="post"]').count()==0
                 assert page.locator(".wpi-component-report").count()==0
-            else:
+            elif mode not in ("maintenance","advisory"):
                 assert page.locator('form[method="post"] [name="wpi_nonce"]').count()==1
                 assert page.locator('form[method="post"] [name="wpi_group"]').count()==1
             if mode=="empty":
@@ -60,11 +60,39 @@ with sync_playwright() as p:
             elif mode=="mismatch":
                 assert page.get_by_text("Matching detailed report is unavailable",exact=False).is_visible()
                 assert page.get_by_text("Last retained usable detail (not a new result)").is_visible()
+            elif mode=="maintenance":
+                assert page.get_by_role("button",name="Disable auto-updates for Example component").is_visible()
+                assert page.get_by_role("button",name="Review update for Example component").is_visible()
+                assert page.get_by_role("button",name="Confirm updates").is_visible()
+                assert page.get_by_text("Example component · 1.0 → 1.1",exact=True).is_visible()
+            elif mode=="advisory":
+                assert page.get_by_role("button",name="Scan all eligible").is_visible()
+                assert page.locator('input[name="wpi_targets[]"]:disabled').count()==1
+                assert page.get_by_text("1 matching recorded advisories",exact=True).is_visible()
             page.keyboard.press("Tab")
             assert page.evaluate("document.activeElement !== document.body")
             assert not failures,failures
             page.screenshot(path=str(output/f"wpi-components-{mode}-{width}.png"),full_page=True)
             page.close()
             cases+=1
+    # Manual batch continuation uses only verified, eligible selections.
+    page=browser.new_page(viewport={"width":1195,"height":943})
+    html=subprocess.check_output(["php",str(root/"tests/render-components.php"),"advisory"],text=True)
+    js=(root/"wp-internals/assets/js/component-advisory.js").read_text()
+    calls=[]
+    page.route("https://example.invalid/wp-admin/admin.php*",lambda route:route.fulfill(status=200,content_type="text/html",body=html))
+    def reply(route):
+        calls.append(route.request.post_data or "")
+        route.fulfill(status=200,content_type="application/json",body='{"state":"saved","message":"Recorded"}')
+    page.route("https://example.invalid/wp-admin/admin-post.php",reply)
+    page.goto("https://example.invalid/wp-admin/admin.php")
+    page.add_script_tag(content=js)
+    assert not calls
+    page.locator('input[name="wpi_confirm"]').check()
+    page.get_by_role("button",name="Scan all eligible").click()
+    page.get_by_text("2 of 2 checked or reused.",exact=False).wait_for(timeout=10000)
+    assert len(calls)==2 and all("c"*64 not in call for call in calls)
+    assert "a"*64 in calls[0] and "b"*64 in calls[1]
+    page.close()
     browser.close()
 print(f"PASS: {cases} DIA-06 component browser layouts, retained detail pagination, native forms, restricted states and responsive geometry.")
