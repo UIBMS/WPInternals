@@ -10,7 +10,7 @@ final class Menu
 {
     const CAPABILITY = 'manage_options';
     const SLUG = 'wp-internals';
-    const VERSION = '0.0.38';
+    const VERSION = '0.0.39';
 
     public static function register($pluginFile)
     {
@@ -71,7 +71,7 @@ final class Menu
         }
 
         require_once __DIR__ . '/Dashboard.php';
-        if (in_array($_GET['wpi_view']??'',array('infrastructure','settings','automation'),true) || (($_GET['wpi_view']??'')==='findings' && ($_GET['wpi_tab']??'')==='history')) {
+        if (in_array($_GET['wpi_view']??'',array('infrastructure','settings','automation','components'),true) || (($_GET['wpi_view']??'')==='findings' && ($_GET['wpi_tab']??'')==='history')) {
             Dashboard::render();
             return;
         }
@@ -95,12 +95,12 @@ final class Menu
             wp_die(esc_html__('A POST request is required.', 'wp-internals'), '', array('response' => 405));
             return;
         }
-        check_admin_referer('wpi_run_diagnostics', 'wpi_nonce');
         $group = $_POST['wpi_group'] ?? 'runtime';
-        if (!is_string($group) || !in_array($group, array('runtime', 'core', 'integrity', 'database', 'php', 'health_local', 'health_rest', 'health_loopback', 'health_dotorg','core_audit_quick','core_audit_custom','core_audit_deep','core_audit_continue','core_audit_cancel','core_audit_refresh','core_audit_provider_probe','core_audit_cron_test_start','core_audit_cron_test_cancel','core_audit_function_tests','core_audit_cache_test','core_audit_media_test'), true)) {
+        if (!is_string($group) || !in_array($group, array('runtime', 'core', 'integrity', 'database', 'php', 'health_local', 'health_rest', 'health_loopback', 'health_dotorg','core_audit_quick','core_audit_custom','core_audit_deep','core_audit_continue','core_audit_cancel','core_audit_refresh','core_audit_provider_probe','core_audit_cron_test_start','core_audit_cron_test_cancel','core_audit_function_tests','core_audit_cache_test','core_audit_media_test','components.plugins','components.special','components.themes','components.requirements','components.dependencies','components.updates','components.files','components.ownership'), true)) {
             wp_die(esc_html__('Unknown diagnostic group.', 'wp-internals'), '', array('response' => 400));
             return;
         }
+        check_admin_referer(strpos($group,'components.')===0?'wpi_run_components_'.$group:'wpi_run_diagnostics','wpi_nonce');
         require_once dirname(__DIR__) . '/Diagnostics/Service.php';
         $choice=$_POST['wpi_choice']??'';$scanId=$_POST['wpi_scan_id']??'';
         if (!is_string($choice)||!is_string($scanId)) { wp_die(esc_html__('Invalid diagnostic selection.','wp-internals'),'',array('response'=>400));return; }
@@ -119,11 +119,13 @@ final class Menu
             $outcome = 'restricted';
         }
         $view = strpos($group, 'health_') === 0 ? 'health' : ($group === 'integrity' || strpos($group,'core_audit_')===0 ? 'core' : ($group === 'php' ? 'runtime' : $group));
+        if(strpos($group,'components.')===0)$view='components';
         $category=$group==='core_audit_provider_probe'?'&wpi_category=core.audit_vulnerabilities':'';
         if(in_array($group,array('core_audit_custom','core_audit_continue','core_audit_cancel'),true)&&in_array($choice,\UIBMS\WPInternals\Diagnostics\CoreAudit::CATEGORIES,true))$category='&wpi_category='.rawurlencode($choice);
         if($group==='core_audit_refresh')$category='&wpi_category=core.audit_version';
         if(in_array($group,array('core_audit_cron_test_start','core_audit_cron_test_cancel'),true))$category='&wpi_category=core.audit_cron&wpi_detail=cron';
         if(in_array($group,array('core_audit_function_tests','core_audit_cache_test','core_audit_media_test'),true))$category='&wpi_category=core.audit_functionality&wpi_detail=functions';
+        if(strpos($group,'components.')===0)$category='&wpi_category='.rawurlencode($group);
         $extra='';
         if(strpos($group,'core_audit_')===0){
             if($outcome==='restricted')$extra.='&wpi_reason='.\UIBMS\WPInternals\Diagnostics\CoreWorkflow::reason();

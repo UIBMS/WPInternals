@@ -15,8 +15,10 @@ final class Service
         try{
             if($db->prefix!==$prefix||(int)get_current_blog_id()!==$site||!current_user_can('manage_options'))return 'restricted';
             return (new Store($db))->capture('manual',$run,$producer,Contract::manualLane(),$findings,true,
-                static function()use($db,$prefix,$site): bool {
-                    return $db->prefix===$prefix&&(int)get_current_blog_id()===$site&&current_user_can('manage_options');
+                static function()use($db,$prefix,$site,$producer,$findings): bool {
+                    if($db->prefix!==$prefix||(int)get_current_blog_id()!==$site||!current_user_can('manage_options'))return false;
+                    if($producer==='components')foreach($findings as $finding)if(!Store::allowed($finding->data()['check_id']))return false;
+                    return true;
                 });
         }catch(\Throwable $error){return 'restricted';}
     }

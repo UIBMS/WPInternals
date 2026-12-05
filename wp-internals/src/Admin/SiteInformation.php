@@ -532,6 +532,7 @@ final class SiteInformation
                 <button class="primary" type="submit"><?php esc_html_e($sections?'Refresh information':($requested?'Try again':'Load information'),'wp-internals'); ?></button>
             </form><?php endif; ?>
         </section>
+        <p><a href="<?php echo esc_url(admin_url('admin.php?page=wp-internals&wpi_view=components')); ?>"><?php esc_html_e('Open Themes & Plugins diagnostics','wp-internals'); ?></a></p>
         <?php if ($groups): ?>
             <fieldset class="wpi-info-workspace">
                 <legend class="wpi-info-visually-hidden"><?php esc_html_e('Select an information category','wp-internals'); ?></legend>

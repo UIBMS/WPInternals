@@ -43,6 +43,7 @@ jobs:
           python3 ci/demo/prepare-recovery-035.py
           python3 ci/demo/prepare-recovery-036.py
           python3 ci/demo/prepare-recovery-037.py
+          python3 ci/demo/prepare-recovery-038.py
           version="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["version"])')"
           expected="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["plugin_tree"])')"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -68,6 +69,7 @@ jobs:
           php tests/diagnostic-presentation.php
           php tests/automation.php
           php tests/history.php
+          php tests/components.php
           python3 -m unittest discover -s ci/demo -p 'test_*.py'
           mkdir -p dist
           archive="dist/wp-internals-$version.zip"
