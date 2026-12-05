@@ -15,7 +15,7 @@ Snapshot: 2026-12-05. Canonical on `main`. Verify live GitHub state before actin
 | Live demo | [btcy.eu](https://btcy.eu) — installed and active 0.0.45, [verified 16:24:52 UTC](https://github.com/UIBMS/WPInternals/actions/runs/47541604719); owner confirmed visible |
 | Latest software handover | [UI-025](https://github.com/UIBMS/WPInternals/blob/main/project/handovers/UI-025-component-disclosures-2026-12-05.md) — exact heads, artifacts, tests, archive/recovery digests, and live acceptance |
 | Pending software work | No open PRs at the DOC-001 baseline; no known deployment blocker |
-| Current polish work | POL-01 — PHP unified dashboard; Option A visual design approved; runtime implementation not started | 
+| Current polish work | POL-01 — PHP unified dashboard; Option A visual design approved; v0.0.46 implementation draft [PR #127](https://github.com/UIBMS/WPInternals/pull/127); validation pending | 
 | Next proposed original milestone | DIA-07 — Frontend Diagnostics; postponed during product polish |
 
 ## Working state
@@ -33,7 +33,7 @@ Snapshot: 2026-12-05. Canonical on `main`. Verify live GitHub state before actin
 
 ## Next exact action
 
-Use the approved [POL-01 Option A design and acceptance record](handovers/POL-01-2026-12-05.md) for the PHP polish work. The exact original HTML reference is frozen; actual runtime sampling and integration are not yet implemented. Apply the functional validation gate for new measurement code, preserve existing diagnostics and do not initiate new live monitoring as a deployment test. Resume DIA-07 only after the owner accepts existing product polish. Read the roadmap, principles and applicable CI policy first; inspect current repository/live state at session start.
+Use the approved [POL-01 Option A design and acceptance record](handovers/POL-01-2026-12-05.md) for the PHP polish work. The exact original HTML reference is frozen. Candidate v0.0.46 is in draft PR #127; complete applicable validation, review, merge, separately pinned demo promotion and live verification before marking complete. Apply the functional validation gate for new measurement code, preserve existing diagnostics and do not initiate new live monitoring as a deployment test. Resume DIA-07 only after the owner accepts existing product polish. Read the roadmap, principles and applicable CI policy first; inspect current repository/live state at session start.
 
 ## Record maintenance
 

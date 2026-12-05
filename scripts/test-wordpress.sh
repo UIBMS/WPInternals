@@ -186,6 +186,28 @@ done
 curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=runtime" -o "$work/php-before.html"
 curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=health" -o "$work/health-before.html"
 grep -Fq 'Run PHP diagnostics' "$work/php-before.html"
+# POL-01 is explicitly invoked in this disposable environment only.
+php_nonce="$(sed -nE 's/.*data-php-nonce="([^"]+)".*/\1/p' "$work/php-before.html" | head -n 1)"
+[[ "$php_nonce" =~ ^[a-zA-Z0-9]+$ ]]
+php_screen="$dashboard&wpi_view=runtime"
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-PHP-Sample: 1' -H "X-WPI-PHP-Nonce: $php_nonce" -o /dev/null -w '%{http_code}' "$php_screen")"
+[[ "$status" == 405 ]] || { echo 'FAIL: PHP sample GET'; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-PHP-Sample: 1' -H 'X-WPI-PHP-Nonce: invalid' -o /dev/null -w '%{http_code}' -X POST "$php_screen")"
+[[ "$status" == 403 ]] || { echo 'FAIL: PHP sample nonce'; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -H 'X-WPI-PHP-Sample: 1' -H "X-WPI-PHP-Nonce: $php_nonce" -o /dev/null -w '%{http_code}' -X POST "$php_screen")"
+[[ "$status" == 403 ]] || { echo 'FAIL: PHP sample subscriber'; exit 1; }
+curl -fsS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-PHP-Sample: 1' -H "X-WPI-PHP-Nonce: $php_nonce" -X POST "$php_screen" -o "$work/php-sample.json"
+python3 - "$work/php-sample.json" <<'PY'
+import json,sys
+env=json.load(open(sys.argv[1]))
+assert env['success'] is True
+s=env['data']['sample']
+assert isinstance(s['time'],(int,float)) and s['peak']>=s['memory']>=0
+# Real PHP built-in HTTP server, not FPM. No synthetic worker stats.
+assert not any(k in s for k in ('active','idle','total','accepted','queue','pool_token'))
+assert set(s)<=set(('time','limit','memory','peak','elapsed','op_used','op_free','op_wasted','op_total','op_hits'))
+PY
+echo 'PASS: actual authorized PHP admin sample, denied requests and unsupported FPM state.'
 grep -Fq 'Native tests' "$work/health-before.html"
 wp_test eval-file "$root/tests/runtime-health-wordpress.php" inert
 # Intercept outbound HTTP in this disposable fixture only. Native methods

@@ -1623,3 +1623,14 @@
     #wpi-dashboard .wpi-php .meter strong,#wpi-dashboard .wpi-php .meter-value { overflow-wrap:anywhere; }
     #wpi-dashboard .wpi-php .donut-layout { grid-template-columns:minmax(0,1fr); }
 }
+
+/* Reference accents and narrow-container guardrails. */
+#wpi-dashboard .wpi-php .swatch.queue { background:var(--warn); }
+#wpi-dashboard .wpi-php .dot.line-queue { fill:var(--warn); }
+#wpi-dashboard .wpi-php .fact strong { overflow-wrap:anywhere; }
+#wpi-dashboard .wpi-php .chart-data table { margin:0; }
+#wpi-dashboard .wpi-php .chart-data summary { padding-inline:0; }
+#wpi-dashboard .wpi-php .hero-controls .secondary:disabled,
+#wpi-dashboard .wpi-php .hero-controls select:disabled { cursor:default; opacity:.65; }
+#wpi-dashboard .wpi-php .chart-panel .chart-headline { flex:0 1 auto; min-inline-size:0; }
+#wpi-dashboard .wpi-php .chart-panel .section-head > div { min-inline-size:0; }
