@@ -65,6 +65,21 @@ final class Components
     {
         ?><details class="wpi-component-identity"><summary aria-label="<?php echo esc_attr(self::t('Technical details').' — '.$row['name']); ?>"><?php self::e(self::t('Technical details')); ?></summary><small class="wpi-component-id"><?php self::e($row['id']); ?></small><?php if($metadataOnly): ?><small><?php self::e(self::t('Recorded metadata only')); ?></small><?php endif; ?></details><?php
     }
+    /** UI-025 native inventory disclosure; title and technical identity from the same retained row. */
+    private static function inventoryIdentity(array $row): void
+    {
+        ?><details class="wpi-component-record-identity">
+            <summary aria-label="<?php echo esc_attr(self::t('Technical details').' — '.$row['name']); ?>"><span class="wpi-component-record-title"><?php self::componentName($row); ?><small class="wpi-component-id"><?php self::e($row['kind']); ?></small></span></summary>
+            <div class="wpi-component-record-technical"><span class="wpi-component-cell-label"><?php self::e(self::t('Recorded identifier')); ?></span><small class="wpi-component-id"><?php self::e($row['id']); ?></small>
+                <small class="wpi-muted"><?php self::e(self::t('Recorded declarations, not a compatibility assessment.')); ?></small>
+                <dl class="wpi-component-record-declarations">
+                    <?php foreach(array('wp_min'=>'Declared WordPress minimum','php_min'=>'Declared PHP minimum','tested'=>'Declared tested up to') as $field=>$label): ?>
+                    <div><dt><?php self::e(self::t($label)); ?></dt><dd><?php self::e(self::value($row[$field])); ?></dd></div>
+                    <?php endforeach; ?>
+                </dl>
+            </div>
+        </details><?php
+    }
     /** Project recorded evidence only; no new observation or synthetic counts. */
     private static function summaryFacts(array $finding,string $id): void
     {
@@ -97,6 +112,7 @@ final class Components
             return ($rank($a)<=>$rank($b))?:strcmp($a['id'],$b['id']);
         });
         $pages=max(1,(int)ceil(count($rows)/20));$page=min(max(1,$page),$pages);
+        $inventory=in_array($id,array('components.plugins','components.themes'),true);
         ?><section class="panel stack wpi-component-report" aria-label="<?php self::e(self::t($older?'Last retained usable detail':'Recorded component detail')); ?>">
             <h4><?php self::e(self::t($older?'Last retained usable detail (not a new result)':'Recorded component detail')); ?></h4>
             <p class="wpi-muted"><?php self::e($r['at'].' UTC · '.($r['context']==='manual_cli'?self::t('Manual WP-CLI'):self::t('Manual web'))); ?></p>
@@ -115,9 +131,9 @@ final class Components
             <p class="wpi-muted"><?php self::e(sprintf(self::t('%d retained rows match this selection.'),count($rows))); ?></p>
             <?php if(!$rows): ?><p><?php self::e(self::t('No matching retained component detail. This is not proof that no issue exists.')); ?></p><?php else: ?>
             <?php if($work!==null&&!$older)ComponentActions::bulkForm($id); ?>
-            <div class="wpi-component-table"><table role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col"><?php self::e(self::t('Component')); ?></th><th role="columnheader" scope="col"><?php self::e(self::t('Recorded state')); ?></th><th role="columnheader" scope="col"><?php self::e(self::t('Observed detail')); ?></th><?php if($work!==null&&!$older): ?><th role="columnheader" scope="col"><?php self::e(self::t('Auto-update')); ?></th><th role="columnheader" scope="col"><?php self::e(self::t('Update')); ?></th><?php endif; ?></tr></thead><tbody role="rowgroup">
+            <div class="wpi-component-table<?php if($inventory)echo ' wpi-component-inventory'; ?>"><table role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col"><?php self::e(self::t('Component')); ?></th><th role="columnheader" scope="col"><?php self::e(self::t('Recorded state')); ?></th><th role="columnheader" scope="col"><?php self::e(self::t('Observed detail')); ?></th><?php if($work!==null&&!$older): ?><th role="columnheader" scope="col"><?php self::e(self::t('Auto-update')); ?></th><th role="columnheader" scope="col"><?php self::e(self::t('Update')); ?></th><?php endif; ?></tr></thead><tbody role="rowgroup">
             <?php foreach(array_slice($rows,($page-1)*20,20) as $row): ?>
-                <tr role="row"><th role="rowheader" scope="row"><?php self::componentName($row); ?><small class="wpi-component-id"><?php self::e($row['kind']); ?></small></th>
+                <tr role="row"><th role="rowheader" scope="row"><?php if($inventory): self::inventoryIdentity($row); else: self::componentName($row); ?><small class="wpi-component-id"><?php self::e($row['kind']); ?></small><?php endif; ?></th>
                     <td role="cell" class="wpi-component-state"><?php self::cellLabel('Recorded state'); ?><span><?php self::e(ComponentText::state($row['state'])); ?></span><span class="wpi-component-version"><?php self::e(self::t('Version').': '.self::value($row['version'])); ?></span></td>
                     <td role="cell" class="wpi-component-observed"><?php self::cellLabel('Observed detail'); ?><?php if($row['issue']!=='none'): ?><p><?php self::e(ComponentText::issue($row['issue'])); ?></p><?php endif; ?>
                         <?php if($id==='components.updates'): ?><p><?php self::e(ComponentText::update($row['update'])); ?><?php if($row['new_version']!==''): ?> · <span class="wpi-component-version"><?php self::e($row['new_version']); ?></span><?php endif; ?></p><small><?php self::e(self::t('Stored auto-update selection').': '.self::t(array('enabled'=>'Enabled','disabled'=>'Disabled','unknown'=>'Not verified')[$row['preference']])); ?></small>
@@ -125,7 +141,8 @@ final class Components
                         <?php elseif($id==='components.dependencies'): ?><small><?php self::e(self::t('Declared slugs').': '.($row['deps']?implode(', ',$row['deps']):self::t('None recorded'))); ?></small>
                         <?php elseif($row['kind']==='theme'): ?><small><?php self::e(self::t(array('block'=>'Block template observed','classic'=>'Classic metadata','unknown'=>'Theme type unverified')[$row['format']])); ?><?php if($row['parent']!==''){self::e(' · '.self::t('Declared parent').': '.$row['parent']);} ?></small>
                         <?php endif; ?>
-                        <?php self::identityDetails($row,$row['issue']==='none'&&$row['kind']!=='theme'&&!in_array($id,array('components.updates','components.requirements','components.dependencies'),true)); ?>
+                        <?php if(!$inventory): self::identityDetails($row,$row['issue']==='none'&&$row['kind']!=='theme'&&!in_array($id,array('components.updates','components.requirements','components.dependencies'),true));
+                        elseif($row['issue']==='none'&&$row['kind']!=='theme'): ?><small><?php self::e(self::t('Recorded metadata only')); ?></small><?php endif; ?>
                     </td><?php if($work!==null&&!$older)ComponentActions::rowControls($id,$row,$work); ?></tr>
             <?php endforeach; ?></tbody></table></div><?php endif; ?>
             <?php if(!$older&&$pages>1): ?><div class="cluster">
@@ -152,7 +169,7 @@ final class Components
     }
     public static function workspace(string $id,bool $allowed,?array $summary,?array $latest,?array $usable,array $choices=array(),string $filter='all',string $search='',int $page=1,?array $work=null): void
     {
-        ?><section id="wpi-components" class="stack" aria-labelledby="wpi-components-heading">
+        ?><section id="wpi-components" class="stack<?php if(in_array($id,array('components.plugins','components.themes'),true))echo ' wpi-component-inventory-view'; ?>" aria-labelledby="wpi-components-heading">
             <header class="panel wpi-section-head"><div><h2 id="wpi-components-heading"><?php self::e(self::t('Themes & Plugins')); ?></h2>
                 <p class="wpi-muted"><?php self::e(self::t('On-demand native component diagnostics. Opening this page never scans files, refreshes updates or changes components.')); ?></p></div></header>
             <div class="wpi-component-layout">
@@ -179,7 +196,7 @@ final class Components
                         require_once __DIR__.'/ComponentActions.php';
                         ComponentActions::advisoryWorkspace($allowed,$work['items']??null,$work['reports']??null);
                     else: ?>
-                    <section class="panel stack wpi-component-toolbar"><h3><?php self::e(ComponentText::title($id)); ?></h3>
+                    <section class="panel stack wpi-component-toolbar"><h3><?php if(in_array($id,array('components.plugins','components.themes'),true))self::navIcon($id); self::e(ComponentText::title($id)); ?></h3>
                     <?php if(!$allowed): ?><p role="status"><?php self::e(self::t('Component diagnostics restricted. Installation-wide inventory requires native component capabilities and network authority on multisite.')); ?></p>
                         <a href="<?php echo esc_url(admin_url('admin.php?page=wp-internals&wpi_view=site_info')); ?>"><?php self::e(self::t('Open Site information')); ?></a>
                     <?php else:
