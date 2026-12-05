@@ -45,7 +45,7 @@ geometry="""(table) => {
             if(!label||(narrow?getComputedStyle(label).display==='none':getComputedStyle(label).display!=='none'))errors.push('incorrect responsive label');
         }
     }
-    if(!narrow)for(const e of table.querySelectorAll('thead th'))if(splitWord(e))errors.push('fragmented column header');
+    if(!narrow)for(const e of table.querySelectorAll('thead th'))if(splitWord(e))errors.push('fragmented column header '+e.textContent.trim()+': '+splitWord(e));
     return errors;
 }"""
 cases=0
