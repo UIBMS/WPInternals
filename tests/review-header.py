@@ -46,6 +46,10 @@ def assert_header(tab,narrow):
         assert menu.evaluate("(e)=>e.open")
     else:
         assert not menu.locator("summary").is_visible()
+    # A native details content box may still be transitioning from its
+    # closed geometry after the open attribute changes. Require every
+    # actual link to reach usable geometry; do not sample a zero-size frame.
+    tab.wait_for_function("""() => [...document.querySelectorAll('.wpi-header .wpi-nav a')].every(a => { const r=a.getBoundingClientRect(); return r.width>0 && r.height>=44; })""",timeout=5000)
     for a in links.all():
         box=a.bounding_box()
         assert box and box["height"]>=44,(box,a.text_content())
