@@ -1,4 +1,8 @@
-# Demo preview deployment — btcy.eu
+# Demo preview deployment — historical record
+
+> **Superseded preview-era procedure.** Current demo promotion requires the applicable exact-head gate (not a blanket preview exemption), verified pinned target/recovery, activation and saved-settings preservation under the [canonical CI policy](https://github.com/UIBMS/WPInternals/blob/main/project/CI-POLICY.md). Use the [current manifest](https://github.com/UIBMS/WPInternals/blob/demo/btcy-eu/ci/demo/preview-release.json) and [workflow](https://github.com/UIBMS/WPInternals/blob/demo/btcy-eu/.github/workflows/demo-preview.yml); the original record below is preserved as history.
+
+> Historical demo-branch documentation. The environment-bound workflows, live scripts, recovery collection and preview manifest referenced here remain on `demo/btcy-eu`; they are not included in the DIA-05 main consolidation. See [demo branch source](https://github.com/UIBMS/WPInternals/tree/demo/btcy-eu/ci/demo).
 
 Owner-authorized development acceptance: use the dedicated trusted branch demo/btcy-eu, not main. Full application CI is deferred for preview only. Exact locally reviewed source subtree pinned in ci/demo/preview-release.json; essential PHP lint, bootstrap, runtime/native adapter and deployment contract tests are run before any use of credentials. Main and official release gates are unchanged. GitHub environment btcy.eu supplies only USER_NAME and USER_PASSWORD to the final restricted step; no PR secrets, raw cookies, nonce, admin content or credential values logged. No public release. The prior pinned v0.0.7 deployment PR #19 must not be merged as a new deployment.
 
