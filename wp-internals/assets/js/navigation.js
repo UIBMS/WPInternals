@@ -10,7 +10,7 @@
     const base=new URL(home.href,location.href),assets=new URL('.',script.src);
     if(base.origin!==location.origin||assets.origin!==location.origin)return;
     const views=new Set(['overview','core','database','runtime','components','health','site_info','infrastructure','findings','settings','automation']);
-    const files={core:'core-scan.js',infrastructure:'infrastructure.js',advisory:'component-advisory.js'};
+    const files={core:'core-scan.js',infrastructure:'infrastructure.js',advisory:'component-advisory.js',php:'php-performance.js'};
     const actions=new Set(['wpi_run_diagnostics','wpi_component_work','wpi_automation']);
     const registry=new Map(),loads=new Map();
     const status=document.createElement('div');status.className='wpi-navigation-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.hidden=true;
@@ -68,6 +68,7 @@
     }
     function moduleKey(){
         if(root.dataset.wpiView==='core'&&root.querySelector('#wpi-core-mode'))return 'core';
+        if(root.dataset.wpiView==='runtime'&&root.querySelector('#wpi-php-performance[data-php-nonce]:not([data-php-nonce=""])'))return 'php';
         if(root.dataset.wpiView==='infrastructure'&&root.querySelector('#wpi-infra-refresh'))return 'infrastructure';
         if(root.dataset.wpiView==='components'&&root.querySelector('[data-wpi-advisory-batch]'))return 'advisory';
         return null;

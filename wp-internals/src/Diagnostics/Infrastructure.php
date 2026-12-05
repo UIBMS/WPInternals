@@ -142,14 +142,10 @@ final class Infrastructure
         return $out;
     }
 
-    private static function cache(): array
+    /** Shared aggregate-only status; never request cached-script paths. */
+    public static function opcacheStatus(): array
     {
-        $out = array('external'=>function_exists('wp_using_ext_object_cache') ? wp_using_ext_object_cache() : null,
-            'dropin'=>defined('WP_CONTENT_DIR') && @is_file(WP_CONTENT_DIR . '/object-cache.php'),
-            'redis'=>extension_loaded('redis'), 'memcached'=>extension_loaded('memcached'),
-            'memcache'=>extension_loaded('memcache'), 'apcu'=>extension_loaded('apcu'),
-            'predis'=>class_exists('Predis\Client', false), 'integration'=>array(), 'opcache'=>null, 'op_memory'=>null,
-            'op_scripts'=>null, 'op_hits'=>null, 'op_status_reported'=>false, 'op_details'=>array(), 'apcu_memory'=>null, 'apcu_entries'=>null);
+        $out=array('opcache'=>null,'op_memory'=>null,'op_scripts'=>null,'op_hits'=>null,'op_status_reported'=>false,'op_details'=>array());
         $out['opcache'] = self::enabled(function_exists('ini_get') ? ini_get('opcache.enable') : false);
         if (function_exists('opcache_get_status')) {
             try {
@@ -160,6 +156,18 @@ final class Infrastructure
                 }
             } catch (\Throwable $e) {}
         }
+        return $out;
+    }
+
+    private static function cache(): array
+    {
+        $out = array('external'=>function_exists('wp_using_ext_object_cache') ? wp_using_ext_object_cache() : null,
+            'dropin'=>defined('WP_CONTENT_DIR') && @is_file(WP_CONTENT_DIR . '/object-cache.php'),
+            'redis'=>extension_loaded('redis'), 'memcached'=>extension_loaded('memcached'),
+            'memcache'=>extension_loaded('memcache'), 'apcu'=>extension_loaded('apcu'),
+            'predis'=>class_exists('Predis\Client', false), 'integration'=>array(), 'opcache'=>null, 'op_memory'=>null,
+            'op_scripts'=>null, 'op_hits'=>null, 'op_status_reported'=>false, 'op_details'=>array(), 'apcu_memory'=>null, 'apcu_entries'=>null);
+        $out=array_replace($out,self::opcacheStatus());
         // Limited metadata only: no cache keys or values.
         if (function_exists('apcu_sma_info') && function_exists('apcu_cache_info')) {
             try {

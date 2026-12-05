@@ -1,0 +1,49 @@
+name: POL-01 PHP dashboard promotion review
+on:
+  push:
+    branches: ['demo/pol-01-046']
+permissions:
+  contents: read
+concurrency:
+  group: pol-01-promotion
+  cancel-in-progress: true
+jobs:
+  review:
+    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/demo/pol-01-046'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Review exact product tree and deterministic ZIP
+        run: |
+          set -euo pipefail
+          source_commit=30fd58027576aedfc264e89c7c6b71f1432d42d6
+          candidate_main=30fd58027576aedfc264e89c7c6b71f1432d42d6
+          tree="$(git rev-parse "$source_commit:wp-internals")"
+          test "$(git rev-parse "$candidate_main:wp-internals")" = "$tree"
+          test "$(git rev-parse HEAD:wp-internals)" = "$tree"
+          test "$(bash scripts/version.sh)" = "0.0.46"
+          mkdir -p dist
+          git archive --format=zip --output=dist/wp-internals-0.0.46.zip "$source_commit" wp-internals
+          unzip -tq dist/wp-internals-0.0.46.zip
+          python3 ci/demo/verify-preview.py dist/wp-internals-0.0.46.zip
+          echo "PRODUCT_TREE=$tree"
+          sha256sum dist/wp-internals-0.0.46.zip
+          for recovery in ci/demo/prepare-recovery-*.py; do python3 "$recovery"; done
+          version="$(python3 -c 'import json; print(json.load(open("ci/demo/preview-release.json"))["target"]["version"])')"
+          if [[ "$version" == 0.0.46 ]]; then
+              python3 -c 'import json,sys; r=json.load(open("ci/demo/preview-release.json")); assert r["target"]["source_commit"]==sys.argv[1] and r["target"]["plugin_tree"]==sys.argv[2] and "0.0.45" in r["recovery"]' "$source_commit" "$tree"
+              python3 ci/demo/verify-release.py dist/wp-internals-0.0.46.zip
+          else
+              echo 'PREFLIGHT ONLY: source tree and previous recovery validated; no deployment or promotion approval until target digest is pinned.'
+          fi
+      - name: Isolated product and deployment contracts
+        run: |
+          set -euo pipefail
+          php tests/navigation.php
+          php tests/php-performance.php
+          python3 -m unittest discover -s ci/demo -p 'test_*.py'
+          python3 -m py_compile ci/demo/deploy.py

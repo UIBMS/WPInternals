@@ -42,6 +42,7 @@ jobs:
       - name: Check shell syntax before starting the matrix
         run: |
           for script in scripts/*.sh; do bash -n "$script"; done
+          for script in wp-internals/assets/js/*.js; do node --check "$script"; done
       - name: Verify the complete immutable environment release
         if: steps.scope.outputs.scope == 'full'
         id: matrix
@@ -50,6 +51,7 @@ jobs:
         id: zip
         run: |
           bash scripts/package.sh
+          python3 ci/consumer/verify-package.py "dist/wp-internals-$(bash scripts/version.sh).zip"
           filename="wp-internals-$(bash scripts/version.sh).zip"
           (cd dist && sha256sum "$filename" > SHA256SUMS)
           printf 'filename=%s\n' "$filename" >> "$GITHUB_OUTPUT"
@@ -175,6 +177,94 @@ jobs:
         run: bash scripts/test-history.sh
       - name: Disposable component diagnostics, native HTTP and prior release regression
         run: bash scripts/test-components.sh
+
+  review:
+    needs: [package]
+    if: needs.package.outputs.scope == 'full' && (github.event_name == 'workflow_dispatch' || (github.event.pull_request.draft == false && github.event.pull_request.base.ref == 'main'))
+    name: Main consolidation browser, native media and upgrade review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: wp-internals-zip
+          path: dist
+      - name: Verify the shared candidate and prior main source
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum --check SHA256SUMS)
+          python3 ci/consumer/verify-package.py "dist/wp-internals-$(bash scripts/version.sh).zip"
+          git rev-parse HEAD:wp-internals
+          baseline=9a5efed85868097f4d81c0049ff8bedeee5f83b1
+          git archive --format=zip --output=dist/wp-internals-main-baseline-0.0.7.zip "$baseline" wp-internals
+          unzip -tq dist/wp-internals-main-baseline-0.0.7.zip
+          unzip -p dist/wp-internals-main-baseline-0.0.7.zip wp-internals/wp-internals.php | grep -F 'Version: 0.0.7'
+      - name: Native cache protocol and isolated contracts
+        run: |
+          bash scripts/test-php.sh
+          python3 tests/cache-protocol.py
+      - name: Positive native media and prior main upgrade
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WPI_MAIN_UPGRADE_ARCHIVE: dist/wp-internals-main-baseline-0.0.7.zip
+        run: bash scripts/test-native-media.sh
+      - name: Set up Chromium fixture dependencies
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/wpi-browser"
+          "$RUNNER_TEMP/wpi-browser/bin/pip" install --timeout 30 --retries 2 playwright==1.57.0
+          # Keep the identical pinned headless Chromium used by the fixture suite.
+          # Ubuntu-hosted runners already provide browser libraries; install OS
+          # dependencies only if the real smoke launch reports a missing library.
+          "$RUNNER_TEMP/wpi-browser/bin/python" -m playwright install --only-shell chromium
+          cat > "$RUNNER_TEMP/wpi-browser/smoke.py" <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True, args=["--no-sandbox","--disable-gpu"])
+              page = browser.new_page()
+              page.set_content("<p>Chromium smoke</p>")
+              assert page.locator("p").inner_text() == "Chromium smoke"
+              browser.close()
+          PY
+          if ! "$RUNNER_TEMP/wpi-browser/bin/python" "$RUNNER_TEMP/wpi-browser/smoke.py"; then
+            timeout 150 "$RUNNER_TEMP/wpi-browser/bin/python" -m playwright install-deps chromium
+            "$RUNNER_TEMP/wpi-browser/bin/python" "$RUNNER_TEMP/wpi-browser/smoke.py"
+          fi
+      - name: Install additional mobile regression engines
+        run: |
+          "$RUNNER_TEMP/wpi-browser/bin/python" -m playwright install --with-deps firefox webkit
+      - name: Browser fixture review
+        env:
+          WPI_REVIEW_OUTPUT: ${{ runner.temp }}/wpi-review
+        run: |
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-header.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-navigation.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-compact.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-filesystem.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-scan-controller.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-security.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-cron.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-functions.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-core-polish.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-infrastructure.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-automation.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-history.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-components.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-components-mobile.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-php-performance.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: main-consolidation-browser-review
+          path: ${{ runner.temp }}/wpi-review/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
 
   presentation:
     needs: [package]
