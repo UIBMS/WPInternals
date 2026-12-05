@@ -1,31 +1,7 @@
-# DIA-NN — Session handover
+# Handover template — canonical main branch
 
-- Date/time (UTC or offset): YYYY-MM-DD
-- Batch / goal:
-- Status: Not started / In progress / Blocked / Validation passed / Merged (verified)
-- Repository / branch:
-- PR URL:
-- Exact head SHA inspected:
-- Main / merge SHA (if actually merged):
+**This is a permanent pointer, not a second live record.** Under owner-approved [DOC-001](https://github.com/UIBMS/WPInternals/blob/main/project/handovers/DOC-001-2026-12-05.md), maintain project knowledge only on `main`.
 
-## Approved requirements and decisions
-Reference relevant decision and principle IDs in ../PRINCIPLES.md. Record only explicit approvals; keep new proposals separate.
+Read [the canonical handover template](https://github.com/UIBMS/WPInternals/blob/main/project/handovers/TEMPLATE.md) and [current status](https://github.com/UIBMS/WPInternals/blob/main/project/STATUS.md). The [historical snapshot on the demo branch](https://github.com/UIBMS/WPInternals/blob/f574480c2ed6ca832b4d162f92e4ec8ae5a42e59/project/handovers/TEMPLATE.md) remains available for context, but is not current guidance. Individual historical handovers remain unchanged.
 
-## Work completed
-List actual changes and paths. Distinguish committed, submitted, reviewed, and merged.
-
-## Validation evidence
-| Check | Environment / scope | Result | Exact SHA / run / artifact link |
-|---|---|---|---|
-| | | Not run | |
-
-Record failed or missing checks; never imply they passed. Note benchmark methodology and limitations. Real-host tests and compatibility claims must be supported independently.
-
-## Remaining work / blockers
-Describe errors, permission limits, unsupported features and decisions still needed.
-
-## Next exact action
-Give the next session a concrete first action, including relevant paths and PR links. Do not advance to the next batch before the current acceptance criteria are satisfied.
-
-## Safety and privacy
-State if live systems were affected, what recovery information exists (without secrets), and any unverified claims. Do not include credentials, tokens, private site records or unredacted diagnostic logs.
+This does not change demo source, validation gates, pinned target/recovery, deployment workflow, settings preservation or verification. The live demo source and manifest remain authoritative on `demo/btcy-eu`. No routine documentation-only synchronization to this branch.
