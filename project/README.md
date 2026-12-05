@@ -1,28 +1,36 @@
-# WP Internals project knowledge
+# WP Internals — project knowledge
 
-**Start here for every development or handover session.**
-
-This folder is the canonical project record for WP Internals by UIBMS (formerly UIBMS Diagnostics). It contains approved requirements, the implementation sequence, the current status snapshot, and session handovers. Do not rely on conversation memory or assume a previous assistant completed an action.
+**Canonical documentation: `UIBMS/WPInternals`, branch `main`.** Start here for every session. Historical files are evidence, not current instructions. Demo source and deployment manifests live on `demo/btcy-eu`.
 
 ## Read in this order
 
-1. [Principle model and approved decisions](PRINCIPLES.md) — binding product and engineering requirements; includes all ten decisions, initial scope, approved commercial direction and unresolved decisions.
-2. [Development roadmap](ROADMAP.md) — DIA-00 through DIA-11, acceptance criteria and deferred milestones.
-3. [Current status](STATUS.md) — current batch, last verified repository state, blockers and next action.
-4. [Handover index](handovers/README.md) — session records and handover procedure; read the latest applicable record and any earlier record needed to understand dependencies.
-5. [Performance methodology](../docs/PERFORMANCE.md) and [contribution/security rules](../CONTRIBUTING.md).
-6. [CI policy](CI-POLICY.md) — documentation-only exception and resource-efficient software validation.
-7. Actual GitHub state: branch heads, open PRs, CI jobs/artifacts, source and recent commits. Documentation is a snapshot, not evidence that CI is currently green.
+1. [STATUS.md](STATUS.md) — current software checkpoint, exact next action, blockers and one active/latest batch link.
+2. [PRINCIPLES.md](PRINCIPLES.md) — ten approved decisions and permanent requirements; binding.
+3. [ROADMAP.md](ROADMAP.md) — original milestones, approved additions, deferred work and acceptance.
+4. Read the relevant consolidated batch record linked by STATUS. Use the [handover index](handovers/README.md) only to retrieve historical evidence needed for the task.
+5. [CI-POLICY.md](CI-POLICY.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [PERFORMANCE.md](../docs/PERFORMANCE.md) and the approved batch scope before implementation. [CI environment](CI-ENVIRONMENT.md) is a technical reference.
+6. Verify real GitHub branch heads, open PRs, exact-head CI results, product-tree equality and deployment evidence. A status snapshot is not independent proof of current state.
 
-## Authority and updates
+## Ownership and update rules (DOC-001)
 
-- Approved principles and explicit owner decisions take precedence over proposed future features and previous session suggestions. Ask for explicit approval of new product decisions, with 3–4 simple options when appropriate.
-- Use the live repository for implementation status. If it differs from STATUS.md or a handover, disclose the mismatch and reconcile it; do not silently override an approved requirement.
-- Maintain one canonical copy of the principles and roadmap here. Legacy docs paths link here rather than duplicating content.
-- At each material milestone or session boundary, add a dated handover using the template and update STATUS.md in a reviewed change. Preserve historical handovers; append a correction or new record instead of rewriting history.
-- Record evidence precisely: exact head SHA tested, workflow run/job links, artifact link, actual test outcome, limitations and the next action. No untested claims, no secrets, no private site logs or credentials.
-- No software batch is complete before its applicable CI, review, packaging and merge gates. Documentation-only PRs may merge after content review without CI, as specified in CI-POLICY.md. Do not skip tests or weaken checks to get green. Do not change production websites without explicit authorization.
+| Record | Purpose | When to change |
+|---|---|---|
+| STATUS.md | Current checkpoint and next exact action only; target under 100 lines | Material change in current state or blocker |
+| PRINCIPLES.md | Approved requirements | Explicit owner decision only |
+| ROADMAP.md | Milestone sequence, approved scope, acceptance and deferred work | Milestone/scope change only |
+| CI-POLICY.md | Validation/deployment policy | Approved process change only |
+| handovers/ | One consolidated record per software batch, evidence and limitations | Material progress checkpoint; finalize after actual live acceptance |
+| handovers/README.md | Date, batch and link; no duplicated status | Add a record or correct navigation |
+| archive/ | Frozen pre-consolidation reference links | Archive migration only; never mandatory startup reading |
+
+Use a single reviewed documentation PR to update the necessary canonical main files. Prefer updating the same in-progress batch record over creating another session file. Mark intermediate checkpoints explicitly; retain important failures/corrections and original approvals. Once completed, preserve the record; append a dated correction only if needed. No routine mirrored documentation-only PR on demo. Product promotion still follows the exact package/recovery and live verification requirements. Approved principles and explicit owner decisions take precedence over suggestions; no new feature scope, diagnostic execution, repair or public release without the relevant approval.
+
+Record source/PR head and run/job/artifact links, actual outcomes, installed version/time and limitations in the batch record, not four separate histories. Keep STATUS short; link rather than repeat evidence. Do not commit credentials, private logs, tokens or customer data. Follow [CI policy](CI-POLICY.md); documentation-only PRs require content/link review but no software CI. Never weaken or bypass software gates.
+
+## Live deployment references
+
+[Demo source](https://github.com/UIBMS/WPInternals/tree/demo/btcy-eu/ci/demo) · [Pinned manifest](https://github.com/UIBMS/WPInternals/blob/demo/btcy-eu/ci/demo/preview-release.json) · [Deployment workflow](https://github.com/UIBMS/WPInternals/blob/demo/btcy-eu/.github/workflows/demo-preview.yml) · [Actions](https://github.com/UIBMS/WPInternals/actions). Historical deployment notes are not a current deployment procedure.
 
 ## Quick resume prompt
 
-> Continue WP Internals in UIBMS/WPInternals. Read project/README.md, project/PRINCIPLES.md, project/ROADMAP.md, project/STATUS.md, and the latest handover in project/handovers/. Check the live GitHub branch, PR and CI state. Follow our approved engineering principles and resume the next incomplete batch. Do not merge until mandatory checks pass.
+> Continue WP Internals in UIBMS/WPInternals. Read the canonical project/README.md, STATUS.md, PRINCIPLES.md, ROADMAP.md and the current batch record on main. Verify real GitHub branch, PR, CI and deployment evidence. Follow the approved scope, CI policy and engineering principles; finish the next incomplete step before starting another batch.

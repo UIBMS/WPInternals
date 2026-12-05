@@ -1,31 +1,34 @@
-# DIA-NN — Session handover
+# BATCH — Short title
 
-- Date/time (UTC or offset): YYYY-MM-DD
-- Batch / goal:
-- Status: Not started / In progress / Blocked / Validation passed / Merged (verified)
-- Repository / branch:
-- PR URL:
-- Exact head SHA inspected:
-- Main / merge SHA (if actually merged):
+- Started / last verified (UTC):
+- Batch state: Proposed / In progress / Blocked / Validated / Merged / Live verified / Completed (documentation-only)
+- Approved scope / owner decision reference:
+- Related permanent principles:
+- Repository / branch / PR:
 
-## Approved requirements and decisions
-Reference relevant decision and principle IDs in ../PRINCIPLES.md. Record only explicit approvals; keep new proposals separate.
+## Scope and work
 
-## Work completed
-List actual changes and paths. Distinguish committed, submitted, reviewed, and merged.
+Summarize approved change and explicit exclusions. Identify changed paths and meaningful implementation outcomes. Record approvals separately from proposals.
 
-## Validation evidence
-| Check | Environment / scope | Result | Exact SHA / run / artifact link |
-|---|---|---|---|
-| | | Not run | |
+## Evidence
 
-Record failed or missing checks; never imply they passed. Note benchmark methodology and limitations. Real-host tests and compatibility claims must be supported independently.
+| Gate | Exact head / run / job / artifact / SHA-256 | Actual result |
+|---|---|---|
+| Applicable CI | | Not run |
+| Merge | | Not merged |
+| Pinned demo package and previous recovery (software only) | | Not reviewed |
+| Live deployment/activation/preservation (software only) | | Not verified |
 
-## Remaining work / blockers
-Describe errors, permission limits, unsupported features and decisions still needed.
+Record exact tested and merged SHA, applicable skipped jobs and why, successful and failed checks, archive/recovery digests and live timestamp. Note real-host, security/performance and coverage limitations; do not claim untested compatibility. For documentation-only, record content/link review and why no software CI/deployment applies.
+
+## Corrections and blockers
+
+Keep material failed checks, decisions and corrective commits with links. Update this single in-progress batch record instead of creating repeated session handovers. Do not erase historical evidence. If finalized, append dated corrections only.
 
 ## Next exact action
-Give the next session a concrete first action, including relevant paths and PR links. Do not advance to the next batch before the current acceptance criteria are satisfied.
+
+Give a concrete first action with links and whether approval is required. After verified completion, update canonical main [STATUS](../STATUS.md), the [index](README.md) if this record is new, and [roadmap](../ROADMAP.md) only for milestone/scope changes. No routine demo documentation mirror.
 
 ## Safety and privacy
-State if live systems were affected, what recovery information exists (without secrets), and any unverified claims. Do not include credentials, tokens, private site records or unredacted diagnostic logs.
+
+Describe live-system changes, preservation/recovery, authorization limits and outstanding verification. Never store credentials, tokens, private site records or unredacted logs.
