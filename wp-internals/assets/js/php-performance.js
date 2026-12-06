@@ -4,8 +4,39 @@
     function init(){
         const root=document.getElementById('wpi-php-performance'),dashboard=document.getElementById('wpi-dashboard');
         if(!root||!dashboard||!root.dataset.phpNonce||typeof fetch!=='function'||typeof AbortController!=='function')return;
-        const start=root.querySelector('#wpi-php-start'),interval=root.querySelector('#wpi-php-interval'),state=root.querySelector('#wpi-php-state'),snapshot=root.querySelector('#wpi-php-snapshot');
-        if(!start||!interval||!state||!snapshot)return;
+        const start=root.querySelector('#wpi-php-start'),picker=root.querySelector('#wpi-php-interval'),state=root.querySelector('#wpi-php-state'),snapshot=root.querySelector('#wpi-php-snapshot');
+        const label=root.querySelector('#wpi-php-interval-label'),help=root.querySelector('#wpi-php-duration-help'),apply=root.querySelector('#wpi-php-apply'),restore=root.querySelector('#wpi-php-default');
+        const fields=['hours','minutes','seconds'].map(k=>root.querySelector('#wpi-php-duration-'+k));
+        if(!start||!picker||!state||!snapshot||!label||!help||!apply||!restore||fields.some(f=>!f))return;
+        const validInterval=v=>Number.isSafeInteger(v)&&v>=1&&v<=359999;
+        const saved=validInterval(Number(root.dataset.interval))?Number(root.dataset.interval):30;
+        let interval=saved;
+        function durationText(v){
+            const h=Math.floor(v/3600),m=Math.floor(v%3600/60),s=v%60;
+            return [h?h+' h':'',m?m+' min':'',s||(!h&&!m)?s+' s':''].filter(Boolean).join(' ');
+        }
+        function showDuration(v){
+            [Math.floor(v/3600),Math.floor(v%3600/60),v%60].forEach((n,i)=>fields[i].value=String(n).padStart(2,'0'));
+        }
+        function readDuration(){
+            const nums=fields.map((f,i)=>/^[0-9]{1,2}$/.test(f.value)&&Number(f.value)<=[99,59,59][i]?Number(f.value):NaN);
+            const v=nums[0]*3600+nums[1]*60+nums[2];
+            return validInterval(v)?v:null;
+        }
+        function validate(){
+            const v=readDuration();
+            apply.disabled=running||disposed||v===null;
+            help.textContent=v===null?'Enter a valid duration of at least 1 second.':v<5?'Very frequent refreshes may increase server load.':'Minimum 1 second · Maximum 99 h 59 min 59 s';
+            return v;
+        }
+        function applyInterval(){
+            if(running||disposed)return;
+            const v=validate();if(v===null)return;
+            interval=v;label.textContent=durationText(v);picker.open=false;picker.querySelector('summary').focus();
+        }
+        function resetDuration(){if(!running&&!disposed){showDuration(saved);validate();}}
+        function onPicker(){if(picker.open){showDuration(interval);validate();}}
+        function durationKey(e){if(e.key==='Enter'){e.preventDefault();applyInterval();}}
         let endpoint;
         try{endpoint=new URL(root.dataset.sampleUrl,location.href);}catch(_){return;}
         if(endpoint.origin!==location.origin||endpoint.username||endpoint.password||endpoint.hash||endpoint.pathname!==location.pathname||endpoint.searchParams.get('page')!=='wp-internals'||endpoint.searchParams.get('wpi_view')!=='runtime'||[...endpoint.searchParams.keys()].length!==2)return;
@@ -154,7 +185,7 @@
             start.textContent=running?(root.dataset.phpStop||'Stop monitoring'):(root.dataset.phpStart||'Start monitoring');
             start.setAttribute('aria-pressed',String(running));
             start.disabled=disposed||(!running&&request!==null);
-            interval.disabled=running||disposed;
+            fields.forEach(f=>f.disabled=running||disposed);restore.disabled=running||disposed;validate();
         }
         function stop(message){
             running=false;generation++;clearTimeout(timer);timer=null;
@@ -165,7 +196,7 @@
         async function poll(){
             if(!running||disposed||request||document.hidden||window.wpiNavigation?.leaving()){if(running)stop();return;}
             const own=generation,controller=new AbortController();request=controller;
-            const seconds=Number(interval.value);
+            const seconds=interval;
             const timeout=setTimeout(()=>controller.abort(),10000);
             try{
                 const r=await fetch(endpoint.href,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal,headers:{'X-WPI-PHP-Sample':'1','X-WPI-PHP-Nonce':root.dataset.phpNonce,'Accept':'application/json'}});
@@ -192,14 +223,24 @@
         function toggle(){
             if(running){stop();return;}
             if(disposed||request||document.hidden||window.wpiNavigation?.leaving())return;
-            if(![5,10,30,60].includes(Number(interval.value)))interval.value='30';
+            if(!validInterval(interval))interval=saved;
+            picker.open=false;
             history=[];running=true;generation++;controls();text(state,'Collecting first runtime observation…');poll();
         }
         function hidden(){if(document.hidden&&running)stop('Monitoring stopped because this page is hidden.');}
         function leaving(){if(running)stop('Monitoring stopped.');}
         start.addEventListener('click',toggle);document.addEventListener('visibilitychange',hidden);window.addEventListener('pagehide',leaving);
-        controls();
-        return ()=>{disposed=true;stop();start.removeEventListener('click',toggle);document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',leaving);history=[];};
+        fields.forEach(f=>{f.addEventListener('input',validate);f.addEventListener('keydown',durationKey);});
+        apply.addEventListener('click',applyInterval);restore.addEventListener('click',resetDuration);picker.addEventListener('toggle',onPicker);
+        showDuration(saved);label.textContent=durationText(saved);controls();
+        // Only a previously saved explicit opt-in permits automatic start.
+        // Never start on a hidden page or after leaving; hiding stops the session.
+        if(root.dataset.liveDefault==='1'&&!document.hidden)toggle();
+        return ()=>{
+            disposed=true;stop();start.removeEventListener('click',toggle);document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',leaving);
+            fields.forEach(f=>{f.removeEventListener('input',validate);f.removeEventListener('keydown',durationKey);});
+            apply.removeEventListener('click',applyInterval);restore.removeEventListener('click',resetDuration);picker.removeEventListener('toggle',onPicker);history=[];
+        };
     }
     if(window.wpiNavigation)window.wpiNavigation.register('php',init);
     else init();
