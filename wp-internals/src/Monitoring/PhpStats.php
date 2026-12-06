@@ -74,7 +74,6 @@ final class PhpStats
     public static function register(int $rate): void
     {
         if(self::configured()!==$rate||$rate===0)return;
-        try{if($rate<100&&random_int(1,100)>$rate)return;}catch(\Throwable $e){return;}
         global $wpdb;
         if(!is_object($wpdb)||self::table($wpdb)===null)return;
         $prefix=$wpdb->prefix;$site=(int)get_current_blog_id();
@@ -89,8 +88,9 @@ final class PhpStats
     }
     private static function table($db): ?string
     {
-        $name=($db->prefix??'').'uibms_wpi_php_stats';
-        return is_string($db->prefix??null)&&strlen($name)<=64&&preg_match('/\A[A-Za-z0-9_]+\z/D',$name)
+        if(!is_object($db)||!is_string($db->prefix??null))return null;
+        $name=$db->prefix.'uibms_wpi_php_stats';
+        return strlen($name)<=64&&preg_match('/\A[A-Za-z0-9_]+\z/D',$name)
             ?"\x60".$name."\x60":null;
     }
     private static function allowed(): bool
@@ -209,8 +209,8 @@ final class PhpStats
         $old=$db->suppress_errors(true);$held=false;
         try{
             $got=$db->get_var($db->prepare('SELECT GET_LOCK(%s,0)',$lock));
-            if($db->last_error!==''||(string)$got!=='1')return (string)$got==='0'?'busy':'unavailable';
-            $held=true;
+            $held=(string)$got==='1';
+            if($db->last_error!==''||!$held)return (string)$got==='0'?'busy':'unavailable';
             return $db->query($sql)!==false&&$db->last_error===''?'recorded':'unavailable';
         }catch(\Throwable $e){return 'unavailable';}
         finally{
@@ -234,6 +234,8 @@ final class PhpStats
         try{
             $rows=$wpdb->get_results('SELECT '.implode(',',self::fields()).' FROM '.$table.' ORDER BY lane,slot LIMIT 92',ARRAY_A);
             if($wpdb->last_error!==''||!is_array($rows)||count($rows)>91)throw new \RuntimeException('Unavailable');
+            // Establish the report boundary after reading the snapshot.
+            $now=time();$result['now']=$now;
             $window=intdiv($now,self::SECONDS);
             foreach($rows as $raw){
                 $lane=self::number($raw['lane']??null,6);$slot=self::number($raw['slot']??null,self::SLOTS);

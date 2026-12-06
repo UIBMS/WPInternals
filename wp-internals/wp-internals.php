@@ -22,8 +22,14 @@ if (PHP_INT_SIZE>=8&&function_exists('wp_load_alloptions')) {
     $wpiPhpRate=is_array($wpiPhpOptions)?($wpiPhpOptions['uibms_wpi_php_passive_rate']??null):null;
     unset($wpiPhpOptions);
     if(in_array($wpiPhpRate,array('1','5','10','100',1,5,10,100),true)&&!is_multisite()){
-        require_once __DIR__.'/src/Monitoring/PhpStats.php';
-        Monitoring\PhpStats::register((int)$wpiPhpRate);
+        // Select before including the collector: unsampled requests do not load it.
+        $wpiPhpSelected=false;
+        try{$wpiPhpSelected=(int)$wpiPhpRate===100||random_int(1,100)<=(int)$wpiPhpRate;}catch(\Throwable $e){}
+        if($wpiPhpSelected){
+            require_once __DIR__.'/src/Monitoring/PhpStats.php';
+            Monitoring\PhpStats::register((int)$wpiPhpRate);
+        }
+        unset($wpiPhpSelected);
     }
     unset($wpiPhpRate);
 }

@@ -16,8 +16,8 @@ def render(view="runtime",mode="sample",profile=""):
         html=html.replace('<link rel="stylesheet" href="'+path+'">','<style>'+(ROOT/path).read_text()+'</style>')
     return html
 HTML=render(); OVERVIEW=render("overview","empty")
-def fixture(i,scenario):
-    now=1796486400+i*30
+def fixture(i,scenario,step=30):
+    now=1796486400+i*step
     bucket=now//300
     rows=[]
     for b in (bucket-3,bucket-1,bucket):
@@ -29,16 +29,16 @@ def fixture(i,scenario):
     if scenario=="empty":report.update(last_at=None,recent=[],records=[])
     if scenario=="disabled":report.update(state="disabled",rate=0,last_at=None,recent=[],records=[])
     r=dict(time=now,fpm_supported=scenario not in ("no-fpm","requests-only"),opcache_supported=scenario not in ("no-opcache","requests-only"))
-    if r["fpm_supported"]:r.update(active=4,idle=8,total=12,queue=0,accepted=1000+i*252,pool_token="a"*64)
+    if r["fpm_supported"]:r.update(active=4,idle=8,total=12,queue=0,accepted=1000+i*(252 if step==30 else 8),pool_token="a"*64)
     if r["opcache_supported"]:r.update(op_used=92*1048576,op_wasted=4*1048576,op_free=32*1048576,op_total=128*1048576,op_hits=98.7)
     return dict(report=report,runtime=r,version=VERSION)
-def serve(page,scenario="full",html=HTML):
+def serve(page,scenario="full",html=HTML,step=30):
     state={"requests":0,"scenario":scenario,"pending":None}
     def route(r):
         u=urlparse(r.request.url)
         if r.request.headers.get("x-wpi-php-report")=="1":
             assert r.request.method=="GET" and r.request.headers.get("x-wpi-php-nonce")=="fixture"
-            s=state["pending"] or fixture(state["requests"],state["scenario"]);state["pending"]=None
+            s=state["pending"] or fixture(state["requests"],state["scenario"],step);state["pending"]=None
             state["requests"]+=1;r.fulfill(content_type="application/json",body=json.dumps({"success":True,"data":s}));return
         if r.request.headers.get("x-wpi-php-sample")=="1":raise AssertionError("Unexpected artificial request measurement")
         if u.path.endswith("php-performance.js"):r.fulfill(content_type="application/javascript",body=SCRIPT);return
@@ -104,16 +104,16 @@ with sync_playwright() as p:
     print("PASS: POL-03 90 actual rendered Task Manager cases across three engines, adaptive metrics, native zero, filters, selected charts and recorded diagnostics.")
     browser=p.chromium.launch()
     page=browser.new_page(viewport={"width":1280,"height":960});page.clock.install()
-    state=serve(page,html=render(profile="php-opt-in"));page.goto(BASE)
+    state=serve(page,html=render(profile="php-opt-in"),step=1);page.goto(BASE)
     page.wait_for_function("document.querySelector('#wpi-php-coverage').textContent==='1% sampling'")
     page.locator("[data-select-metric=connections]").click()
     page.clock.run_for(2000)
     page.wait_for_function("document.querySelector('#wpi-php-chart-value').textContent!=='Awaiting sample'")
-    assert "8.4" in page.locator("#wpi-php-chart-value").inner_text()
-    next_data=fixture(state["requests"],"full");next_data["runtime"]["pool_token"]="b"*64
+    assert page.locator("#wpi-php-chart-value").inner_text()=="8"
+    next_data=fixture(state["requests"],"full",1);next_data["runtime"]["pool_token"]="b"*64
     state["pending"]=next_data;page.clock.run_for(1000)
     page.wait_for_function("document.querySelector('#wpi-php-chart-value').textContent==='Awaiting sample'")
-    assert page.locator("#wpi-php-chart .bar").count()>=0
+    assert "Awaiting comparable readings" in page.locator("#wpi-php-selected").inner_text()
     # Hidden display stops requests, not server-side collection. Resume on visibility.
     page.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));")
     count=state["requests"];page.clock.run_for(5000);assert state["requests"]==count
