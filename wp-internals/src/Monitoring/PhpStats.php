@@ -83,7 +83,7 @@ final class PhpStats
             if(!is_object($wpdb)||$wpdb->prefix!==$prefix||self::configured()!==$rate)return;
             $o=self::observation($_SERVER['REQUEST_TIME_FLOAT']??null,microtime(true),memory_get_usage(true),memory_get_peak_usage(true),self::memoryLimit(ini_get('memory_limit')));
             if($o===null)return;
-            try{self::record($wpdb,self::lane(),$o);}catch(\Throwable $e){}
+            try{self::recordIsolated($wpdb,self::lane(),$o);}catch(\Throwable $e){}
         },PHP_INT_MAX);
     }
     private static function table($db): ?string
@@ -115,7 +115,7 @@ final class PhpStats
         }
         global $wpdb;
         $table=self::table($wpdb);
-        if($table===null)return false;
+        if($table===null||!self::writerSupported($wpdb))return false;
         $old=$wpdb->suppress_errors(true);
         try{
             if((string)get_option(self::SCHEMA,'')!=='1'){
@@ -198,6 +198,28 @@ final class PhpStats
         $assign[]='bucket=IF(slot='.self::SLOTS.',bucket,GREATEST(bucket,VALUES(bucket)))';
         return $db->prepare('INSERT INTO '.$table.' ('.implode(',',$fields).') VALUES '.$tuple.','.$tuple.
             ' ON DUPLICATE KEY UPDATE '.implode(',',$assign),array_merge($row,$life));
+    }
+    /** Native WordPress DB only: never bypass a custom routing/DB drop-in. */
+    public static function writerSupported($db): bool
+    {
+        return is_object($db)&&get_class($db)==='wpdb'&&self::table($db)!==null
+            &&defined('DB_NAME')&&defined('DB_USER')&&defined('DB_PASSWORD')&&defined('DB_HOST')
+            &&is_string(DB_HOST)&&strpos(DB_HOST,'p:')!==0&&defined('WP_CONTENT_DIR')
+            &&!is_file(WP_CONTENT_DIR.'/db.php')&&defined('MYSQLI_OPT_CONNECT_TIMEOUT')&&defined('MYSQLI_OPT_READ_TIMEOUT');
+    }
+    /** A selected observation must not join an application transaction. The
+     * isolated writer uses the same native WordPress DB and site prefix only. */
+    public static function recordIsolated($db,int $lane,array $o): string
+    {
+        if(!self::writerSupported($db)||!self::valid($o)||!isset(self::LANES[$lane]))return 'unavailable';
+        require_once __DIR__.'/PhpStatsWriter.php';
+        $writer=null;
+        try{
+            $writer=new PhpStatsWriter(DB_USER,DB_PASSWORD,DB_NAME,DB_HOST);
+            if(!$writer->ready||is_wp_error($writer->set_prefix($db->prefix)))return 'unavailable';
+            return self::record($writer,$lane,$o);
+        }catch(\Throwable $e){return 'unavailable';}
+        finally{if($writer!==null){try{$writer->close();}catch(\Throwable $e){}}}
     }
     /** Nonwaiting advisory lock prevents our writers queuing behind each other.
      * Native SQL/connection/other transaction stalls cannot be hard-interrupted. */

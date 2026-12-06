@@ -53,6 +53,23 @@ try{
     wpi_passive_expect((string)$other->get_var($other->prepare('SELECT GET_LOCK(%s,0)',$lock))==='1','Separate connection lock');
     wpi_passive_expect(Stats::record($wpdb,5,$o)==='busy','Competing writer does not wait');
 }finally{$other->get_var($other->prepare('SELECT RELEASE_LOCK(%s)',$lock));}
+// A real sampled writer must not participate in or commit the application's transaction.
+$temp=$wpdb->prefix.'wpi_passive_tx_fixture';
+$t=chr(96).$temp.chr(96);
+wpi_passive_expect($wpdb->query('CREATE TEMPORARY TABLE '.$t.' (n INT) ENGINE=InnoDB')!==false,'Create disposable transaction fixture');
+wpi_passive_expect($wpdb->query('START TRANSACTION')!==false,'Application transaction');
+try{
+    wpi_passive_expect($wpdb->query('INSERT INTO '.$t.' VALUES (7)')!==false,'Uncommitted application row');
+    $isolated=array('at'=>$base,'duration'=>42,'memory'=>2097152,'peak'=>4194304,'limit'=>268435456);
+    $prior=$wpdb->num_queries;
+    $started=hrtime(true);
+    wpi_passive_expect(Stats::recordIsolated($wpdb,6,$isolated)==='recorded','Isolated sampled writer');
+    printf("PASS: isolated selected observation including connection %.3f ms.\n",(hrtime(true)-$started)/1000000);
+    wpi_passive_expect($wpdb->num_queries===$prior,'No sampled SQL on application connection');
+}finally{$wpdb->query('ROLLBACK');}
+wpi_passive_expect((int)$wpdb->get_var('SELECT COUNT(*) FROM '.$t)===0,'Application rollback remains intact');
+wpi_passive_expect((int)$wpdb->get_var('SELECT COUNT(*) FROM '.$q.' WHERE lane=6 AND slot=12')===1,'Sample committed independently');
+$wpdb->query('DROP TEMPORARY TABLE '.$t);
 $report=Stats::report();
 wpi_passive_expect($report['state']==='ready'&&count($report['recent'])<=84&&count($report['records'])<=7,'Bounded read-only report');
 wpi_passive_expect((int)$wpdb->get_var('SELECT COUNT(*) FROM '.$q)<=91,'Fixed table cap');
