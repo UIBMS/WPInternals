@@ -197,7 +197,7 @@
             ring('memory',ratio(s.memory.last,s.limit),mib(s.memory.last)+(s.limit===-1?' / unlimited':s.limit>0?' / '+mib(s.limit):''),'Latest observed request',memoryVisible);
             ring('opcache',ratio(r.op_used+r.op_wasted,r.op_total),op?mib(r.op_used+r.op_wasted)+' / '+mib(r.op_total):'—','Occupied cache capacity',op);
             fact('idle',fmt(r.idle),worker);fact('queue',fmt(r.queue),queue);fact('rate',values.connections,rate);fact('hits',pct(r.op_hits),finite(r.op_hits));fact('limit',s.limit===-1?'Unlimited':mib(s.limit),memoryVisible&&s.limit>=-1);
-            const runtimePanel=$('#wpi-php-runtime');runtimePanel.hidden=!(worker||op||queue||rate||finite(r.op_hits)||memoryVisible);
+            const runtimePanel=$('#wpi-php-native-runtime');runtimePanel.hidden=!(worker||op||queue||rate||finite(r.op_hits)||memoryVisible);
             set('#wpi-php-runtime-at',runtime?hhmm(runtime.time)+(stale?' · stale':''):'—');
             const records=(report?.records||[]).filter(x=>v.filter==='all'||x.lane===v.filter);
             const body=$('#wpi-php-records');body.replaceChildren();

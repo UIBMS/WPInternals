@@ -58,6 +58,8 @@ def geometry(page):
     assert root.evaluate("(e)=>e.scrollWidth<=e.clientWidth+1")
     assert root.locator(".panel:visible").evaluate_all("(a)=>a.every(e=>e.scrollWidth<=e.clientWidth+1)")
     assert root.locator(".diagnostics > details").count()==6 and root.locator("[data-php-check]").count()==7
+    assert root.locator("#wpi-php-runtime").count()==1 and root.locator("#wpi-php-native-runtime").count()==1
+    assert root.locator("#wpi-php-runtime").evaluate("(e)=>e.tagName==='DETAILS'")
 with sync_playwright() as p:
     total=0
     for engine in ("chromium","firefox","webkit"):
