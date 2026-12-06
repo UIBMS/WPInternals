@@ -95,7 +95,7 @@ $_POST=array('wpi_settings_action'=>'restore');ob_start();S::render();ob_end_cle
 $_POST=$p+array('wpi_settings_action'=>'save','wpi_php_duration_hours'=>'00','wpi_php_duration_minutes'=>'02','wpi_php_duration_seconds'=>'17','wpi_php_default_live'=>'1');
 ob_start();S::render();$settings=ob_get_clean();
 expect($writes===3&&$mp::read()['php']===array('live'=>true,'interval'=>137)&&S::read()['interval']===1,'Independent monitoring profiles saved');
-expect(strpos($settings,'name="wpi_php_default_live" value="1" checked')!==false,'Saved PHP opt-in rendered');
+expect(strpos($settings,'name="wpi_php_default_live" value="1"')!==false,'Legacy personal preference retained for rollback');
 $good=$_POST;$beforePrefs=$prefs;
 foreach(array('60','0.5',array('17')) as $bad){$_POST=$good;$_POST['wpi_php_duration_seconds']=$bad;ob_start();S::render();ob_end_clean();expect($writes===3&&$prefs===$beforePrefs,'Invalid PHP duration rejects complete save');}
 $_POST=$good;unset($_POST['wpi_php_duration_minutes']);ob_start();S::render();ob_end_clean();expect($writes===3&&$prefs===$beforePrefs,'Partial PHP profile rejected');

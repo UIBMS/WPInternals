@@ -151,6 +151,39 @@ class Contract(unittest.TestCase):
         fresh.verify_automation_defaults("0.0.37")
         fresh.verify_automation_defaults("0.0.37")
 
+    def test_pol03_monitoring_preserves_legacy_profile_and_rejects_enabled_collection(self):
+        client=Client()
+        calls=[]
+        def duration(prefix, h, m, s):
+            return ''.join('<input type="number" name="'+prefix+unit+'" value="'+str(n)+'">' for unit,n in (("hours",h),("minutes",m),("seconds",s)))
+        def settings(version,live=False,rate=0,php_seconds=13):
+            old='<input type="checkbox" name="wpi_php_default_live" value="1"'+(" checked" if live else "")+'>'
+            new='<input type="hidden" name="wpi_php_default_live" value="'+str(int(live))+'"><select name="wpi_php_passive_rate" id="wpi-php-passive-rate">'+''.join('<option value="'+str(n)+'"'+(" selected" if n==rate else "")+'>'+str(n)+'</option>' for n in (0,1,5,10,100))+'</select>'
+            ids=''.join('<div id="'+k+'"></div>' for k in ("wpi-monitoring-infrastructure","wpi-monitoring-php","wpi-settings-php-duration-hours","wpi-settings-php-duration-minutes","wpi-settings-php-duration-seconds"))
+            return ('<form><input name="wpi_settings_nonce" value="fixture"><input type="checkbox" name="wpi_default_live" value="1" checked>'+duration("wpi_duration_",0,0,30)+'<input type="radio" name="wpi_missing_open" value="0" checked>'+duration("wpi_php_duration_",0,0,php_seconds)+(old if version=="0.0.47" else new)+ids+'</form>').encode()
+        def runtime(version,live=False,php_seconds=13):
+            old=''.join('<div id="'+k+'"></div>' for k in ("wpi-php-interval","wpi-php-interval-label","wpi-php-duration-hours","wpi-php-duration-minutes","wpi-php-duration-seconds","wpi-php-apply","wpi-php-default"))
+            return ('<div id="wpi-php-performance" data-interval="'+str(php_seconds)+'" data-live-default="'+str(int(live))+'"><a href="/wp-admin/admin.php?page=wp-internals&amp;wpi_view=settings&amp;wpi_settings_category=monitoring">Settings</a>'+(old if version=="0.0.47" else '<select id="wpi-php-workload"></select>')+'</div>').encode()
+        current={"version":"0.0.47","live":True,"rate":0,"php_seconds":13}
+        def read(target,*args,**kwargs):
+            self.assertFalse(args or kwargs)
+            calls.append(target)
+            v=current["version"]; live=current["live"]; sec=current["php_seconds"]
+            if "wpi_view=settings" in target: return settings(v,live,current["rate"],sec)
+            if "wpi_view=runtime" in target: return runtime(v,live,sec)
+            return b'<div id="wpi-infra-refresh" data-interval="30" data-live-default="1"></div>'
+        client.request=read
+        client.verify_monitoring_preferences("0.0.47",capture_existing=True)
+        current["version"]="0.0.48"
+        client.verify_monitoring_preferences("0.0.48")
+        self.assertEqual(len(calls),6)
+        current["rate"]=1
+        with self.assertRaisesRegex(AutomationPreservationStop,"Passive PHP collection"):
+            client.verify_monitoring_preferences("0.0.48")
+        current["rate"]=0;current["php_seconds"]=14
+        with self.assertRaisesRegex(AutomationPreservationStop,"preferences changed"):
+            client.verify_monitoring_preferences("0.0.48")
+
     def test_preserving_active_plugin_never_reactivates(self):
         client=Client()
         client.automation_baseline=((),False,"warning",True,())

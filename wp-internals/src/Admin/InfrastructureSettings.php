@@ -66,6 +66,13 @@ final class InfrastructureSettings
                     $notice=$prefs===$new?($action==='restore'?'Default preferences restored.':'Preferences saved.'):'Preferences could not be saved.';
                 }
             }
+            if (($_SERVER['REQUEST_METHOD']??'')==='POST'&&$action==='save_php_passive') {
+                check_admin_referer('wpi_infrastructure_settings','wpi_settings_nonce');
+                require_once dirname(__DIR__).'/Monitoring/PhpStats.php';
+                $section='monitoring';
+                $ok=\UIBMS\WPInternals\Monitoring\PhpStats::configure($_POST['wpi_php_passive_rate']??null);
+                $notice=$ok?'PHP collection preference saved.':'PHP collection preference could not be saved.';
+            }
             if (($_SERVER['REQUEST_METHOD']??'')==='POST'&&in_array($action,array('save_cache','test_redis','test_memcached'),true)) {
                 check_admin_referer('wpi_infrastructure_settings','wpi_settings_nonce');
                 $section='integrations';
@@ -100,16 +107,15 @@ final class InfrastructureSettings
         <section class="wpi-infra-settings-pane" id="wpi-settings-pane-monitoring">
             <?php self::monitoringCard('Infrastructure',$prefs,'wpi_default_live','wpi-settings-duration','wpi_duration_',
                 'Start collecting resource snapshots while you are viewing Infrastructure. Pausing affects only the current page.'); ?>
-            <?php self::monitoringCard('PHP',$prefs['php'],'wpi_php_default_live','wpi-settings-php-duration','wpi_php_duration_',
-                'Start PHP runtime sampling on opening the visible PHP dashboard. Off by default; enabling is an explicit personal opt-in.'); ?>
+            <?php self::phpCard($prefs['php']); ?>
             <?php self::policies('Monitoring safeguards','Fixed behaviour, not extra settings.',array(
-                array('Hidden tab','Infrastructure pauses and resumes when visible. PHP stops and can be restarted explicitly.','Always enabled'),
-                array('Stop when leaving either workspace','No scheduled or background collection.','Always enabled'),
-                array('Concurrent requests','Wait for the current browser request to finish.','One per workspace'),
+                array('Hidden tab','Infrastructure pauses when hidden. PHP display refresh suspends; passive collection remains independent.','Always enabled'),
+                array('PHP collection','Only explicitly opted-in, sampled WordPress executions. No artificial collection or Cron dependency.','Site-wide'),
+                array('Concurrent display requests','Wait for the current browser request to finish.','One per workspace'),
                 array('Storage measurements','Live view never repeats directory surveys.','Manual only'),
                 array('Infrastructure trends','Browser memory only, cleared when the page is left.','12 samples'),
-                array('PHP trends','Browser memory only, cleared when the page is left.','Up to 5 minutes / 61 samples')
-            ),'At intervals below 30 seconds, Infrastructure CPU, memory and swap gauges update separately; detailed snapshots refresh no more often than every 30 seconds. PHP samples only its bounded native runtime observations.'); ?>
+                array('PHP trends','Up to twelve five-minute aggregate slots per workload and one lifetime extrema row. No individual requests.','Maximum 91 rows')
+            ),'At intervals below 30 seconds, Infrastructure CPU, memory and swap gauges update separately; detailed snapshots refresh no more often than every 30 seconds. PHP display reads stored aggregates and bounded native runtime observations.'); ?>
         </section>
         <section class="wpi-infra-settings-pane" id="wpi-settings-pane-display">
             <section class="panel wpi-infra-settings-card"><?php self::sectionHead('Information display','Technical table preferences.'); ?>
@@ -121,8 +127,8 @@ final class InfrastructureSettings
         </section>
         <section class="wpi-infra-settings-pane" id="wpi-settings-pane-privacy">
             <?php self::policies('Data & privacy','The read-only boundary remains fixed.',array(
-                array('Server-side performance history','Session readings are not saved to the database.','Disabled'),
-                array('Background monitoring','No scheduled sampling.','Disabled'),
+                array('Server-side PHP history','Optional bounded numeric summaries and historical extrema; no individual requests, URLs or visitor identities.','Explicit site opt-in'),
+                array('Background monitoring','No scheduled PHP sampling; actual WordPress requests trigger collection.','Request-driven'),
                 array('Scope and source','Server, container and account resources are not equivalent.','Always displayed'),
                 array('Unavailable measurements','Missing data is not zero or healthy.','Never estimated'),
                 array('Preference storage','Only interface defaults, not collected readings.','Per administrator / site')
@@ -140,7 +146,7 @@ final class InfrastructureSettings
             ),'No service installation, key access, cache flushes or credentials in the database. Complex Redis topologies, URL-only configuration, client-certificate TLS and Memcached SASL require future adapters.'); ?>
         </section>
         </div></div></fieldset>
-        <section class="panel wpi-infra-settings-save"><p class="wpi-muted"><?php self::e(self::t('Defaults: Infrastructure on · PHP off · 30 seconds each')); ?></p><div class="wpi-infra-actions"><button type="submit" name="wpi_settings_action" value="restore" formnovalidate><?php self::e(self::t('Restore defaults')); ?></button><button type="submit" name="wpi_settings_action" value="save" class="primary"><?php self::e(self::t('Save preferences')); ?></button></div></section>
+        <section class="panel wpi-infra-settings-save"><p class="wpi-muted"><?php self::e(self::t('Defaults: Infrastructure on · PHP display 30 seconds · site collection changed separately')); ?></p><div class="wpi-infra-actions"><button type="submit" name="wpi_settings_action" value="restore" formnovalidate><?php self::e(self::t('Restore defaults')); ?></button><button type="submit" name="wpi_settings_action" value="save" class="primary"><?php self::e(self::t('Save preferences')); ?></button></div></section>
         </form><?php
     }
     private static function monitoringCard(string $name,array $profile,string $liveKey,string $prefix,string $fieldPrefix,string $description): void
@@ -149,6 +155,24 @@ final class InfrastructureSettings
         <?php self::sectionHead($name,'Personal monitoring preferences.'); ?>
         <div class="wpi-infra-setting-row"><div><strong><?php self::e(self::t('Enable live monitoring by default')); ?></strong><p><?php self::e(self::t($description)); ?></p></div><div class="wpi-infra-setting-control"><label class="wpi-infra-check"><input type="checkbox" name="<?php self::e($liveKey); ?>" value="1"<?php if($profile['live'])echo ' checked'; ?>><?php self::e(self::t('Enable by default')); ?></label></div></div>
         <div class="wpi-infra-setting-row"><div><strong><?php self::e(self::t('Default refresh interval')); ?></strong><p><?php self::e(self::t('Choose any duration of at least one second. The initial setting is 30 seconds. The dashboard can override it temporarily.')); ?></p></div><div class="wpi-infra-setting-control"><?php MonitoringPreferences::duration($profile['interval'],$prefix,true,$fieldPrefix); ?><small><?php self::e(self::t('Minimum 1 second · Maximum 99 h 59 min 59 s')); ?></small><p class="wpi-infra-note"><?php self::e(self::t('Very short intervals may increase server load. A request must finish before the next refresh.')); ?></p></div></div>
+        </section><?php
+    }
+
+    private static function phpCard(array $profile): void
+    {
+        require_once dirname(__DIR__).'/Monitoring/PhpStats.php';
+        $rate=\UIBMS\WPInternals\Monitoring\PhpStats::configured();
+        $supported=PHP_INT_SIZE>=8&&!is_multisite();
+        ?><section class="panel wpi-infra-settings-card" id="wpi-monitoring-php">
+        <?php self::sectionHead('PHP','Site-wide collection and personal display preferences.'); ?>
+        <div class="wpi-infra-setting-row"><div><strong><?php self::e(self::t('Always monitor PHP')); ?></strong><p><?php self::e(self::t('Collect a bounded statistical sample during actual WordPress requests, even when the administrator is offline. No scheduled jobs or individual request logs.')); ?></p></div>
+        <div class="wpi-infra-setting-control">
+        <?php if($supported): ?><label><?php self::e(self::t('Percentage of eligible requests')); ?><select name="wpi_php_passive_rate" id="wpi-php-passive-rate"><?php foreach(array(0=>'Disabled',1=>'1% (low overhead candidate)',5=>'5%',10=>'10%',100=>'100% (higher load)') as $n=>$label): ?><option value="<?php self::e($n); ?>"<?php if($rate===$n)echo ' selected'; ?>><?php self::e(self::t($label)); ?></option><?php endforeach; ?></select></label>
+        <small><?php self::e(self::t('Sampling may miss extremes. Selected requests use an isolated native database connection and may add latency. Custom database drop-ins and persistent connections are not supported. Increase the rate only after measuring overhead.')); ?></small><button type="submit" class="primary" name="wpi_settings_action" value="save_php_passive"><?php self::e(self::t('Save PHP collection')); ?></button>
+        <?php else: ?><span><?php self::e(self::t('Persistent PHP collection is not available in this environment. Native runtime status remains available to permitted administrators.')); ?></span><?php endif; ?>
+        </div></div>
+        <input type="hidden" name="wpi_php_default_live" value="<?php self::e($profile['live']?'1':'0'); ?>">
+        <div class="wpi-infra-setting-row"><div><strong><?php self::e(self::t('Dashboard refresh interval')); ?></strong><p><?php self::e(self::t('This updates the display only. It never starts or stops passive collection.')); ?></p></div><div class="wpi-infra-setting-control"><?php MonitoringPreferences::duration($profile['interval'],'wpi-settings-php-duration',true,'wpi_php_duration_'); ?><small><?php self::e(self::t('Very frequent display requests may increase server load. Save preferences below.')); ?></small></div></div>
         </section><?php
     }
 

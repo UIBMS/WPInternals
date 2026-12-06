@@ -37,4 +37,10 @@ UI::handleSample();
 pol($response['version']===\UIBMS\WPInternals\Admin\Menu::VERSION&&isset($response['sample']['time'],$response['sample']['memory'],$response['sample']['peak']),'Native read-only sample envelope');
 pol($response['sample']['peak']>=$response['sample']['memory'],'Memory scope and peak');
 pol(PHP_SAPI!=='cli'||!isset($response['sample']['active'],$response['sample']['accepted']),'CLI does not fabricate FPM activity');
+$_SERVER['REQUEST_METHOD']='GET';$response=array();UI::handleReport();
+pol(($response['report']['state']??null)==='unsupported'&&isset($response['runtime']['time'])&&!isset($response['runtime']['elapsed'])&&!isset($response['runtime']['memory']),'Read-only native report with no artificial request duration');
+$_SERVER['REQUEST_METHOD']='POST';
+try{UI::handleReport();throw new LogicException('Expected method denial');}catch(RuntimeException $e){pol($e->getCode()===405,'Report POST denied');}
+$_SERVER['REQUEST_METHOD']='GET';$_SERVER['HTTP_X_WPI_PHP_NONCE']='bad';
+try{UI::handleReport();throw new LogicException('Expected nonce denial');}catch(RuntimeException $e){pol($e->getCode()===403,'Report nonce required');}
 echo "PASS: POL-01 native aggregate allowlist, genuine zero, restart identity, restricted/malformed readings, host capabilities, method, nonce and read-only sample.\n";

@@ -142,7 +142,8 @@ with sync_playwright() as p:
         assert page.locator('.wpi-infra-categories a[href*="wpi_settings_category=automation"]').count()==1
         assert page.locator('[name="wpi_default_live"]').is_checked()
         assert page.locator("#wpi-settings-duration-seconds").input_value()=="30"
-        assert not page.locator('[name="wpi_php_default_live"]').is_checked()
+        assert page.locator('[name="wpi_php_default_live"]').input_value()=="0"
+        assert page.locator('#wpi-php-passive-rate').input_value()=="0"
         assert page.locator("#wpi-settings-php-duration-seconds").input_value()=="30"
         assert page.locator("#wpi-monitoring-infrastructure").is_visible() and page.locator("#wpi-monitoring-php").is_visible()
         assert page.locator('[name="wpi_missing_open"][value="0"]').is_checked()
