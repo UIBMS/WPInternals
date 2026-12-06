@@ -23,7 +23,7 @@ add_filter('pre_http_request', function ($pre) {
     return $pre;
 }, PHP_INT_MIN);
 add_filter('query', function ($sql) {
-    if (preg_match('/uibms_diagnostics|uibms_events|uibms_core_reports|uibms_core_advisory|uibms_core_files|uibms_core_runs|uibms_core_security|uibms_core_cron|uibms_core_function|uibms_wpi_schema_version|uibms_wpi_schedule|uibms_wpi_alerts|uibms_wpi_automation|uibms_wpi_history|uibms_wpi_components/i', $sql)) {
+    if (preg_match('/uibms_diagnostics|uibms_events|uibms_core_reports|uibms_core_advisory|uibms_core_files|uibms_core_runs|uibms_core_security|uibms_core_cron|uibms_core_function|uibms_wpi_schema_version|uibms_wpi_schedule|uibms_wpi_alerts|uibms_wpi_automation|uibms_wpi_history|uibms_wpi_components|uibms_wpi_php_stats|uibms_wpi_php_passive/i', $sql)) {
         $GLOBALS['wpi_test_storage_queries'] = ($GLOBALS['wpi_test_storage_queries'] ?? 0) + 1;
     }
     return $sql;
@@ -37,3 +37,14 @@ add_action('send_headers', function () {
         header('X-WPI-Engine-Loaded: ' . (int) (class_exists('UIBMS\\WPInternals\\Diagnostics\\Service', false) || class_exists('UIBMS\\WPInternals\\Automation\\Scheduler', false) || class_exists('UIBMS\\WPInternals\\History\\Service', false) || class_exists('UIBMS\\WPInternals\\Diagnostics\\Components', false)));
     }
 });
+
+/* End-to-end disposable HTTP measurements, after WordPress shutdown hooks. */
+if(getenv('WPI_DISPOSABLE_TEST_SITE')==='yes'&&($_SERVER['HTTP_X_WPI_BENCH']??'')==='1'){
+    register_shutdown_function(static function(){
+        $sample=array('ms'=>(microtime(true)-$_SERVER['REQUEST_TIME_FLOAT'])*1000,
+            'peak'=>memory_get_peak_usage(false),'sql'=>(int)($GLOBALS['wpi_test_storage_queries']??0),
+            'collector'=>class_exists('UIBMS\\WPInternals\\Monitoring\\PhpStats',false));
+        $path=sys_get_temp_dir().'/wpi-pol03-'.hash('sha256',ABSPATH).'.jsonl';
+        file_put_contents($path,json_encode($sample)."\n",FILE_APPEND|LOCK_EX);
+    });
+}

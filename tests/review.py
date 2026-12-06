@@ -138,15 +138,15 @@ with sync_playwright() as p:
                         assert page.locator('.wpi-diagnostic-choice').count()==0
                 if view=='runtime':
                     assert page.locator('#wpi-php-performance').count()==1
-                    assert page.locator('[data-meter]').count()==3
-                    assert page.locator('[data-fact]').count()==6
-                    assert page.locator('[data-chart]').count()==6
+                    assert page.locator('[data-native-meter]').count()==3
+                    assert page.locator('[data-select-metric]').count()==7
+                    assert page.locator('#wpi-php-chart').count()==1
                     assert page.locator('[data-php-check]').count()==7
                     assert page.locator('.wpi-php .diagnostics > details').count()==6
                     assert page.locator('.wpi-php .diagnostics > details[open]').count()==1
-                    assert page.locator('#wpi-php-interval-label').inner_text()=='30 s'
+                    assert page.locator('#wpi-php-performance').get_attribute('data-interval')=='30'
                     assert page.locator('#wpi-php-performance').get_attribute('data-live-default')=='0'
-                    assert page.locator('#wpi-php-start').is_disabled()
+                    assert page.locator('#wpi-php-start').count()==0
                     for group in page.locator('.wpi-php .diagnostics > details').all():
                         trigger=group.locator(':scope > summary')
                         assert trigger.bounding_box()['height']>=44
@@ -163,7 +163,7 @@ with sync_playwright() as p:
                             page.keyboard.press('Space')
                         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
                     if width in (320,1440):
-                        page.screenshot(path=str(output/f'wpi-php-option-a-records-{width}-{mode}.png'),full_page=True)
+                        page.screenshot(path=str(output/f'wpi-php-option-c-records-{width}-{mode}.png'),full_page=True)
                 if mode=='sample' and view=='findings':
                     summary=page.locator('.wpi-result summary').first
                     summary.focus();page.keyboard.press('Space');assert summary.evaluate('(el)=>el.parentElement.open')
@@ -285,7 +285,7 @@ with sync_playwright() as p:
                     assert page.get_by_role('status').count()==(2 if view=='runtime' else 1)
                 if view=='runtime':
                     assert page.locator('#wpi-php-state[role="status"]').count()==1
-                    assert 'Monitoring stopped' in page.locator('#wpi-php-state').inner_text()
+                    assert 'Awaiting observations' in page.locator('#wpi-php-state').inner_text()
                 if (view,mode,width) in [('overview','empty',1440),('overview','empty',320),('overview','sample',1440),('database','sample',1440),('core','sample',1440),('runtime','empty',1440),('runtime','sample',1440),('findings','sample',1440),('health','sample',1440),('health','empty',320),('site_info','sample',1440),('site_info','empty',320)]:
                     page.screenshot(path=str(output/f'wpi-info-workspace-{view}-{mode}-{width}.png'),full_page=True)
                 passed+=1;page.close()

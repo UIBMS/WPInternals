@@ -206,7 +206,7 @@ $s = $env["data"]["sample"];
 if ((!is_int($s["time"] ?? null) && !is_float($s["time"] ?? null)) ||
     !isset($s["peak"], $s["memory"]) || $s["peak"] < $s["memory"] || $s["memory"] < 0 ||
     array_intersect(array_keys($s), ["active","idle","total","accepted","queue","pool_token"]) ||
-    array_diff(array_keys($s), ["time","limit","memory","peak","elapsed","op_used","op_free","op_wasted","op_total","op_hits"])) {
+    array_diff(array_keys($s), ["time","limit","memory","peak","elapsed","op_used","op_free","op_wasted","op_total","op_hits","fpm_supported","opcache_supported"])) {
     fwrite(STDERR, "FAIL: invalid PHP sample or synthetic FPM fields\n"); exit(1);
 }
 ' "$work/php-sample.json"
@@ -250,6 +250,54 @@ grep -Fq 'data-interval="30" data-live-default="0"' "$work/php-settings-restored
 curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=infrastructure" -o "$work/infra-settings-restored.html"
 grep -Fq 'data-interval="30" data-live-default="1"' "$work/infra-settings-restored.html"
 echo 'PASS: POL-02 native settings HTTP permission, nonce, independent persistence, invalid/legacy forms and restore.'
+# POL-03: actual passive collection only on the designated disposable site.
+bench_file="$(wp_test eval 'echo sys_get_temp_dir()."/wpi-pol03-".hash("sha256",ABSPATH).".jsonl";')"
+bench_php() {
+  local mode="$1"
+  rm -f "$bench_file"
+  for i in {1..20}; do curl -fsS --max-time 30 -H 'X-WPI-Bench: 1' "$WP_TEST_URL/" >/dev/null; done
+  # The PHP server runs each request's shutdown callbacks before accepting the next request.
+  curl -fsS --max-time 30 "$WP_TEST_URL/wp-login.php" >/dev/null
+  mv "$bench_file" "$work/$mode.jsonl"
+}
+wp_test eval-file "$root/tests/php-passive-wordpress.php" before
+bench_php passive_off
+grep -Fq 'design-c' "$work/php-settings-restored.html"
+if grep -Fq 'id="wpi-php-start"' "$work/php-settings-restored.html"; then echo 'FAIL: PHP collection controls in dashboard'; exit 1; fi
+php_report() { curl -fsS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-PHP-Report: 1' -H "X-WPI-PHP-Nonce: $php_nonce" "$php_screen" -o "$1"; }
+php_report "$work/php-passive-disabled.json"
+php -r '$e=json_decode(file_get_contents($argv[1]),true);if(($e["success"]??null)!==true||$e["data"]["report"]["state"]!=="disabled"||$e["data"]["report"]["recent"]!==[]||isset($e["data"]["runtime"]["elapsed"],$e["data"]["runtime"]["memory"]))exit(1);' "$work/php-passive-disabled.json"
+status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -H 'X-WPI-PHP-Report: 1' -H "X-WPI-PHP-Nonce: $php_nonce" -o /dev/null -w '%{http_code}' "$php_screen")"
+[[ "$status" == 403 ]]
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-PHP-Report: 1' -H 'X-WPI-PHP-Nonce: invalid' -o /dev/null -w '%{http_code}' "$php_screen")"
+[[ "$status" == 403 ]]
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-PHP-Report: 1' -H "X-WPI-PHP-Nonce: $php_nonce" -X POST -o /dev/null -w '%{http_code}' "$php_screen")"
+[[ "$status" == 405 ]]
+status="$(curl -sS --max-time 30 -b "$work/reader.cookies" --data "wpi_settings_action=save_php_passive&wpi_php_passive_rate=100&wpi_settings_nonce=$monitor_nonce" -o /dev/null -w '%{http_code}' "$monitor_url")"
+[[ "$status" == 403 ]]
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-Navigation: 1' -H "X-WPI-Nav-Nonce: $nav_nonce" --data 'wpi_settings_action=save_php_passive&wpi_php_passive_rate=100&wpi_settings_nonce=invalid' -o /dev/null -w '%{http_code}' "$monitor_url")"
+[[ "$status" == 403 ]]
+curl -fsS --max-time 30 -b "$work/admin.cookies" --data "wpi_settings_action=save_php_passive&wpi_php_passive_rate=50&wpi_settings_nonce=$monitor_nonce" "$monitor_url" -o "$work/php-passive-invalid.html"
+grep -Fq 'PHP collection preference could not be saved.' "$work/php-passive-invalid.html"
+wp_test eval-file "$root/tests/php-passive-wordpress.php" before
+curl -fsS --max-time 30 -b "$work/admin.cookies" --data "wpi_settings_action=save_php_passive&wpi_php_passive_rate=100&wpi_settings_nonce=$monitor_nonce" "$monitor_url" -o "$work/php-passive-enable.html"
+grep -Fq 'PHP collection preference saved.' "$work/php-passive-enable.html"
+for i in 1 2 3; do curl -fsS --max-time 30 "$WP_TEST_URL/" >/dev/null; done
+php_report "$work/php-passive-first.json"
+php_report "$work/php-passive-second.json"
+php -r '$a=json_decode(file_get_contents($argv[1]),true)["data"]["report"];$b=json_decode(file_get_contents($argv[2]),true)["data"]["report"];$front=array_sum(array_column(array_filter($a["recent"],function($r){return $r["lane"]==="frontend";}),"n"));if($a["state"]!=="ready"||$a["rate"]!==100||$front<3||$a["recent"]!==$b["recent"]||$a["records"]!==$b["records"])exit(1);' "$work/php-passive-first.json" "$work/php-passive-second.json"
+wp_test eval-file "$root/tests/php-passive-wordpress.php" exercise
+bench_php passive_on
+curl -fsS --max-time 30 -b "$work/admin.cookies" --data "wpi_settings_action=save_php_passive&wpi_php_passive_rate=0&wpi_settings_nonce=$monitor_nonce" "$monitor_url" -o "$work/php-passive-disable.html"
+grep -Fq 'PHP collection preference saved.' "$work/php-passive-disable.html"
+php_report "$work/php-passive-stopped.json"
+curl -fsS --max-time 30 "$WP_TEST_URL/" >/dev/null
+php_report "$work/php-passive-still.json"
+php -r '$a=json_decode(file_get_contents($argv[1]),true)["data"]["report"];$b=json_decode(file_get_contents($argv[2]),true)["data"]["report"];if($a["state"]!=="disabled"||$a["rate"]!==0||$a["recent"]!==$b["recent"]||$a["records"]!==$b["records"])exit(1);' "$work/php-passive-stopped.json" "$work/php-passive-still.json"
+bench_php passive_off_after
+php "$root/tests/php-passive-benchmark.php" "$work/passive_off.jsonl" "$work/passive_on.jsonl" "$work/passive_off_after.jsonl"
+wp_test eval-file "$root/tests/php-passive-wordpress.php" cleanup
+echo 'PASS: POL-03 native authorization, inert initial state, actual public sampling, read-only report, disable and bounded aggregate SQL.'
 grep -Fq 'Native tests' "$work/health-before.html"
 wp_test eval-file "$root/tests/runtime-health-wordpress.php" inert
 # Intercept outbound HTTP in this disposable fixture only. Native methods

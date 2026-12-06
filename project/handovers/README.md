@@ -58,3 +58,5 @@
 ## Procedure
 
 Use [TEMPLATE.md](TEMPLATE.md) to create one record for each new batch, named `BATCH-YYYY-MM-DD.md`. Update that record during material progress or a blocker; finalize only after verified applicable gates and live acceptance. Keep actual earlier failures and decisions; do not silently rewrite completed historical records. Append a dated correction if necessary. Only update this index when adding or correcting a link. Canonical main STATUS identifies the current batch and next action. [Frozen pre-cleanup status, roadmap and original index](../archive/README.md) retain historical context.
+
+- [POL-03 — Passive PHP monitoring / Option C](POL-03-2026-12-06.md) — request-driven monitoring and Task Manager presentation.
