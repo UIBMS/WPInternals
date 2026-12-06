@@ -1640,3 +1640,14 @@
     #wpi-dashboard .wpi-php .donut-waste { stroke:CanvasText; }
     #wpi-dashboard .wpi-php .bar { fill:CanvasText; }
 }
+
+/* POL-02: use the existing duration picker geometry in the PHP header. */
+#wpi-dashboard .wpi-php .select-label { min-inline-size:0; max-inline-size:100%; }
+#wpi-dashboard .wpi-php .wpi-infra-quick-duration { margin:0; }
+#wpi-dashboard .wpi-php .wpi-infra-quick-pop { inset-inline-end:auto; inset-inline-start:0; }
+#wpi-dashboard .wpi-php .wpi-infra-quick-pop .wpi-infra-picker-actions { display:flex; flex-wrap:wrap; gap:var(--space); }
+@container wpi-php (max-width:760px) {
+    #wpi-dashboard .wpi-php .wpi-infra-quick-duration { position:static; }
+    #wpi-dashboard .wpi-php .wpi-infra-quick-pop { position:static; margin-block-start:6px; inline-size:min(260px,100%); min-inline-size:0; }
+    #wpi-dashboard .wpi-php .select-label:has(.wpi-infra-quick-duration[open]) { flex:1 1 100%; }
+}

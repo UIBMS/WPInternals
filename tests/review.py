@@ -144,7 +144,8 @@ with sync_playwright() as p:
                     assert page.locator('[data-php-check]').count()==7
                     assert page.locator('.wpi-php .diagnostics > details').count()==6
                     assert page.locator('.wpi-php .diagnostics > details[open]').count()==1
-                    assert page.locator('#wpi-php-interval').input_value()=='30'
+                    assert page.locator('#wpi-php-interval-label').inner_text()=='30 s'
+                    assert page.locator('#wpi-php-performance').get_attribute('data-live-default')=='0'
                     assert page.locator('#wpi-php-start').is_disabled()
                     for group in page.locator('.wpi-php .diagnostics > details').all():
                         trigger=group.locator(':scope > summary')

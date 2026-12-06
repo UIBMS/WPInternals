@@ -4,6 +4,7 @@
 
 | Date (UTC) | Batch | Record |
 |---|---|---|
+| 2026-12-06 | POL-02 | [Unified monitoring settings](POL-02-2026-12-06.md) |
 | 2026-12-05 | POL-01 | [PHP unified dashboard — Option A](POL-01-2026-12-05.md) |
 | 2026-12-05 | DOC-001 | [Project knowledge and handover consolidation](DOC-001-2026-12-05.md) |
 | 2026-12-05 | UI-025 | [Infrastructure-style component inventory](UI-025-component-disclosures-2026-12-05.md) |
