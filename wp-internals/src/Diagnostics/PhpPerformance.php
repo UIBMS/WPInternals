@@ -31,11 +31,12 @@ final class PhpPerformance
         return $out;
     }
 
-    public static function collect(): array
+    public static function collect(bool $includeRequest=true): array
     {
         if (!Infrastructure::permitted()) throw new \RuntimeException('Restricted');
         $out=array();
-        if (PHP_SAPI==='fpm-fcgi'&&function_exists('fpm_get_status')) {
+        $out['fpm_supported']=PHP_SAPI==='fpm-fcgi'&&function_exists('fpm_get_status');
+        if ($out['fpm_supported']) {
             try {
                 $raw=@fpm_get_status();
                 if (is_array($raw)) {
@@ -46,7 +47,7 @@ final class PhpPerformance
                     $secret=is_string($key)&&is_string($salt)&&strlen($key)>=32&&strlen($salt)>=32&&
                         $key!=='put your unique phrase here'&&$salt!=='put your unique phrase here'&&$key!==$salt
                         ?$key."\0".$salt:'';
-                    $out=self::fpm($raw,$secret,is_string($host)?$host:'');
+                    $out+=self::fpm($raw,$secret,is_string($host)?$host:'');
                 }
                 unset($raw);
             } catch (\Throwable $e) {}
@@ -65,6 +66,9 @@ final class PhpPerformance
         unset($cache,$d);
         $limit=function_exists('ini_get')?RuntimeDiagnostics::bytes(ini_get('memory_limit'),true):null;
         if ($limit!==null) $out['limit']=$limit;
+        $out['opcache_supported']=function_exists('opcache_get_status');
+        $out['time']=microtime(true);
+        if (!$includeRequest) return $out;
         if (function_exists('memory_get_usage')) $out['memory']=memory_get_usage(true);
         if (function_exists('memory_get_peak_usage')) $out['peak']=memory_get_peak_usage(true);
         $now=microtime(true);$start=$_SERVER['REQUEST_TIME_FLOAT']??null;

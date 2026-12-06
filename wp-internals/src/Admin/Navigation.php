@@ -26,7 +26,7 @@ final class Navigation
         // operation-specific nonce checks remain inside the original renderer.
         if($view==='site_info')return ($post['wpi_info_action']??null)==='refresh';
         if($view==='infrastructure')return in_array($post['wpi_infra_action']??null,array('refresh','storage'),true);
-        if($view==='settings')return in_array($post['wpi_settings_action']??null,array('save','restore','save_cache','test_redis','test_memcached'),true);
+        if($view==='settings')return in_array($post['wpi_settings_action']??null,array('save','restore','save_cache','test_redis','test_memcached','save_php_passive'),true);
         return false;
     }
     public static function serve(callable $render): void

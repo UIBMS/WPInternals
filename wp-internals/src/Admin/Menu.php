@@ -33,6 +33,11 @@ final class Menu
 
         // Use the native screen lifecycle, never a global admin-ajax bootstrap.
         add_action('load-'.$screen, static function () {
+            if (($_SERVER['HTTP_X_WPI_PHP_REPORT']??'')==='1') {
+                require_once __DIR__.'/PhpPerformance.php';
+                PhpPerformance::handleReport();
+                return;
+            }
             if (($_SERVER['HTTP_X_WPI_PHP_SAMPLE']??'')==='1') {
                 require_once __DIR__.'/PhpPerformance.php';
                 PhpPerformance::handleSample();

@@ -15,6 +15,19 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+// Optional passive PHP collection. Core already loaded its autoloaded options
+// to resolve active plugins; never load the collector for an absent consent.
+if (PHP_INT_SIZE>=8&&function_exists('wp_load_alloptions')) {
+    $wpiPhpOptions=wp_load_alloptions();
+    $wpiPhpRate=is_array($wpiPhpOptions)?($wpiPhpOptions['uibms_wpi_php_passive_rate']??null):null;
+    unset($wpiPhpOptions);
+    if(in_array($wpiPhpRate,array('1','5','10','100',1,5,10,100),true)&&!is_multisite()){
+        require_once __DIR__.'/src/Monitoring/PhpStats.php';
+        Monitoring\PhpStats::register((int)$wpiPhpRate);
+    }
+    unset($wpiPhpRate);
+}
+
 // A deliberately scheduled, one-shot diagnostic callback is registered only
 // in native Cron or WP-CLI execution contexts. No frontend hook, query, or I/O.
 if ((defined('DOING_CRON') && DOING_CRON) || (defined('WP_CLI') && WP_CLI)) {
@@ -44,10 +57,14 @@ if (($wpiAdmin || (defined('WP_CLI') && WP_CLI)) && function_exists('register_ac
     register_activation_hook(__FILE__,static function($networkWide=false){
         require_once __DIR__.'/src/Automation/Scheduler.php';
         Automation\Scheduler::lifecycle((bool)$networkWide,true);
+        require_once __DIR__.'/src/Monitoring/PhpStats.php';
+        Monitoring\PhpStats::lifecycle();
     });
     register_deactivation_hook(__FILE__,static function($networkWide=false){
         require_once __DIR__.'/src/Automation/Scheduler.php';
         Automation\Scheduler::lifecycle((bool)$networkWide,false);
+        require_once __DIR__.'/src/Monitoring/PhpStats.php';
+        Monitoring\PhpStats::lifecycle();
     });
 }
 if (!$wpiAdmin || wp_doing_ajax() || is_network_admin() || is_user_admin()) {
