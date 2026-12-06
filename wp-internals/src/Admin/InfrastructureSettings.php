@@ -4,6 +4,7 @@ namespace UIBMS\WPInternals\Admin;
 if (!defined('ABSPATH')) { exit; }
 
 require_once __DIR__.'/Settings.php';
+require_once __DIR__.'/MonitoringPreferences.php';
 require_once dirname(__DIR__).'/Diagnostics/Infrastructure.php';
 use UIBMS\WPInternals\Diagnostics\Infrastructure as Collector;
 require_once dirname(__DIR__).'/Diagnostics/CacheServices.php';
@@ -12,73 +13,29 @@ use UIBMS\WPInternals\Diagnostics\CacheServices;
 /** Personal, site-scoped interface defaults; no diagnostic readings stored here. */
 final class InfrastructureSettings
 {
-    const KEY='wpi_infrastructure_preferences';
-    const MAX_HOURS=99;
-    const MAX_INTERVAL=359999;
+    const KEY=MonitoringPreferences::KEY;
+    const MAX_HOURS=MonitoringPreferences::MAX_HOURS;
+    const MAX_INTERVAL=MonitoringPreferences::MAX_INTERVAL;
     const SECTIONS=Settings::INFRA_SECTIONS;
 
     private static function t(string $s): string { return __($s,'wp-internals'); }
     private static function e($s): void { echo esc_html((string)$s); }
 
+    // Compatibility wrappers for existing Infrastructure renderers and fixtures.
     public static function defaults(): array
-    { return array('live'=>true,'interval'=>30,'missing_open'=>false); }
-
+    { return MonitoringPreferences::infrastructure(MonitoringPreferences::defaults()); }
     public static function validInterval($n): bool
-    { return is_int($n)&&$n>=1&&$n<=self::MAX_INTERVAL; }
-
+    { return MonitoringPreferences::validInterval($n); }
     public static function normalize($saved): array
-    {
-        $d=self::defaults();
-        if (!is_array($saved)) return $d;
-        foreach (array('live','missing_open') as $k) {
-            if (isset($saved[$k])&&is_bool($saved[$k])) $d[$k]=$saved[$k];
-        }
-        if (self::validInterval($saved['interval']??null)) $d['interval']=$saved['interval'];
-        return $d;
-    }
-
+    { return MonitoringPreferences::infrastructure($saved); }
     public static function read(): array
-    {
-        // No settings read for unauthorized users or outside this workspace.
-        if (!Collector::permitted()||!function_exists('get_user_option')) return self::defaults();
-        return self::normalize(get_user_option(self::KEY));
-    }
-
-    /** Parse only plain, bounded decimal fields; no coercion of arrays or invalid values. */
+    { return MonitoringPreferences::infrastructure(MonitoringPreferences::read()); }
     public static function parse(array $post): ?array
-    {
-        $n=array();
-        foreach (array('hours'=>self::MAX_HOURS,'minutes'=>59,'seconds'=>59) as $key=>$max) {
-            $v=$post['wpi_duration_'.$key]??null;
-            if (!is_string($v)||!preg_match('/\A[0-9]{1,2}\z/D',$v)||(int)$v>$max) return null;
-            $n[$key]=(int)$v;
-        }
-        $interval=$n['hours']*3600+$n['minutes']*60+$n['seconds'];
-        $live=$post['wpi_default_live']??'0'; $display=$post['wpi_missing_open']??null;
-        if (!self::validInterval($interval)||!in_array($live,array('0','1'),true)||!in_array($display,array('0','1'),true)) return null;
-        return array('live'=>$live==='1','interval'=>$interval,'missing_open'=>$display==='1');
-    }
-
+    { return MonitoringPreferences::parseInfrastructure($post); }
     public static function durationText(int $seconds): string
-    {
-        $h=intdiv($seconds,3600);$m=intdiv($seconds%3600,60);$s=$seconds%60;
-        $parts=array();
-        if ($h) $parts[]=sprintf(self::t('%s h'),$h);
-        if ($m) $parts[]=sprintf(self::t('%s min'),$m);
-        if ($s||!$parts) $parts[]=sprintf(self::t('%s s'),$s);
-        return implode(' ',$parts);
-    }
-
+    { return MonitoringPreferences::durationText($seconds); }
     public static function duration(int $seconds,string $prefix,bool $named=false): void
-    {
-        $units=array('hours'=>array(intdiv($seconds,3600),self::MAX_HOURS,'Hours','hr'),
-            'minutes'=>array(intdiv($seconds%3600,60),59,'Minutes','min'),
-            'seconds'=>array($seconds%60,59,'Seconds','sec'));
-        ?><div class="wpi-infra-duration" role="group" aria-label="<?php self::e(self::t('Refresh interval duration')); ?>">
-        <?php $first=true;foreach($units as $key=>$unit):if(!$first): ?><span class="wpi-infra-duration-colon" aria-hidden="true">:</span><?php endif;$first=false; ?>
-            <label class="wpi-infra-duration-unit"><input id="<?php self::e($prefix.'-'.$key); ?>" type="number" inputmode="numeric" min="0" max="<?php self::e($unit[1]); ?>" step="1" value="<?php self::e(str_pad((string)$unit[0],2,'0',STR_PAD_LEFT)); ?>" aria-label="<?php self::e(self::t($unit[2])); ?>"<?php if($named): ?> name="<?php self::e('wpi_duration_'.$key); ?>" required<?php endif; ?>><small><?php self::e(self::t($unit[3])); ?></small></label>
-        <?php endforeach; ?></div><?php
-    }
+    { MonitoringPreferences::duration($seconds,$prefix,$named); }
 
     private static function sectionHead(string $title,string $desc): void
     { ?><header class="wpi-infra-settings-section-head"><h3><?php self::e(self::t($title)); ?></h3><p class="wpi-muted"><?php self::e(self::t($desc)); ?></p></header><?php }
@@ -92,20 +49,20 @@ final class InfrastructureSettings
 
     public static function render(): void
     {
-        $allowed=Collector::permitted();$prefs=self::defaults();$notice='';
+        $allowed=Settings::infrastructureAllowed();$prefs=MonitoringPreferences::defaults();$notice='';
         $section=$_POST['wpi_settings_category']??($_GET['wpi_settings_category']??'monitoring');
         $cachePrefs=CacheServices::defaults();$test=array();
         if (!is_string($section)||!isset(self::SECTIONS[$section])) $section='monitoring';
         if ($allowed) {
-            $prefs=self::read();$cachePrefs=CacheServices::preferences();
+            $prefs=MonitoringPreferences::read();$cachePrefs=CacheServices::preferences();
             $action=$_POST['wpi_settings_action']??'';
             if (($_SERVER['REQUEST_METHOD']??'')==='POST'&&in_array($action,array('save','restore'),true)) {
                 check_admin_referer('wpi_infrastructure_settings','wpi_settings_nonce');
-                $new=$action==='restore'?self::defaults():self::parse($_POST);
+                $new=$action==='restore'?MonitoringPreferences::defaults():MonitoringPreferences::parse($_POST,$prefs);
                 if ($new===null) { $section='monitoring'; $notice='Enter a valid duration from 1 second to 99 hours, 59 minutes, 59 seconds. Preferences were not changed.'; }
                 else {
                     if ($new!==$prefs) update_user_option(get_current_user_id(),self::KEY,$new,false);
-                    $prefs=self::read();
+                    $prefs=MonitoringPreferences::read();
                     $notice=$prefs===$new?($action==='restore'?'Default preferences restored.':'Preferences saved.'):'Preferences could not be saved.';
                 }
             }
@@ -130,7 +87,7 @@ final class InfrastructureSettings
 
     public static function workspace(array $prefs,string $section='monitoring',bool $allowed=true,string $notice='',array $cachePrefs=array(),array $test=array()): void
     {
-        $prefs=self::normalize($prefs);
+        $prefs=MonitoringPreferences::normalize($prefs);
         Settings::header($allowed);
         if(!$allowed): ?><div class="wpi-infra-layout"><nav class="wpi-infra-categories" aria-label="<?php self::e(self::t('Settings categories')); ?>"><?php Settings::categoryLink('automation'); ?></nav><div class="wpi-infra-panes"><section class="panel"><h3><?php self::e(self::t('Infrastructure settings are restricted')); ?></h3><p><?php self::e(self::t('Site Health permission and, on multisite, super-administrator access are required.')); ?></p></section></div></div><?php return; endif; ?>
         <form class="wpi-infra-settings-form" method="post" novalidate action="<?php echo esc_url(admin_url('admin.php?page=wp-internals&wpi_view=settings')); ?>">
@@ -141,17 +98,18 @@ final class InfrastructureSettings
         <div class="wpi-infra-layout"><div class="wpi-infra-categories"><?php foreach(self::SECTIONS as $id=>$row): ?><label class="wpi-infra-category" for="wpi-settings-select-<?php self::e($id); ?>"><?php Settings::icon($id); ?><span><strong><?php self::e(self::t($row[0])); ?></strong><small><?php self::e(self::t($row[1])); ?></small></span><span class="wpi-infra-chevron" aria-hidden="true"></span></label><?php endforeach; Settings::categoryLink('automation'); ?></div>
         <div class="wpi-infra-panes">
         <section class="wpi-infra-settings-pane" id="wpi-settings-pane-monitoring">
-            <section class="panel wpi-infra-settings-card"><?php self::sectionHead('Live monitoring','Personal defaults for opening Infrastructure.'); ?>
-                <div class="wpi-infra-setting-row"><div><strong><?php self::e(self::t('Live view on opening Infrastructure')); ?></strong><p><?php self::e(self::t('Start collecting resource snapshots while you are viewing the dashboard. Pausing live view affects only the current page.')); ?></p></div><div class="wpi-infra-setting-control"><label class="wpi-infra-check"><input type="checkbox" name="wpi_default_live" value="1"<?php if($prefs['live'])echo ' checked'; ?>><?php self::e(self::t('Enable by default')); ?></label></div></div>
-                <div class="wpi-infra-setting-row"><div><strong><?php self::e(self::t('Default refresh interval')); ?></strong><p><?php self::e(self::t('Choose any duration of at least one second. The initial setting is 30 seconds. The dashboard can override it temporarily.')); ?></p></div><div class="wpi-infra-setting-control"><?php self::duration($prefs['interval'],'wpi-settings-duration',true); ?><small><?php self::e(self::t('Minimum 1 second · Maximum 99 h 59 min 59 s')); ?></small><p class="wpi-infra-note"><?php self::e(self::t('Very short intervals may increase server load. A request must finish before the next refresh.')); ?></p></div></div>
-            </section>
+            <?php self::monitoringCard('Infrastructure',$prefs,'wpi_default_live','wpi-settings-duration','wpi_duration_',
+                'Start collecting resource snapshots while you are viewing Infrastructure. Pausing affects only the current page.'); ?>
+            <?php self::monitoringCard('PHP',$prefs['php'],'wpi_php_default_live','wpi-settings-php-duration','wpi_php_duration_',
+                'Start PHP runtime sampling on opening the visible PHP dashboard. Off by default; enabling is an explicit personal opt-in.'); ?>
             <?php self::policies('Monitoring safeguards','Fixed behaviour, not extra settings.',array(
-                array('Pause when the tab is hidden','Resume only when the dashboard becomes visible.','Always enabled'),
-                array('Stop when leaving Infrastructure','No scheduled or background collection.','Always enabled'),
-                array('Concurrent requests','Wait for the current browser request to finish.','One at a time'),
+                array('Hidden tab','Infrastructure pauses and resumes when visible. PHP stops and can be restarted explicitly.','Always enabled'),
+                array('Stop when leaving either workspace','No scheduled or background collection.','Always enabled'),
+                array('Concurrent requests','Wait for the current browser request to finish.','One per workspace'),
                 array('Storage measurements','Live view never repeats directory surveys.','Manual only'),
-                array('Session trends','Browser memory only, cleared when the page is left.','12 samples')
-            ),'At intervals below 30 seconds, CPU, memory and swap gauges update separately. Detailed measurements refresh no more often than every 30 seconds automatically; their timestamps remain visible.'); ?>
+                array('Infrastructure trends','Browser memory only, cleared when the page is left.','12 samples'),
+                array('PHP trends','Browser memory only, cleared when the page is left.','Up to 5 minutes / 61 samples')
+            ),'At intervals below 30 seconds, Infrastructure CPU, memory and swap gauges update separately; detailed snapshots refresh no more often than every 30 seconds. PHP samples only its bounded native runtime observations.'); ?>
         </section>
         <section class="wpi-infra-settings-pane" id="wpi-settings-pane-display">
             <section class="panel wpi-infra-settings-card"><?php self::sectionHead('Information display','Technical table preferences.'); ?>
@@ -182,9 +140,18 @@ final class InfrastructureSettings
             ),'No service installation, key access, cache flushes or credentials in the database. Complex Redis topologies, URL-only configuration, client-certificate TLS and Memcached SASL require future adapters.'); ?>
         </section>
         </div></div></fieldset>
-        <section class="panel wpi-infra-settings-save"><p class="wpi-muted"><?php self::e(self::t('Defaults: live view enabled · 30 seconds')); ?></p><div class="wpi-infra-actions"><button type="submit" name="wpi_settings_action" value="restore" formnovalidate><?php self::e(self::t('Restore defaults')); ?></button><button type="submit" name="wpi_settings_action" value="save" class="primary"><?php self::e(self::t('Save preferences')); ?></button></div></section>
+        <section class="panel wpi-infra-settings-save"><p class="wpi-muted"><?php self::e(self::t('Defaults: Infrastructure on · PHP off · 30 seconds each')); ?></p><div class="wpi-infra-actions"><button type="submit" name="wpi_settings_action" value="restore" formnovalidate><?php self::e(self::t('Restore defaults')); ?></button><button type="submit" name="wpi_settings_action" value="save" class="primary"><?php self::e(self::t('Save preferences')); ?></button></div></section>
         </form><?php
     }
+    private static function monitoringCard(string $name,array $profile,string $liveKey,string $prefix,string $fieldPrefix,string $description): void
+    {
+        ?><section class="panel wpi-infra-settings-card" id="<?php self::e('wpi-monitoring-'.strtolower($name)); ?>">
+        <?php self::sectionHead($name,'Personal monitoring preferences.'); ?>
+        <div class="wpi-infra-setting-row"><div><strong><?php self::e(self::t('Enable live monitoring by default')); ?></strong><p><?php self::e(self::t($description)); ?></p></div><div class="wpi-infra-setting-control"><label class="wpi-infra-check"><input type="checkbox" name="<?php self::e($liveKey); ?>" value="1"<?php if($profile['live'])echo ' checked'; ?>><?php self::e(self::t('Enable by default')); ?></label></div></div>
+        <div class="wpi-infra-setting-row"><div><strong><?php self::e(self::t('Default refresh interval')); ?></strong><p><?php self::e(self::t('Choose any duration of at least one second. The initial setting is 30 seconds. The dashboard can override it temporarily.')); ?></p></div><div class="wpi-infra-setting-control"><?php MonitoringPreferences::duration($profile['interval'],$prefix,true,$fieldPrefix); ?><small><?php self::e(self::t('Minimum 1 second · Maximum 99 h 59 min 59 s')); ?></small><p class="wpi-infra-note"><?php self::e(self::t('Very short intervals may increase server load. A request must finish before the next refresh.')); ?></p></div></div>
+        </section><?php
+    }
+
     private static function integrationCard(string $id,string $name,array $prefs,array $result): void
     {
         $sources=CacheServices::availability($id);

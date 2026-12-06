@@ -34,6 +34,12 @@ function get_bloginfo($key) { return '7.1.5'; }
 function admin_url($path='') { return 'http://example.invalid/wp-admin/' . $path; }
 function esc_url($s) { return esc_html($s); }
 function wp_create_nonce($action) { return 'fixture'; }
+function get_user_option($key) {
+    if($key!=='wpi_infrastructure_preferences')return false;
+    if(($GLOBALS['argv'][3]??'')==='php-opt-in')return array('live'=>false,'interval'=>11,'missing_open'=>true,'php'=>array('live'=>true,'interval'=>1));
+    if(($GLOBALS['argv'][3]??'')==='php-custom')return array('live'=>true,'interval'=>15,'php'=>array('live'=>false,'interval'=>137));
+    return false;
+}
 function wp_nonce_field($action, $name, $referer) { echo '<input type="hidden" name="'.esc_html($name).'" value="fixture">'; }
 function check_admin_referer($action,$name) {}
 function wp_strip_all_tags($s,$breaks=false) {return strip_tags($s);}

@@ -1,6 +1,6 @@
 # Current project status
 
-Snapshot: 2026-12-05. Canonical on `main`. Verify live GitHub state before acting.
+Snapshot: 2026-12-06. Canonical on `main`. Verify live GitHub state before acting.
 
 | Item | Last verified state |
 |---|---|
@@ -14,8 +14,8 @@ Snapshot: 2026-12-05. Canonical on `main`. Verify live GitHub state before actin
 | Applicable validation | [Main 9/9](https://github.com/UIBMS/WPInternals/actions/runs/47549075174), [demo 8/8](https://github.com/UIBMS/WPInternals/actions/runs/47549884672), [pinned review](https://github.com/UIBMS/WPInternals/actions/runs/47549123678) passed; full functional gate |
 | Live demo | [btcy.eu](https://btcy.eu) — installed and active 0.0.46, [verified 17:54:10 UTC](https://github.com/UIBMS/WPInternals/actions/runs/47550235342) |
 | Latest software handover | [POL-01](handovers/POL-01-2026-12-05.md) — exact heads, artifacts, tests, archive/recovery digests, and live acceptance |
-| Pending software work | No known deployment blocker; owner visual acceptance and real-host PHP sampling verification remain separate |
-| Current polish work | POL-01 deployed; await owner review before further polish or proposed DIA-07 scope |
+| Pending software work | POL-02 unified monitoring settings candidate; validation and demo promotion pending |
+| Current polish work | POL-02 — shared monitoring preferences; approved by owner; v0.0.47 candidate |
 | Next proposed original milestone | DIA-07 — Frontend Diagnostics; postponed during product polish |
 
 ## Working state
@@ -33,7 +33,7 @@ Snapshot: 2026-12-05. Canonical on `main`. Verify live GitHub state before actin
 
 ## Next exact action
 
-Review the deployed [PHP Option A dashboard](https://btcy.eu/wp-admin/admin.php?page=wp-internals&wpi_view=runtime) with the owner. Use [POL-01](handovers/POL-01-2026-12-05.md) for its accepted scope and exact evidence. No new active live measurements initiated by the verifier. Resume DIA-07 only after the owner accepts existing product polish and approves detailed scope. Read the roadmap, principles and applicable CI policy first; inspect current repository/live state at session start.
+Complete approved [POL-02](handovers/POL-02-2026-12-06.md): exact-head functional and browser validation, pinned promotion, and verified demo deployment. Preserve existing settings, PHP opt-in default, prior accepted diagnostics and no new active live tests. Resume DIA-07 only after owner acceptance of product polish and approval of its detailed scope.
 
 ## Record maintenance
 

@@ -81,12 +81,31 @@ foreach(array('0','-1','1e1','60','1.5',array('1')) as $bad){$x=$p;$x['wpi_durat
 $x=$p;$x['wpi_duration_hours']='99';$x['wpi_duration_minutes']='59';$x['wpi_duration_seconds']='59';expect(S::parse($x)['interval']===359999,'Maximum valid duration');
 $x=$p;$x['wpi_default_live']=array('1');expect(S::parse($x)===null,'Reject forged preference');
 expect(S::normalize(array('live'=>'false','interval'=>0,'missing_open'=>3))===S::defaults(),'Invalid stored preferences fall back');
+$mp='UIBMS\\WPInternals\\Admin\\MonitoringPreferences';
+expect($mp::defaults()['php']===array('live'=>false,'interval'=>30),'PHP opt-in defaults');
+expect($mp::normalize(array('live'=>false,'interval'=>27,'missing_open'=>true))===array('live'=>false,'interval'=>27,'missing_open'=>true,'php'=>array('live'=>false,'interval'=>30)),'Legacy settings preserved without migration');
+expect($mp::normalize(array('php'=>array('live'=>'1','interval'=>0)))===$mp::defaults(),'Invalid PHP persisted profile fails closed');
 $_SERVER['REQUEST_METHOD']='GET';$_POST=array();ob_start();S::render();$settings=ob_get_clean();expect($writes===0&&strpos($settings,'wpi-settings-heading')!==false,'Settings GET no write');
 $_SERVER['REQUEST_METHOD']='POST';$_POST=$p+array('wpi_settings_action'=>'save');
 try{S::render();expect(false,'Settings nonce required');}catch(RuntimeException $e){expect($writes===0,'No settings mutation before nonce');}
 $nonceValid=true;ob_start();S::render();$settings=ob_get_clean();expect($writes===1&&S::read()['interval']===1&&strpos($settings,'Preferences saved.')!==false,'Authorized per-admin save');
 $allowed=false;ob_start();S::render();ob_end_clean();expect($writes===1,'Unauthorized settings save blocked');$allowed=true;
 $_POST=array('wpi_settings_action'=>'restore');ob_start();S::render();ob_end_clean();expect($writes===2&&S::read()===S::defaults(),'Explicit restore defaults');
+// Combined save is atomic, remains personal, and preserves legacy values.
+$_POST=$p+array('wpi_settings_action'=>'save','wpi_php_duration_hours'=>'00','wpi_php_duration_minutes'=>'02','wpi_php_duration_seconds'=>'17','wpi_php_default_live'=>'1');
+ob_start();S::render();$settings=ob_get_clean();
+expect($writes===3&&$mp::read()['php']===array('live'=>true,'interval'=>137)&&S::read()['interval']===1,'Independent monitoring profiles saved');
+expect(strpos($settings,'name="wpi_php_default_live" value="1" checked')!==false,'Saved PHP opt-in rendered');
+$good=$_POST;$beforePrefs=$prefs;
+foreach(array('60','0.5',array('17')) as $bad){$_POST=$good;$_POST['wpi_php_duration_seconds']=$bad;ob_start();S::render();ob_end_clean();expect($writes===3&&$prefs===$beforePrefs,'Invalid PHP duration rejects complete save');}
+$_POST=$good;unset($_POST['wpi_php_duration_minutes']);ob_start();S::render();ob_end_clean();expect($writes===3&&$prefs===$beforePrefs,'Partial PHP profile rejected');
+$_POST=$good;$_POST['wpi_php_default_live']=array('1');ob_start();S::render();ob_end_clean();expect($writes===3&&$prefs===$beforePrefs,'Forged PHP boolean rejected');
+$_POST=$good;$multi=true;$super=false;ob_start();S::render();ob_end_clean();expect($writes===3&&$mp::read()===$mp::defaults(),'Multisite ordinary admin cannot read or save host monitoring preferences');$multi=false;
+$_POST=$p+array('wpi_settings_action'=>'save');$_POST['wpi_duration_seconds']='07';ob_start();S::render();ob_end_clean();expect($writes===4&&S::read()['interval']===7&&$mp::read()['php']['interval']===137,'Legacy open form preserves PHP profile');
+$_POST=$good;unset($_POST['wpi_php_default_live']);$_POST['wpi_php_duration_hours']='99';$_POST['wpi_php_duration_minutes']='59';$_POST['wpi_php_duration_seconds']='59';
+ob_start();S::render();ob_end_clean();expect($writes===5&&$mp::read()['php']===array('live'=>false,'interval'=>359999),'Maximum PHP duration and explicit opt-out');
+$_POST=$good;$_POST['wpi_php_duration_minutes']='00';$_POST['wpi_php_duration_seconds']='01';ob_start();S::render();ob_end_clean();expect($writes===6&&$mp::read()['php']['interval']===1,'One-second PHP duration');
+$_POST=array('wpi_settings_action'=>'restore');ob_start();S::render();ob_end_clean();expect($writes===7&&$mp::read()===$mp::defaults(),'Restore resets both profiles safely');
 $_SERVER['REQUEST_METHOD']='GET';$_POST=array();
 $before=$calls;$fast=C::collect(true,true);expect($calls===$before&&isset($fast['time'])&&$fast['cache']===array()&&$fast['survey']===null&&$fast['disk']===null&&$fast['network']===null&&$fast['io']===null,'Fast compute collection skips cache, disk, network and survey');
 $payload=UI::payload($fast,'fast',S::defaults());expect(isset($payload['gauges']['cpu'],$payload['gauges']['memory'],$payload['gauges']['swap'])&&!isset($payload['markup']),'Fast fragment excludes full dashboard');
