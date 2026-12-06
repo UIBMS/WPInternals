@@ -49,14 +49,25 @@ final class PhpStats
         return self::category(defined('WP_CLI')&&WP_CLI,defined('DOING_CRON')&&DOING_CRON,
             $own,wp_doing_ajax(),defined('REST_REQUEST')&&REST_REQUEST,$admin);
     }
-    public static function observation($start,$now,$memory,$peak): ?array
+    /** Limit must belong to the same observed request, not the dashboard SAPI. */
+    public static function memoryLimit($value): int
+    {
+        if(!is_string($value))return -2;
+        $value=trim($value);
+        if($value==='-1')return -1;
+        if(!preg_match('/\A([0-9]{1,12})([KMG]?)\z/iD',$value,$m))return -2;
+        $scale=array(''=>1,'K'=>1024,'M'=>1048576,'G'=>1073741824)[strtoupper($m[2])];
+        $n=(int)$m[1];
+        return $n>intdiv(self::MAX_MEMORY,$scale)?-2:$n*$scale;
+    }
+    public static function observation($start,$now,$memory,$peak,$limit=-2): ?array
     {
         if(PHP_INT_SIZE<8||(!is_int($start)&&!is_float($start))||(!is_int($now)&&!is_float($now))||
             !is_finite((float)$start)||!is_finite((float)$now)||$start<=0||$now<$start||
             !is_int($memory)||!is_int($peak)||$memory<0||$peak<$memory||$peak>self::MAX_MEMORY)return null;
         $elapsed=($now-$start)*1000000;
         if(!is_finite($elapsed)||$elapsed>self::MAX_DURATION||$now>9007199254740)return null;
-        return array('at'=>(int)$now,'duration'=>(int)round($elapsed),'memory'=>$memory,'peak'=>$peak);
+        return array('at'=>(int)$now,'duration'=>(int)round($elapsed),'memory'=>$memory,'peak'=>$peak,'limit'=>is_int($limit)&&$limit>=-2&&$limit<=self::MAX_MEMORY?$limit:-2);
     }
     /** Register only a selected, explicitly opted-in request. Late binding of
      * AJAX/REST classification; no request payload, raw error or user identity. */
@@ -71,7 +82,7 @@ final class PhpStats
             if(self::$excluded||is_multisite()||(int)get_current_blog_id()!==$site)return;
             global $wpdb;
             if(!is_object($wpdb)||$wpdb->prefix!==$prefix||self::configured()!==$rate)return;
-            $o=self::observation($_SERVER['REQUEST_TIME_FLOAT']??null,microtime(true),memory_get_usage(true),memory_get_peak_usage(true));
+            $o=self::observation($_SERVER['REQUEST_TIME_FLOAT']??null,microtime(true),memory_get_usage(true),memory_get_peak_usage(true),self::memoryLimit(ini_get('memory_limit')));
             if($o===null)return;
             try{self::record($wpdb,self::lane(),$o);}catch(\Throwable $e){}
         },PHP_INT_MAX);
@@ -89,7 +100,7 @@ final class PhpStats
     }
     private static function fields(): array
     {
-        $f=array('lane','slot','bucket','n','last_at');
+        $f=array('lane','slot','bucket','n','last_at','limit_last');
         foreach(self::METRICS as $m)foreach(array('sum','min','max','last') as $s)$f[]=$m.'_'.$s;
         return $f;
     }
@@ -109,8 +120,8 @@ final class PhpStats
         try{
             if((string)get_option(self::SCHEMA,'')!=='1'){
                 $fields=array('lane TINYINT UNSIGNED NOT NULL','slot TINYINT UNSIGNED NOT NULL',
-                    'bucket BIGINT UNSIGNED NOT NULL','n INT UNSIGNED NOT NULL','last_at BIGINT UNSIGNED NOT NULL');
-                foreach(array_slice(self::fields(),5) as $f)$fields[]=$f.' BIGINT UNSIGNED NOT NULL';
+                    'bucket BIGINT UNSIGNED NOT NULL','n INT UNSIGNED NOT NULL','last_at BIGINT UNSIGNED NOT NULL','limit_last BIGINT NOT NULL');
+                foreach(array_slice(self::fields(),6) as $f)$fields[]=$f.' BIGINT UNSIGNED NOT NULL';
                 $fields[]='PRIMARY KEY (lane,slot)';
                 if($wpdb->query('CREATE TABLE IF NOT EXISTS '.$table.' ('.implode(',',$fields).') ENGINE=InnoDB')===false)return false;
                 $columns=$wpdb->get_results('SHOW COLUMNS FROM '.$table,ARRAY_A);
@@ -145,7 +156,8 @@ final class PhpStats
         return self::number($o['at']??null,9007199254740)!==null&&$o['at']>0
             &&self::number($o['duration']??null,self::MAX_DURATION)!==null
             &&self::number($o['memory']??null,self::MAX_MEMORY)!==null
-            &&self::number($o['peak']??null,self::MAX_MEMORY)!==null&&$o['memory']<=$o['peak'];
+            &&self::number($o['peak']??null,self::MAX_MEMORY)!==null&&$o['memory']<=$o['peak']
+            &&is_int($o['limit']??null)&&$o['limit']>=-2&&$o['limit']<=self::MAX_MEMORY;
     }
     /** One statement updates one fixed recent slot and one fixed extrema row.
      * No SELECT of previous statistics, no growing ID, no per-request rows. */
@@ -155,8 +167,8 @@ final class PhpStats
         if($table===null||!isset(self::LANES[$lane])||!self::valid($o))return null;
         $bucket=intdiv((int)$o['at'],self::SECONDS);
         $fields=self::fields();
-        $row=array($lane,$bucket%self::SLOTS,$bucket,1,(int)$o['at']);
-        $life=array($lane,self::SLOTS,0,1,0);
+        $row=array($lane,$bucket%self::SLOTS,$bucket,1,(int)$o['at'],$o['limit']);
+        $life=array($lane,self::SLOTS,0,1,0,-2);
         foreach(self::METRICS as $m){
             $v=(int)$o[$m];
             array_push($row,$v,$v,$v,$v);
@@ -180,6 +192,7 @@ final class PhpStats
                 $assign[]=$f.'=IF(slot='.self::SLOTS.','.$historic.','.$recent($f,$update).')';
             }
         }
+        $assign[]='limit_last=IF(slot='.self::SLOTS.',limit_last,'.$recent('limit_last','IF(VALUES(last_at)>=last_at,VALUES(limit_last),limit_last)').')';
         $assign[]='last_at=IF(slot='.self::SLOTS.',last_at,'.$recent('last_at','GREATEST(last_at,VALUES(last_at))').')';
         $assign[]='n=IF(slot='.self::SLOTS.',n,'.$recent('n','n+1').')';
         $assign[]='bucket=IF(slot='.self::SLOTS.',bucket,GREATEST(bucket,VALUES(bucket)))';
@@ -230,7 +243,9 @@ final class PhpStats
                 $life=$slot===self::SLOTS;
                 if($life?($bucket!==0||$at!==0||$n!==1):($bucket%self::SLOTS!==$slot||intdiv($at,self::SECONDS)!==$bucket||$bucket>$window))
                     throw new \RuntimeException('Invalid slot');
-                $row=array('lane'=>self::LANES[$lane],'bucket'=>$bucket,'n'=>$n,'last_at'=>$at);
+                $limit=filter_var($raw['limit_last']??null,FILTER_VALIDATE_INT,array('options'=>array('min_range'=>-2,'max_range'=>self::MAX_MEMORY)));
+                if($limit===false||($life&&$limit!==-2))throw new \RuntimeException('Invalid limit');
+                $row=array('lane'=>self::LANES[$lane],'bucket'=>$bucket,'n'=>$n,'last_at'=>$at,'limit'=>$limit);
                 foreach(self::METRICS as $m){
                     $max=$m==='duration'?self::MAX_DURATION:self::MAX_MEMORY;
                     $lo=self::number($raw[$m.'_min']??null,$max);$hi=self::number($raw[$m.'_max']??null,$max);
