@@ -221,10 +221,19 @@ infra_fields='wpi_settings_category=monitoring&wpi_duration_hours=00&wpi_duratio
 php_fields='wpi_php_duration_hours=00&wpi_php_duration_minutes=02&wpi_php_duration_seconds=17&wpi_php_default_live=1'
 status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -o /dev/null -w '%{http_code}' --data "$infra_fields&$php_fields&wpi_settings_action=save&wpi_settings_nonce=$monitor_nonce" "$monitor_url")"
 [[ "$status" == 403 ]] || { echo 'FAIL: subscriber monitoring settings'; exit 1; }
-status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' --data "$infra_fields&$php_fields&wpi_settings_action=save&wpi_settings_nonce=invalid" "$monitor_url")"
-[[ "$status" == 403 ]] || { echo 'FAIL: monitoring preference nonce'; exit 1; }
-curl -fsS --max-time 30 -b "$work/admin.cookies" --data "$infra_fields&$php_fields&wpi_settings_action=save&wpi_settings_nonce=$monitor_nonce" "$monitor_url" -o "$work/monitor-saved.html"
-grep -Fq 'Preferences saved.' "$work/monitor-saved.html"
+# Native wp-admin may already have emitted its HTML headers before
+# check_admin_referer invokes wp_nonce_ays. Require the actual denial page
+# and unchanged preferences, not just a transport status.
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o "$work/monitor-nonce-denied.html" -w '%{http_code}' --data "$infra_fields&$php_fields&wpi_settings_action=save&wpi_settings_nonce=invalid" "$monitor_url")"
+[[ "$status" == 403 || "$status" == 200 ]] && grep -Fq 'The link you followed has expired' "$work/monitor-nonce-denied.html" || { echo 'FAIL: monitoring preference nonce denial'; exit 1; }
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$php_screen" -o "$work/php-settings-denied.html"
+grep -Fq 'data-interval="30" data-live-default="0"' "$work/php-settings-denied.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=infrastructure" -o "$work/infra-settings-denied.html"
+grep -Fq 'data-interval="30" data-live-default="1"' "$work/infra-settings-denied.html"
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-Navigation: 1' -H "X-WPI-Nav-Nonce: $nav_nonce" -o "$work/monitor-ajax-denied.html" -w '%{http_code}' --data "$infra_fields&$php_fields&wpi_settings_action=save&wpi_settings_nonce=invalid" "$monitor_url")"
+[[ "$status" == 403 ]] && grep -Fq 'The link you followed has expired' "$work/monitor-ajax-denied.html" || { echo 'FAIL: asynchronous monitoring preference nonce'; exit 1; }
+curl -fsS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-Navigation: 1' -H "X-WPI-Nav-Nonce: $nav_nonce" --data "$infra_fields&$php_fields&wpi_settings_action=save&wpi_settings_nonce=$monitor_nonce" "$monitor_url" -o "$work/monitor-saved.json"
+php -r '$e=json_decode(file_get_contents($argv[1]),true); if(($e["success"]??null)!==true || strpos($e["data"]["html"]??"", "Preferences saved.")===false)exit(1);' "$work/monitor-saved.json"
 curl -fsS --max-time 30 -b "$work/admin.cookies" "$php_screen" -o "$work/php-settings-saved.html"
 grep -Fq 'data-interval="137" data-live-default="1"' "$work/php-settings-saved.html"
 curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=infrastructure" -o "$work/infra-settings-saved.html"
