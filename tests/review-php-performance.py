@@ -13,8 +13,8 @@ NAV=(ROOT/"wp-internals/assets/js/navigation.js").read_text()
 REF=(ROOT/"docs/design/POL-01-option-a-reference.md").read_text()
 REF=REF.split("\n"+chr(96)*3+"html\n",1)[1].rsplit("\n"+chr(96)*3,1)[0]
 CHARTS=["workers","execution","connections","queue","memory","opcache"]
-def render(view="runtime",mode="sample"):
-    html=subprocess.check_output(["php",str(ROOT/"tests/render-dashboard.php"),view,mode],text=True)
+def render(view="runtime",mode="sample",profile=""):
+    html=subprocess.check_output(["php",str(ROOT/"tests/render-dashboard.php"),view,mode,profile],text=True)
     for asset in ["uibms.scoped.min.css","uibms-custom.css","admin.css"]:
         path="wp-internals/assets/css/"+asset
         html=html.replace('<link rel="stylesheet" href="'+path+'">','<style>'+(ROOT/path).read_text()+'</style>')
@@ -26,7 +26,7 @@ def sample(i,limited=False):
            op_used=92*1048576,op_wasted=4*1048576,op_free=32*1048576,op_total=128*1048576,op_hits=98.7)
     if not limited:s.update(active=4,idle=8,total=12,queue=0,accepted=1000+i*252,pool_token="a"*64)
     return s
-def serve(page,limited=False):
+def serve(page,limited=False,html=HTML):
     state={"requests":0,"pending":None,"samples":[]}
     def route(r):
         u=urlparse(r.request.url)
@@ -41,8 +41,8 @@ def serve(page,limited=False):
             r.fulfill(content_type="application/javascript",body=NAV);return
         if r.request.headers.get("x-wpi-navigation")=="1":
             view=parse_qs(u.query).get("wpi_view",["overview"])[0]
-            r.fulfill(content_type="application/json",body=json.dumps({"success":True,"data":{"version":VERSION,"html":HTML if view=="runtime" else OVERVIEW}}));return
-        r.fulfill(content_type="text/html",body=HTML+"<script src='/navigation.js'></script><script src='/php-performance.js'></script>")
+            r.fulfill(content_type="application/json",body=json.dumps({"success":True,"data":{"version":VERSION,"html":html if view=="runtime" else OVERVIEW}}));return
+        r.fulfill(content_type="text/html",body=html+"<script src='/navigation.js'></script><script src='/php-performance.js'></script>")
     page.route("http://example.invalid/**",route)
     return state
 def cols(locator):return locator.evaluate("(e)=>getComputedStyle(e).gridTemplateColumns.split(' ').length")
@@ -149,7 +149,46 @@ with sync_playwright() as p:
     overview_link.evaluate("(e)=>e.click()")
     page.wait_for_function("document.querySelector('#wpi-dashboard').dataset.wpiView==='overview'")
     count=state["requests"];page.clock.run_for(61000);assert state["requests"]==count
+    # POL-02: real server-rendered saved defaults, explicit opt-in and
+    # temporary duration override. No database or live endpoint used.
+    page=browser.new_page(viewport={"width":390,"height":920})
+    state=serve(page,html=render(profile="php-custom"));page.clock.install();page.goto(BASE)
+    page.wait_for_function("!document.querySelector('#wpi-php-start').disabled")
+    assert state["requests"]==0 and page.locator("#wpi-php-interval-label").inner_text()=="2 min 17 s"
+    page.locator("#wpi-php-interval > summary").click()
+    assert page.locator("#wpi-php-duration-minutes").input_value()=="02"
+    page.locator("#wpi-php-duration-minutes").fill("0")
+    page.locator("#wpi-php-duration-seconds").fill("0")
+    assert page.locator("#wpi-php-apply").is_disabled()
+    page.locator("#wpi-php-duration-seconds").fill("1")
+    assert page.locator("#wpi-php-apply").is_enabled()
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+    page.locator("#wpi-php-apply").click()
+    assert page.locator("#wpi-php-interval-label").inner_text()=="1 s"
+    page.locator("#wpi-php-start").click()
+    page.wait_for_function("document.querySelector('[data-meter=memory] .ring-text').textContent!=='—'")
+    page.clock.run_for(1100);page.wait_for_function("document.querySelector('[data-chart=execution] tbody tr:nth-child(2)')!==null")
+    assert state["requests"]==2
+    page.locator("#wpi-php-start").click()
+    page.locator("#wpi-php-interval > summary").click()
+    page.locator("#wpi-php-default").click();page.locator("#wpi-php-apply").click()
+    assert page.locator("#wpi-php-interval-label").inner_text()=="2 min 17 s"
+    page.close()
+    page=browser.new_page(viewport={"width":1440,"height":920})
+    state=serve(page,html=render(profile="php-opt-in"));page.clock.install();page.goto(BASE)
+    page.wait_for_function("document.querySelector('[data-meter=memory] .ring-text').textContent!=='—'")
+    assert page.locator("#wpi-php-start").get_attribute("aria-pressed")=="true"
+    assert page.locator("#wpi-php-interval-label").inner_text()=="1 s" and state["requests"]==1
+    page.locator("#wpi-php-start").click();count=state["requests"];page.clock.run_for(5000);assert state["requests"]==count
+    page.close()
+    page=browser.new_page(viewport={"width":390,"height":920})
+    page.add_init_script("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});")
+    state=serve(page,html=render(profile="php-opt-in"));page.goto(BASE)
+    page.wait_for_function("!document.querySelector('#wpi-php-start').disabled")
+    assert state["requests"]==0 and page.locator("#wpi-php-start").get_attribute("aria-pressed")=="false"
+    page.close()
     browser.close()
+    print("PASS: POL-02 saved opt-in/custom interval, mobile temporary override, genuine one-second timer, invalid input and hidden-page safeguards.")
 if failures:
     raise AssertionError("POL-01 browser cases failed:\n"+"\n".join(failures))
 assert total==30

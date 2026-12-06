@@ -51,6 +51,7 @@ jobs:
           python3 ci/demo/prepare-recovery-043.py
           python3 ci/demo/prepare-recovery-044.py
           python3 ci/demo/prepare-recovery-045.py
+          python3 ci/demo/prepare-recovery-046.py
           version="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["version"])')"
           expected="$(python3 -c 'import json;print(json.load(open("ci/demo/preview-release.json"))["target"]["plugin_tree"])')"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]

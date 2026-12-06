@@ -211,6 +211,36 @@ if ((!is_int($s["time"] ?? null) && !is_float($s["time"] ?? null)) ||
 }
 ' "$work/php-sample.json"
 echo 'PASS: actual authorized PHP admin sample, denied requests and unsupported FPM state.'
+# POL-02 personal settings: actual native HTTP save, fresh page reads,
+# invalid submission, legacy open-form preservation and restore. Disposable only.
+monitor_url="$dashboard&wpi_view=settings&wpi_settings_category=monitoring"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$monitor_url" -o "$work/monitor-settings.html"
+monitor_nonce="$(sed -nE 's/.*name="wpi_settings_nonce" value="([^"]+)".*/\1/p' "$work/monitor-settings.html" | head -n 1)"
+[[ "$monitor_nonce" =~ ^[a-zA-Z0-9]+$ ]]
+infra_fields='wpi_settings_category=monitoring&wpi_duration_hours=00&wpi_duration_minutes=00&wpi_duration_seconds=17&wpi_missing_open=1'
+php_fields='wpi_php_duration_hours=00&wpi_php_duration_minutes=02&wpi_php_duration_seconds=17&wpi_php_default_live=1'
+status="$(curl -sS --max-time 30 -b "$work/reader.cookies" -o /dev/null -w '%{http_code}' --data "$infra_fields&$php_fields&wpi_settings_action=save&wpi_settings_nonce=$monitor_nonce" "$monitor_url")"
+[[ "$status" == 403 ]] || { echo 'FAIL: subscriber monitoring settings'; exit 1; }
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' --data "$infra_fields&$php_fields&wpi_settings_action=save&wpi_settings_nonce=invalid" "$monitor_url")"
+[[ "$status" == 403 ]] || { echo 'FAIL: monitoring preference nonce'; exit 1; }
+curl -fsS --max-time 30 -b "$work/admin.cookies" --data "$infra_fields&$php_fields&wpi_settings_action=save&wpi_settings_nonce=$monitor_nonce" "$monitor_url" -o "$work/monitor-saved.html"
+grep -Fq 'Preferences saved.' "$work/monitor-saved.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$php_screen" -o "$work/php-settings-saved.html"
+grep -Fq 'data-interval="137" data-live-default="1"' "$work/php-settings-saved.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=infrastructure" -o "$work/infra-settings-saved.html"
+grep -Fq 'data-interval="17" data-live-default="0"' "$work/infra-settings-saved.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" --data "$infra_fields&wpi_php_duration_seconds=60&wpi_settings_action=save&wpi_settings_nonce=$monitor_nonce" "$monitor_url" -o "$work/monitor-invalid.html"
+grep -Fq 'Preferences were not changed.' "$work/monitor-invalid.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" --data "$infra_fields&wpi_default_live=1&wpi_settings_action=save&wpi_settings_nonce=$monitor_nonce" "$monitor_url" -o "$work/monitor-legacy.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$php_screen" -o "$work/php-settings-legacy.html"
+grep -Fq 'data-interval="137" data-live-default="1"' "$work/php-settings-legacy.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" --data "wpi_settings_action=restore&wpi_settings_nonce=$monitor_nonce" "$monitor_url" -o "$work/monitor-restored.html"
+grep -Fq 'Default preferences restored.' "$work/monitor-restored.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$php_screen" -o "$work/php-settings-restored.html"
+grep -Fq 'data-interval="30" data-live-default="0"' "$work/php-settings-restored.html"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$dashboard&wpi_view=infrastructure" -o "$work/infra-settings-restored.html"
+grep -Fq 'data-interval="30" data-live-default="1"' "$work/infra-settings-restored.html"
+echo 'PASS: POL-02 native settings HTTP permission, nonce, independent persistence, invalid/legacy forms and restore.'
 grep -Fq 'Native tests' "$work/health-before.html"
 wp_test eval-file "$root/tests/runtime-health-wordpress.php" inert
 # Intercept outbound HTTP in this disposable fixture only. Native methods
