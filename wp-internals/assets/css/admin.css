@@ -1651,3 +1651,51 @@
     #wpi-dashboard .wpi-php .wpi-infra-quick-pop { position:static; margin-block-start:6px; inline-size:min(260px,100%); min-inline-size:0; }
     #wpi-dashboard .wpi-php .select-label:has(.wpi-infra-quick-duration[open]) { flex:1 1 100%; }
 }
+
+
+/* POL-03 Option C: scoped Task Manager presentation. */
+#wpi-dashboard .wpi-php.design-c .php-live-status{display:grid;gap:2px;min-inline-size:0}
+#wpi-dashboard .wpi-php.design-c .php-live-status strong{font-size:.875rem;overflow-wrap:anywhere}
+#wpi-dashboard .wpi-php.design-c .php-live-status small{color:var(--muted)}
+#wpi-dashboard .wpi-php.design-c .php-report-controls{display:flex;flex-wrap:wrap;gap:var(--space);align-items:end;min-inline-size:0}
+#wpi-dashboard .wpi-php.design-c .php-report-controls label{display:grid;gap:4px;min-inline-size:0;font-size:.8rem;color:var(--muted)}
+#wpi-dashboard .wpi-php.design-c .php-report-controls select{min-block-size:var(--target);max-inline-size:100%;margin:0}
+#wpi-dashboard .wpi-php.design-c .php-focus-workspace{display:grid;grid-template-columns:minmax(0,13.75rem) minmax(0,1fr);align-items:start;gap:var(--space);min-inline-size:0}
+#wpi-dashboard .wpi-php.design-c .php-focus-main,#wpi-dashboard .wpi-php.design-c .php-metric-list{display:grid;gap:var(--space);min-inline-size:0}
+#wpi-dashboard .wpi-php.design-c .php-metric-btn{display:grid;justify-items:start;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:var(--wpi-surface-radius);padding:var(--space);color:var(--ink);text-align:start;min-inline-size:0;width:100%;min-block-size:var(--target);white-space:normal;line-height:1.35;box-shadow:none}
+#wpi-dashboard .wpi-php.design-c .php-metric-btn[aria-pressed=true]{background:var(--subtle);box-shadow:inset 3px 0 var(--ink);border-color:var(--muted)}
+#wpi-dashboard .wpi-php.design-c .php-metric-title{display:flex;justify-content:space-between;align-items:center;gap:6px;inline-size:100%;font-size:.83rem}
+#wpi-dashboard .wpi-php.design-c .php-metric-btn strong{font-size:1.04rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#wpi-dashboard .wpi-php.design-c .php-metric-btn small{font-size:.75rem;color:var(--muted)}
+#wpi-dashboard .wpi-php.design-c .php-metric-btn .chevron{transform:rotate(-45deg);margin-inline-end:5px}
+#wpi-dashboard .wpi-php.design-c .php-focus-chart .chart{width:100%;height:auto;min-block-size:9rem}
+#wpi-dashboard .wpi-php.design-c .php-focus-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space);align-items:start}
+#wpi-dashboard .wpi-php.design-c .php-stat-list{margin:0;display:grid;gap:0}
+#wpi-dashboard .wpi-php.design-c .php-stat-list>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:8px;padding:8px 0;border-bottom:1px solid var(--line);align-items:baseline}
+#wpi-dashboard .wpi-php.design-c .php-stat-list>div:last-child{border-bottom:0}
+#wpi-dashboard .wpi-php.design-c .php-stat-list dt{color:var(--muted);font-size:.82rem}
+#wpi-dashboard .wpi-php.design-c .php-stat-list dd{margin:0;font-size:.82rem;font-weight:600;text-align:end;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#wpi-dashboard .wpi-php.design-c .php-workloads{display:grid;gap:7px}
+#wpi-dashboard .wpi-php.design-c .php-workloads>div{display:grid;grid-template-columns:minmax(4.5rem,1fr) minmax(1.5rem,2.4fr) minmax(2rem,auto);gap:8px;align-items:center;font-size:.78rem}
+#wpi-dashboard .wpi-php.design-c .php-workloads strong{text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#wpi-dashboard .wpi-php.design-c .php-workload-track{display:block;background:var(--subtle);height:7px;min-inline-size:0}
+#wpi-dashboard .wpi-php.design-c .php-workload-track i{display:block;height:100%;width:0;background:var(--muted)}
+#wpi-dashboard .wpi-php.design-c .php-native-meters{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr))}
+#wpi-dashboard .wpi-php.design-c .php-native-facts{margin-block-start:var(--space);grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr))}
+#wpi-dashboard .wpi-php.design-c .php-record-table th,#wpi-dashboard .wpi-php.design-c .php-record-table td{padding:9px 5px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#wpi-dashboard .wpi-php.design-c .php-record-table td,#wpi-dashboard .wpi-php.design-c .php-record-table thead th:not(:first-child){text-align:end;font-variant-numeric:tabular-nums}
+#wpi-dashboard .wpi-php.design-c [hidden]{display:none!important}
+@container (max-width:760px){
+    #wpi-dashboard .wpi-php.design-c .php-focus-workspace{grid-template-columns:minmax(0,1fr)}
+    #wpi-dashboard .wpi-php.design-c .php-metric-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:6px}
+    #wpi-dashboard .wpi-php.design-c .php-focus-meta{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:782px){
+    #wpi-dashboard .wpi-php.design-c .php-focus-workspace{grid-template-columns:minmax(0,1fr)}
+    #wpi-dashboard .wpi-php.design-c .php-metric-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:6px}
+    #wpi-dashboard .wpi-php.design-c .php-focus-meta{grid-template-columns:minmax(0,1fr)}
+}
+@media (forced-colors:active){
+    #wpi-dashboard .wpi-php.design-c .php-metric-btn[aria-pressed=true]{border:2px solid Highlight}
+    #wpi-dashboard .wpi-php.design-c .php-workload-track i{background:CanvasText;forced-color-adjust:none}
+}
