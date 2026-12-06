@@ -84,7 +84,7 @@ with sync_playwright() as p:
                     page.locator("[data-select-metric=volume]").click()
                     assert page.locator("#wpi-php-chart .bar").count()==2
                 else:
-                    assert "Awaiting observations" in page.locator("#wpi-php-chart").inner_text()
+                    assert "Awaiting observations" in page.locator("#wpi-php-chart").text_content()
                     assert "—" in page.locator("#wpi-php-chart-value").inner_text()
                 if scenario not in ("no-fpm","requests-only"):
                     assert page.locator("[data-native-fact=queue] strong").inner_text()=="0"
