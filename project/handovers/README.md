@@ -4,6 +4,7 @@
 
 | Date (UTC) | Batch | Record |
 |---|---|---|
+| 2026-12-11 | POL-04 | [Dashboard cleanup and verified promotion](POL-04-2026-12-11.md) |
 | 2026-12-11 | Scanner 0.0.49 | [Active-session navigation correction](SCANNER-049-2026-12-11.md) |
 | 2026-12-06 | POL-03 | [PHP Task Manager and passive monitoring](POL-03-2026-12-06.md) |
 | 2026-12-06 | POL-02 | [Unified monitoring settings](POL-02-2026-12-06.md) |
