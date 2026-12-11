@@ -1347,6 +1347,14 @@
 #wpi-dashboard .wpi-header-menu .wpi-nav a[aria-current="page"],#wpi-dashboard .wpi-nav-group[data-wpi-group-active] > .wpi-nav-parent { background:var(--wpi-subtle); border-inline-start-color:var(--wpi-accent); font-weight:650; color:var(--wpi-ink); }
 #wpi-dashboard .wpi-nav-group:not(:last-child) > .wpi-nav-parent { padding-inline-end:calc(var(--wpi-target) + var(--wpi-space)*.35); }
 #wpi-dashboard .wpi-nav-dropdown { margin:0; padding:0; }
+/* Native navigation disclosures must open immediately, including without JS.
+ * The framework's animated, clipped details content hides absolutely positioned
+ * desktop submenus and can delay keyboard access to nested disclosures. Keep
+ * the animation and containment unchanged for every other diagnostic detail. */
+#wpi-dashboard .wpi-header-menu::details-content,
+#wpi-dashboard .wpi-nav-dropdown::details-content { transition:none; }
+#wpi-dashboard .wpi-header-menu[open]::details-content,
+#wpi-dashboard .wpi-nav-dropdown[open]::details-content { overflow:visible; }
 #wpi-dashboard .wpi-nav-dropdown > summary { position:absolute; inset-block-start:0; inset-inline-end:0; list-style:none; display:grid; place-items:center; inline-size:var(--wpi-target); min-block-size:var(--wpi-target); color:var(--wpi-ink); cursor:pointer; padding:0; }
 #wpi-dashboard .wpi-nav-dropdown > summary::-webkit-details-marker { display:none; }
 #wpi-dashboard .wpi-nav-dropdown[open] > summary svg { transform:rotate(180deg); }

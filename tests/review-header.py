@@ -1,5 +1,6 @@
-"""UI-024 native header: actual PHP markup, geometry, keyboard, history."""
+"""POL-04 native header: actual PHP markup, geometry, keyboard, history and usable dropdowns."""
 from pathlib import Path
+from datetime import datetime, timezone, timedelta
 import os, subprocess, re, json
 from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright
@@ -66,6 +67,9 @@ def assert_header(tab,narrow):
         target(summary);summary.click()
         for link in drop.locator("a").all():
             link.wait_for(state="visible");target(link)
+            # A positive rectangle alone does not establish visibility or clickability.
+            # Trial clicks detect clipping/overlays without navigating or mutating.
+            link.click(trial=True,timeout=5000)
         drop.locator("a").first.focus()
         tab.keyboard.press("Escape")
         assert not drop.evaluate("(e)=>e.open") and summary.evaluate("(e)=>e===document.activeElement")
@@ -107,14 +111,24 @@ with sync_playwright() as pw:
         routes(tab);tab.goto(BASE)
         # A native details element can be opened by keyboard without any JS;
         # wait for the browser's native style/layout update before inspecting.
-        tab.locator(".wpi-header-menu > summary").focus()
+        outer=tab.locator(".wpi-header-menu > summary")
+        outer.focus()
+        assert outer.evaluate("(e)=>e===document.activeElement")
         tab.keyboard.press("Enter")
-        tab.locator('[data-wpi-nav-group="infrastructure"] summary').focus()
+        assert tab.locator(".wpi-header-menu").get_attribute("open") is not None
+        inner=tab.locator('[data-wpi-nav-group="infrastructure"] summary')
+        inner.wait_for(state="visible",timeout=5000)
+        inner.focus()
+        assert inner.evaluate("(e)=>e===document.activeElement")
         tab.keyboard.press("Enter")
+        assert inner.locator("..").get_attribute("open") is not None
         database=tab.locator(".wpi-nav a").filter(has_text="Database")
         database.wait_for(state="visible",timeout=5000)
-        assert tab.locator(".wpi-header-menu").get_attribute("open") is not None
-        database.click()
+        database.click(trial=True,timeout=5000)
+        database.focus()
+        assert database.evaluate("(e)=>e===document.activeElement")
+        tab.keyboard.press("Enter")
+        tab.wait_for_url("**wpi_view=database")
         assert "wpi_view=database" in tab.url
         tab.close();browser.close()
 print(f"PASS: {count} header layouts across Chromium, Firefox and WebKit; nested narrow geometry, menu keyboard behavior, async active label/history, native no-JS links.")
@@ -159,9 +173,15 @@ with sync_playwright() as pw:
         browser.close()
     print(f"PASS: {count} overview layouts, scoped real evidence, weighted PHP samples, genuine zero and missing slots.")
     browser=pw.chromium.launch()
+    def freeze_clock(tab):
+        # Freeze before loading so document load and automation overhead do not
+        # consume part of the five-second notice lifetime.
+        start=datetime(2026,12,11,19,0,tzinfo=timezone.utc)
+        tab.clock.install(time=start)
+        tab.clock.pause_at(start+timedelta(minutes=1))
     for outcome in ("saved","busy","restricted"):
         tab=browser.new_page(viewport={"width":1440,"height":920},reduced_motion="reduce")
-        tab.clock.install();routes(tab)
+        freeze_clock(tab);routes(tab)
         tab.goto(BASE+"&wpi_view=overview&wpi_run="+outcome)
         notice=tab.locator(".wpi-notice").first
         assert notice.is_visible()
@@ -170,7 +190,7 @@ with sync_playwright() as pw:
         assert tab.locator(".wpi-notice").count()==(0 if outcome=="saved" else 1)
         tab.close()
     tab=browser.new_page(viewport={"width":1440,"height":920},reduced_motion="reduce")
-    tab.clock.install();routes(tab);tab.goto(BASE)
+    freeze_clock(tab);routes(tab);tab.goto(BASE)
     tab.evaluate("""()=>{const a=document.createElement('a');a.href=location.href+'&wpi_run=saved';a.id='fixture-save-result';a.textContent='Saved result';document.getElementById('wpi-dashboard').append(a)}""")
     tab.locator("#fixture-save-result").click()
     tab.locator("[data-wpi-success]").wait_for()
