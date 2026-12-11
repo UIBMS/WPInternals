@@ -2,6 +2,23 @@
 import unittest
 from deploy import Client, Page, Stop, AutomationPreservationStop, state, upload_form, overwrite_link, action_link, multipart, url, PLUGIN
 class Contract(unittest.TestCase):
+    def test_compact_overview_contract(self):
+        keys=["overview","site_info","findings","core","components","infrastructure","runtime","database","health","health-findings","settings"]
+        base="/wp-admin/admin.php?page=wp-internals&amp;wpi_view="
+        groups=(keys[:3],keys[3:5],keys[5:8],keys[8:10],keys[10:])
+        nav=[]
+        for group in groups:
+            nav.append('<div class="wpi-nav-group">')
+            for i,key in enumerate(group):
+                if i==1:nav.append('<details class="wpi-nav-dropdown">')
+                nav.append('<a tabindex="0" data-wpi-nav-key="'+key+'" href="'+base+("findings" if key=="health-findings" else key)+'"'+(' aria-current="page"' if key=="overview" else '')+'>Link</a>')
+            if len(group)>1:nav.append('</details>')
+            nav.append('</div>')
+        cards=''.join('<a data-overview-card="'+key+'" href="'+base+key+'">Card</a>' for key in ("core","components","database","runtime","infrastructure","health"))
+        raw=('<details class="wpi-header-menu" data-wpi-header-menu><span class="wpi-nav-current"></span><nav class="wpi-nav">'+''.join(nav)+'</nav></details>'+cards+'<div class="panel wpi-overview-versions"></div><svg class="wpi-overview-ring"></svg><div class="wpi-overview-track" data-overview-resource="cpu" data-overview-opcache data-overview-native="1"></div>').encode()
+        Client.verify_compact_overview(raw)
+        for broken in (raw.replace(b'tabindex="0"',b'tabindex="-1"',1),raw.replace(b'data-overview-card="core"',b'data-overview-card="unknown"'),raw.replace(b'wpi_view=database',b'wpi_view=bad',1)):
+            with self.assertRaises(Stop):Client.verify_compact_overview(broken)
     def test_login_classification(self):
         self.assertEqual(Client.login_result(b'<div id="login_error">The password you entered is incorrect.</div>'),"password rejected")
         self.assertEqual(Client.login_result(b'<div id="login_error">The username is not registered on this site.</div>'),"unknown account identifier")

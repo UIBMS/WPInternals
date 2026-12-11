@@ -15,10 +15,29 @@ function wp_get_upload_dir(){return array('baseurl'=>'https://example.invalid/wp
 function get_theme_root(){return '/var/www/example/wp-content/themes';}
 function get_stylesheet_directory(){return '/var/www/example/wp-content/themes/example';}
 function wp_using_ext_object_cache(){return true;}
+if(($argv[1]??'')==='overview'&&($argv[3]??'')==='overview-sampled'){
+    define('ARRAY_A','ARRAY_A');
+    function wp_load_alloptions(){return array('uibms_wpi_php_passive_rate'=>'5');}
+    function get_option($key,$default=false){return $key==='uibms_wpi_php_passive_schema'?'1':$default;}
+}
 class PreviewDatabase {
+ public $prefix='wp_',$last_error='';
  public $charset='utf8mb4',$collate='utf8mb4_unicode_ci',$dbuser='PRIVATE_USERNAME';
  public function suppress_errors($v){return false;}
- public function get_results($sql,$mode){return array(array('Variable_name'=>'max_connections','Value'=>'150'),array('Variable_name'=>'innodb_buffer_pool_size','Value'=>'268435456'),array('Variable_name'=>'slow_query_log','Value'=>'OFF'),array('Variable_name'=>'max_allowed_packet','Value'=>'67108864'));}
+ public function get_results($sql,$mode){
+ if(($GLOBALS['argv'][3]??'')==='overview-sampled'){
+    if(strpos($sql,'SELECT ')!==0||substr($sql,-8)!=='LIMIT 92')throw new RuntimeException('Unexpected overview query');
+    $b=intdiv(time(),300);$rows=array();
+    foreach(array(array(0,$b-2,3,100000),array(1,$b-2,1,300000),array(0,$b,2,0)) as $v){
+        list($lane,$bucket,$n,$duration)=$v;
+        $r=array('lane'=>$lane,'slot'=>$bucket%12,'bucket'=>$bucket,'n'=>$n,'last_at'=>$bucket*300,'limit_last'=>268435456);
+        foreach(array('duration'=>$duration,'memory'=>25165824,'peak'=>33554432) as $m=>$value)
+            foreach(array('sum'=>$value*$n,'min'=>$value,'max'=>$value,'last'=>$value) as $k=>$val)$r[$m.'_'.$k]=$val;
+        $rows[]=$r;
+    }
+    return $rows;
+ }
+ return array(array('Variable_name'=>'max_connections','Value'=>'150'),array('Variable_name'=>'innodb_buffer_pool_size','Value'=>'268435456'),array('Variable_name'=>'slow_query_log','Value'=>'OFF'),array('Variable_name'=>'max_allowed_packet','Value'=>'67108864'));}
 }
 $wpdb=new PreviewDatabase();
 function get_plugins(){return array('example/plugin.php'=>array('Name'=>'Example plugin','Description'=>'Adds example content management tools.','PluginURI'=>'https://example.com/product/'));}
@@ -83,6 +102,17 @@ if($mode==='sample') {
  add_record('runtime.wordpress','information','runtime_wordpress_versions',array('wp_major'=>7,'wp_minor'=>1,'wp_patch'=>5,'php_version_id'=>80428,'reference_date'=>20261203));
  add_record('runtime.database_advisor','information','runtime_mariadb_maintained',array('major'=>10,'minor'=>11,'patch'=>20,'mariadb_reported'=>true,'reference_date'=>20261203,'community_end'=>20280216));
 }
+// Overview-only retained synthetic observations; no change to diagnostic workspace fixtures.
+if($_GET['wpi_view']==='overview'&&$mode==='sample'){
+    add_record('core.audit_version','information','core_audit_update_none_reported',array('fresh_version_response'=>true,'available_core_updates'=>0));
+    add_record('core.audit_integrity','warning','core_audit_integrity_attention',array('matched'=>3199,'mismatched'=>1));
+    add_record('core.audit_vulnerabilities','not_verified','core_audit_vulnerability_unavailable',array());
+    add_record('database.tables','not_verified','database_tables_partial',array('expected_tables'=>10,'tables_with_size'=>8,'estimated_data_index_bytes'=>8388608));
+    add_record('components.plugins','information','components_observed',array('observed_components'=>8,'active_components'=>5,'inactive_components'=>3,'network_active_components'=>0,'inventory_complete'=>true));
+    add_record('components.themes','information','components_observed',array('observed_components'=>2,'active_components'=>1,'inactive_components'=>1,'inventory_complete'=>true));
+    add_record('components.updates','not_verified','components_partial',array('observed_components'=>10,'updates_reported'=>0,'updates_unknown'=>2));
+}
+if(in_array(($argv[3]??''),array('notice-saved','notice-busy','notice-restricted'),true))$_GET['wpi_run']=substr($argv[3],7);
 $auditState=array();
 if(($argv[3]??'')==='core_polish'){
     $_GET['wpi_category']='core.audit_urls';$_GET['wpi_detail']='integrity';
