@@ -67,7 +67,8 @@
         return parse((await envelope(response)).html,u);
     }
     function moduleKey(){
-        if(root.dataset.wpiView==='core'&&root.querySelector('#wpi-core-mode'))return 'core';
+        // The start selector is deliberately absent while a resumable scan exists.
+        if(root.dataset.wpiView==='core'&&root.querySelector('#wpi-core-mode, #wpi-core-session[data-active="1"]'))return 'core';
         if(root.dataset.wpiView==='runtime'&&root.querySelector('#wpi-php-performance[data-php-nonce]:not([data-php-nonce=""])'))return 'php';
         if(root.dataset.wpiView==='infrastructure'&&root.querySelector('#wpi-infra-refresh'))return 'infrastructure';
         if(root.dataset.wpiView==='components'&&root.querySelector('[data-wpi-advisory-batch]'))return 'advisory';
