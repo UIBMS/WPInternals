@@ -588,7 +588,7 @@ class Client:
         passive_rate=None
         if version in ("0.0.47","0.0.48","0.0.49"):
             require(all(k in settings.ids for k in ("wpi-monitoring-infrastructure","wpi-monitoring-php","wpi-settings-php-duration-hours","wpi-settings-php-duration-minutes","wpi-settings-php-duration-seconds")),"Unified monitoring controls unavailable.")
-            php=profile("wpi_php_duration_","wpi_php_default_live",legacy_hidden=version in ("0.0.48","0.0.49"),"0.0.49")
+            php=profile("wpi_php_duration_","wpi_php_default_live",legacy_hidden=version in ("0.0.48","0.0.49"))
             runtime=Page(self.request("/wp-admin/admin.php?page=wp-internals&wpi_view=runtime"))
             root=runtime.ids.get("wpi-php-performance",{})
             require(root.get("data-interval")==str(php[0]) and root.get("data-live-default")==str(int(php[1])),"PHP dashboard does not use saved profile.")
