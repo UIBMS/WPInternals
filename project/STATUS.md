@@ -1,6 +1,6 @@
 # Current project status
 
-Snapshot: 2026-12-06. Canonical on `main`. Verify live GitHub state before acting.
+Snapshot: 2026-12-11. Canonical on `main`. Verify live GitHub state before acting.
 
 | Item | Last verified state |
 |---|---|
@@ -8,20 +8,20 @@ Snapshot: 2026-12-06. Canonical on `main`. Verify live GitHub state before actin
 | Repository | [UIBMS/WPInternals](https://github.com/UIBMS/WPInternals) (private) |
 | Approved decisions | 10/10; [principles](PRINCIPLES.md) |
 | Original roadmap | DIA-00 through DIA-06 complete (7/12); [roadmap](ROADMAP.md) |
-| Latest software batch | POL-03 — PHP Task Manager / Option C; complete, subject to owner visual acceptance |
-| Main / demo plugin version | 0.0.48 / 0.0.48; identical product tree `890769368f80b87bfd02f543a04562533f9c7c72` |
-| Software PRs | [#133](https://github.com/UIBMS/WPInternals/pull/133) main and [#134](https://github.com/UIBMS/WPInternals/pull/134) demo, both merged |
-| Applicable validation | [Main 9/9](https://github.com/UIBMS/WPInternals/actions/runs/47675459008), [demo 8/8](https://github.com/UIBMS/WPInternals/actions/runs/47675796393), [pinned review](https://github.com/UIBMS/WPInternals/actions/runs/47675740726) passed; full functional gate |
-| Live demo | [btcy.eu](https://btcy.eu) — installed and active 0.0.48, [verified 17:04:56 UTC](https://github.com/UIBMS/WPInternals/actions/runs/47676646080) |
-| Latest software handover | [POL-03](handovers/POL-03-2026-12-06.md) — exact heads, artifacts, tests, archive/recovery digests, and live acceptance |
-| Current polish work | Owner visual acceptance of POL-03 and review of existing features; no further batch approved |
+| Latest software batch | Scanner 0.0.49 — active-session navigation regression; merged and deployed; owner live scan acceptance pending |
+| Main / demo plugin version | 0.0.49 / 0.0.49; identical product tree `4ca63faabfda384c44dcb66f7cb140324199f16f` |
+| Software PRs | [#136](https://github.com/UIBMS/WPInternals/pull/136) main merged; [#137](https://github.com/UIBMS/WPInternals/pull/137) demo merged |
+| Applicable validation | [Main 9/9](https://github.com/UIBMS/WPInternals/actions/runs/48847656433), [pinned review](https://github.com/UIBMS/WPInternals/actions/runs/48849799452) passed; [demo 8/8](https://github.com/UIBMS/WPInternals/actions/runs/48849820776) passed |
+| Live demo | [btcy.eu](https://btcy.eu) — installed and active 0.0.49, [verified 18:46:07 UTC](https://github.com/UIBMS/WPInternals/actions/runs/48850477992) |
+| Latest software handover | [Scanner 0.0.49](handovers/SCANNER-049-2026-12-11.md) — regression, candidate, promotion and evidence |
+| Current polish work | Owner-reported scanner regression; promotion and saved-session preservation verified; owner live scan acceptance pending |
 | Next proposed original milestone | DIA-07 — Frontend Diagnostics; postponed during product polish |
 
 ## Working state
 
 - Native WordPress, scoped UIBMS/GEO-002 and authorized on-demand diagnostics; infrastructure monitoring remains scoped to its approved visible workspace. Existing database/PHP/Core, component, Infrastructure, Site Health and Findings capabilities retained.
 - WPDI-11 Core/multisite acceptance, WPDI-07 opt-in scheduling/notifications, WPDI-08 historical diagnostics and Settings > Automation complete. UI-021 through UI-025 and POL-01–03 deployed; asynchronous navigation and focused presentation gates retained.
-- PHP Task Manager reads stored bounded aggregate observations and permitted native runtime status, automatically refreshing its visible display. Persistent PHP collection is separately site-opt-in and disabled on the demo. Personal display interval and legacy preference preserved; seven PHP diagnostic checks retained. No raw request history, synthetic collection, scheduled collection or frontend assets. Selected observations use an isolated native database connection. See POL-03 for measurements and restrictions.
+- PHP Task Manager reads stored bounded aggregate observations and permitted native runtime status, automatically refreshing its visible display. Persistent PHP collection is separately site-opt-in; disabled at v0.0.48 initial deployment, saved rate verified unchanged during v0.0.49 replacement. Personal display interval and legacy preference preserved; seven PHP diagnostic checks retained. No raw request history, synthetic collection, scheduled collection or frontend assets. Selected observations use an isolated native database connection. See POL-03 for measurements and restrictions.
 - Latest authenticated live verification: all three Automation profiles disabled, default intervals, email digest disabled; existing preferences/inbox controls unchanged. These are observed values, not required deployment defaults; preserve any existing owner-authorized settings.
 - No new live PHP sampling, scans, maintenance actions, schedule enablement, email, public release or production changes authorized by this record.
 
@@ -34,7 +34,7 @@ Snapshot: 2026-12-06. Canonical on `main`. Verify live GitHub state before actin
 
 ## Next exact action
 
-Owner reviews the live PHP Task Manager and existing feature polish. Retain v0.0.48 unless a specific defect warrants an approved correction. Do not silently enable persistent live collection. Resume DIA-07 only after owner acceptance of product polish and approval of its detailed scope.
+Owner reviews the live scanner: reload and explicitly resume the retained session, then test a fresh Deep scan if desired. v0.0.49 installation/activation and saved session/settings preservation are verified; no new live scanner execution performed during deployment. Owner also reviews the existing PHP Task Manager. Resume DIA-07 only after owner acceptance of product polish and approval of its detailed scope.
 
 ## Record maintenance
 
