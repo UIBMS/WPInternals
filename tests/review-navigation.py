@@ -1,8 +1,8 @@
 """UI-023: real browser request routing; fixture responses, no production requests."""
 from pathlib import Path
-import json
+import json, re, subprocess
 from urllib.parse import urlparse, parse_qs
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 root=Path(__file__).resolve().parents[1]
 script=(root/"wp-internals/assets/js/navigation.js").read_text()
 advisory=(root/"wp-internals/assets/js/component-advisory.js").read_text()
@@ -73,5 +73,85 @@ with sync_playwright() as p:
     tab.wait_for_timeout(1000)
     assert len([c for c in calls if c[0]=="batch"])==1,"Detached advisory batch continued"
     assert tab.evaluate("window.documentMarker===42")
+
+    # A real PHP-rendered active Core scan intentionally has no start selector.
+    # Exercise the actual scanner module through AJAX navigation, not a standalone
+    # script fixture. Both explicit auto-start and manual continuation must work.
+    core_script=(root/"wp-internals/assets/js/core-scan.js").read_text()
+    def core_fixture(state):
+        return subprocess.check_output(
+            ["php",str(root/"tests/render-dashboard.php"),"core","sample",state],
+            text=True
+        ).replace("http://example.invalid","https://example.invalid")
+    core_idle=core_fixture("ready")
+    core_active=core_fixture("fourth")
+    assert 'id="wpi-core-mode"' in core_idle and 'id="wpi-core-mode"' not in core_active
+    assert 'data-active="1"' in core_active
+    core_url=base+"&wpi_view=core"
+    nav_asset="/wp-content/plugins/wp-internals/assets/js/navigation.js?ver=0.0.48"
+    scan_id="a"*32
+    for automatic in (True,False):
+        scan=browser.new_page(viewport={"width":1440,"height":1000})
+        started=[False]
+        posts=[]
+        errors=[]
+        scan.on("pageerror",lambda e:errors.append(str(e)))
+        def scan_handler(r):
+            req=r.request; u=urlparse(req.url)
+            if u.path.endswith("navigation.js"):
+                r.fulfill(status=200,content_type="application/javascript",body=script);return
+            if u.path.endswith("core-scan.js"):
+                r.fulfill(status=200,content_type="application/javascript",body=core_script);return
+            if u.path.endswith(".css"):
+                r.fulfill(status=200,content_type="text/css",body="");return
+            if req.method=="POST":
+                assert u.path=="/wp-admin/admin-post.php"
+                body=req.post_data or ""
+                if req.headers.get("x-wpi-navigation")=="1":
+                    assert not started[0] and "core_audit_deep" in body
+                    token=re.search(r'name="wpi_auto_token"\r?\n\r?\n([a-f0-9]{32})',body)
+                    assert bool(token)==automatic
+                    posts.append("start")
+                    started[0]=True
+                    suffix="&wpi_autostart="+token.group(1)+"&wpi_auto_scan="+scan_id if token else ""
+                    r.fulfill(status=200,content_type="application/json",body=envelope(location=core_url+"&wpi_run=saved"+suffix));return
+                assert started[0] and "core_audit_continue" in body and "wpi_async" in body
+                posts.append("continue")
+                if posts.count("continue")==1:
+                    session=dict(scan_id=scan_id,phase="file_survey",completed_stages=5,saved_steps=41,expected=3200,processed=3200,inventory_entries=3400,file_entries=100,file_bytes=2000000,file_dirs_done=1,unavailable_stages=0,updated_at="2026-12-11 10:00:00")
+                    r.fulfill(status=200,json={"success":True,"data":{"session":session,"phase_label":"Core file and permission survey","active":True,"wait_seconds":0}});return
+                r.fulfill(status=409,json={"success":False,"data":{"outcome":"busy"}});return
+            html=core_active if started[0] else core_idle
+            if req.headers.get("x-wpi-navigation")=="1":
+                r.fulfill(status=200,content_type="application/json",body=envelope(html=html));return
+            r.fulfill(status=200,content_type="text/html",body=html.replace("</body>",f'<script src="{nav_asset}"></script></body>'))
+        scan.route("https://example.invalid/**",scan_handler)
+        scan.goto(core_url)
+        scan.locator("#wpi-core-mode").select_option("core_audit_deep")
+        expect(scan.locator("#wpi-core-auto-choice")).to_be_visible()
+        if not automatic:
+            scan.locator("#wpi-core-autocontinue").uncheck()
+        scan.locator("#wpi-core-start").click()
+        panel=scan.locator("#wpi-core-session")
+        expect(panel).to_be_visible()
+        expect(scan.locator("#wpi-core-mode")).to_have_count(0)
+        if automatic:
+            expect(panel.locator("#wpi-core-auto-status")).to_contain_text("Another request is running")
+            assert posts==["start","continue","continue"]
+        else:
+            expect(panel.locator("#wpi-core-auto")).to_be_visible()
+            assert posts==["start"]
+            panel.locator('button[value="core_audit_continue"]').click()
+            expect(panel.locator("#wpi-core-auto-status")).to_contain_text("One step saved")
+            assert posts==["start","continue"]
+        expect(panel.locator('[data-core-field="saved_steps"]')).to_have_text("41")
+        expect(panel.locator('[data-progress-phase="file"] [data-core-field="file_entries"]')).to_have_text("100")
+        assert "wpi_autostart" not in scan.url
+        before_reload=list(posts)
+        scan.reload()
+        expect(scan.locator("#wpi-core-auto")).to_be_visible()
+        assert posts==before_reload,"An ordinary reload must not automatically resume a saved scan"
+        assert not errors,errors
+        scan.close()
     browser.close()
-print("PASS: persistent document/chrome, native GET filters, exact submitter POST, single mutation, history without POST replay, failure fallback.")
+print("PASS: persistent document/chrome, native GET filters, exact submitter POST, single mutation, history without POST replay, failure fallback, real active Core scanner mount and explicit continuation.")
