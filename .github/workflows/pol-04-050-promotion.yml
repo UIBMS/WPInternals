@@ -21,12 +21,14 @@ jobs:
         run: |
           set -euo pipefail
           source_commit=b34ac656addfe60b56ff923a524cac1eae756573
+          validated_commit=94a1816c114998df19f3ad4d546d1ba189f34a72
           tree=b76e1d36b583f8c99942ef2b73fee645053a2ff0
+          test "$(git rev-parse "$validated_commit:wp-internals")" = "$tree"
           test "$(git rev-parse "$source_commit:wp-internals")" = "$tree"
           test "$(git rev-parse HEAD:wp-internals)" = "$tree"
           test "$(bash scripts/version.sh)" = "0.0.50"
           for test_file in tests/navigation.php tests/render-dashboard.php tests/review-header.py tests/review-navigation.py tests/review-php-performance.py tests/review.py; do
-            test "$(git rev-parse "HEAD:$test_file")" = "$(git rev-parse "$source_commit:$test_file")"
+            test "$(git rev-parse "HEAD:$test_file")" = "$(git rev-parse "$validated_commit:$test_file")"
           done
           mkdir -p dist
           git archive --format=zip --output=dist/wp-internals-0.0.50.zip "$source_commit" wp-internals
