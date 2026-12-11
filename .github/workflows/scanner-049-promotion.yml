@@ -25,6 +25,9 @@ jobs:
           test "$(git rev-parse "$source_commit:wp-internals")" = "$tree"
           test "$(git rev-parse HEAD:wp-internals)" = "$tree"
           test "$(bash scripts/version.sh)" = "0.0.49"
+          for test_file in tests/navigation.php tests/review-navigation.py; do
+            test "$(git rev-parse "HEAD:$test_file")" = "$(git rev-parse "$source_commit:$test_file")"
+          done
           mkdir -p dist
           git archive --format=zip --output=dist/wp-internals-0.0.49.zip "$source_commit" wp-internals
           unzip -tq dist/wp-internals-0.0.49.zip
