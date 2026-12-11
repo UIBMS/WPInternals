@@ -126,11 +126,12 @@ with sync_playwright() as pw:
         database.wait_for(state="visible",timeout=5000)
         database.click(trial=True,timeout=5000)
         database.focus()
-        assert database.evaluate("(e)=>e===document.activeElement")
+        assert database.evaluate("(e)=>e===document.activeElement"),(engine,"native keyboard link focus",database.get_attribute("tabindex"))
         tab.keyboard.press("Enter")
         tab.wait_for_url("**wpi_view=database")
         assert "wpi_view=database" in tab.url
         tab.close();browser.close()
+        print(f"PASS: {engine} native navigation and no-JS keyboard activation.",flush=True)
 print(f"PASS: {count} header layouts across Chromium, Firefox and WebKit; nested narrow geometry, menu keyboard behavior, async active label/history, native no-JS links.")
 
 # Real overview markup in three coverage states; no requests initiated by Overview.

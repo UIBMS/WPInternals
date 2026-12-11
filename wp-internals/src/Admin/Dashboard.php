@@ -346,12 +346,12 @@ final class Dashboard
                         <nav class="wpi-nav" aria-label="<?php esc_html_e('WP Internals sections', 'wp-internals'); ?>">
                             <?php foreach ($navigationGroups as $parent=>$children) : ?>
                                 <div class="wpi-nav-group" data-wpi-nav-group="<?php echo esc_html($parent); ?>">
-                                    <a class="wpi-nav-parent" data-wpi-nav-key="<?php echo esc_html($parent); ?>" href="<?php echo self::link($parent); ?>"<?php if($parent===$active)echo ' aria-current="page"'; ?>><?php self::icon($parent); ?><span><?php echo esc_html($navigation[$parent]); ?></span></a>
+                                    <a class="wpi-nav-parent" tabindex="0" data-wpi-nav-key="<?php echo esc_html($parent); ?>" href="<?php echo self::link($parent); ?>"<?php if($parent===$active)echo ' aria-current="page"'; ?>><?php self::icon($parent); ?><span><?php echo esc_html($navigation[$parent]); ?></span></a>
                                     <?php if($children): ?><details class="wpi-nav-dropdown">
                                         <summary aria-label="<?php echo esc_html(sprintf(__('Sections under %s','wp-internals'),$navigation[$parent])); ?>"><svg class="wpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></summary>
                                         <div class="wpi-nav-group-links">
                                             <?php foreach($children as $key): $alias=$parent==='health'&&$key==='findings'; ?>
-                                                <a data-wpi-nav-key="<?php echo esc_html($alias?'health-findings':$key); ?>" href="<?php echo self::link($key); ?>"<?php if(!$alias&&$key===$active)echo ' aria-current="page"'; ?>><?php self::icon($key); ?><span><?php echo esc_html($navigation[$key]); ?></span></a>
+                                                <a tabindex="0" data-wpi-nav-key="<?php echo esc_html($alias?'health-findings':$key); ?>" href="<?php echo self::link($key); ?>"<?php if(!$alias&&$key===$active)echo ' aria-current="page"'; ?>><?php self::icon($key); ?><span><?php echo esc_html($navigation[$key]); ?></span></a>
                                             <?php endforeach; ?>
                                         </div>
                                     </details><?php endif; ?>
