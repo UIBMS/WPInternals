@@ -1,0 +1,19 @@
+name: POL-04 isolated WebKit focus probe
+on:
+  push:
+    branches: ['qa/pol04-webkit-focus']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/probe"
+          "$RUNNER_TEMP/probe/bin/pip" install --timeout 30 --retries 2 playwright==1.57.0
+          "$RUNNER_TEMP/probe/bin/python" -m playwright install --with-deps webkit
+          "$RUNNER_TEMP/probe/bin/python" tests/probe-webkit-focus.py
