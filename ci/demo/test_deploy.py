@@ -184,6 +184,21 @@ class Contract(unittest.TestCase):
         with self.assertRaisesRegex(AutomationPreservationStop,"preferences changed"):
             client.verify_monitoring_preferences("0.0.48")
 
+        # Upgrading an existing 0.0.48 installation must preserve its actual
+        # saved rate, including enabled collection. Do not resubmit settings.
+        current.update(version="0.0.48",rate=5,php_seconds=13)
+        existing=Client()
+        existing.request=read
+        existing.verify_monitoring_preferences("0.0.48",capture_existing=True)
+        current["version"]="0.0.49"
+        existing.verify_monitoring_preferences("0.0.49")
+        current["rate"]=0
+        with self.assertRaisesRegex(AutomationPreservationStop,"Passive PHP collection preference changed"):
+            existing.verify_monitoring_preferences("0.0.49")
+        current["rate"]=5
+        current["version"]="0.0.48"
+        existing.verify_monitoring_preferences("0.0.48")
+
     def test_preserving_active_plugin_never_reactivates(self):
         client=Client()
         client.automation_baseline=((),False,"warning",True,())
