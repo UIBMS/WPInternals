@@ -81,7 +81,7 @@ final class Automation
                 <?php endforeach; ?>
             </nav>
             <?php if(in_array($outcome,array('saved','busy','restricted'),true)): ?>
-            <div class="wpi-notice" role="status"><p><?php self::e(self::t(array('saved'=>'Configuration saved. Review the current event and result status.',
+            <div class="wpi-notice" role="status"<?php if($outcome==='saved')echo ' data-wpi-success'; ?>><p><?php self::e(self::t(array('saved'=>'Configuration saved. Review the current event and result status.',
                 'busy'=>'Another automation operation is active. No change was confirmed.',
                 'restricted'=>'The operation was not confirmed. Review permissions, stored state and native scheduling before reconciling.')[$outcome])); ?></p></div>
             <?php endif; ?>

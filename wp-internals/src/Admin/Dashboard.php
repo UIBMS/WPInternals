@@ -308,11 +308,13 @@ final class Dashboard
             'runtime' => array('title' => __('PHP', 'wp-internals'), 'description' => __('Runtime settings, extensions and upgrade guidance.', 'wp-internals'), 'action' => __('Run PHP diagnostics', 'wp-internals'), 'intro' => __('Understand your PHP environment and plan safer software upgrades. No configuration is changed.', 'wp-internals')),
         );
         // UI-024: presentation order only; existing route keys remain unchanged.
-        $navigation = array('overview' => __('Overview', 'wp-internals'), 'site_info' => __('Site information', 'wp-internals'), 'core' => $modules['core']['title'], 'components' => __('Themes & Plugins','wp-internals'), 'database' => $modules['database']['title'], 'runtime' => $modules['runtime']['title'], 'infrastructure' => __('Infrastructure', 'wp-internals'), 'health' => __('Site Health', 'wp-internals'), 'findings' => __('Findings', 'wp-internals'), 'settings' => __('Settings', 'wp-internals'));
+        $navigation = array('overview' => __('Overview', 'wp-internals'), 'site_info' => __('Site Information', 'wp-internals'), 'core' => $modules['core']['title'], 'components' => __('Plugins & Themes','wp-internals'), 'database' => $modules['database']['title'], 'runtime' => $modules['runtime']['title'], 'infrastructure' => __('Infrastructure', 'wp-internals'), 'health' => __('Site Health', 'wp-internals'), 'findings' => __('Findings', 'wp-internals'), 'settings' => __('Settings', 'wp-internals'));
         $navigationGroups = array(
-            array(__('General','wp-internals'),array('overview','site_info')),
-            array(__('Diagnostics','wp-internals'),array('core','components','database','runtime','infrastructure','health')),
-            array(__('Management','wp-internals'),array('findings','settings'))
+            'overview'=>array('site_info','findings'),
+            'core'=>array('components'),
+            'infrastructure'=>array('runtime','database'),
+            'health'=>array('findings'),
+            'settings'=>array()
         );
         $requested = $_GET['wpi_view'] ?? 'overview';
         // Compatibility alias for existing bookmarks and earlier mail links.
@@ -342,21 +344,24 @@ final class Dashboard
                     <details class="wpi-header-menu" data-wpi-header-menu>
                         <summary class="wpi-header-menu-summary"><span class="wpi-nav-current"><?php echo esc_html($navigation[$active]); ?></span><span class="wpi-menu-label"><?php esc_html_e('Sections','wp-internals'); ?></span><span class="wpi-menu-icon" aria-hidden="true"><span></span><span></span></span></summary>
                         <nav class="wpi-nav" aria-label="<?php esc_html_e('WP Internals sections', 'wp-internals'); ?>">
-                            <?php foreach ($navigationGroups as $group) : ?>
-                                <div class="wpi-nav-group">
-                                    <p class="wpi-nav-group-label"><?php echo esc_html($group[0]); ?></p>
-                                    <div class="wpi-nav-group-links">
-                                        <?php foreach ($group[1] as $key) : ?>
-                                            <a href="<?php echo self::link($key); ?>"<?php if ($key === $active) echo ' aria-current="page"'; ?>><?php self::icon($key); ?><span><?php echo esc_html($navigation[$key]); ?></span></a>
-                                        <?php endforeach; ?>
-                                    </div>
+                            <?php foreach ($navigationGroups as $parent=>$children) : ?>
+                                <div class="wpi-nav-group" data-wpi-nav-group="<?php echo esc_html($parent); ?>">
+                                    <a class="wpi-nav-parent" tabindex="0" data-wpi-nav-key="<?php echo esc_html($parent); ?>" href="<?php echo self::link($parent); ?>"<?php if($parent===$active)echo ' aria-current="page"'; ?>><?php self::icon($parent); ?><span><?php echo esc_html($navigation[$parent]); ?></span></a>
+                                    <?php if($children): ?><details class="wpi-nav-dropdown">
+                                        <summary aria-label="<?php echo esc_html(sprintf(__('Sections under %s','wp-internals'),$navigation[$parent])); ?>"><svg class="wpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></summary>
+                                        <div class="wpi-nav-group-links">
+                                            <?php foreach($children as $key): $alias=$parent==='health'&&$key==='findings'; ?>
+                                                <a tabindex="0" data-wpi-nav-key="<?php echo esc_html($alias?'health-findings':$key); ?>" href="<?php echo self::link($key); ?>"<?php if(!$alias&&$key===$active)echo ' aria-current="page"'; ?>><?php self::icon($key); ?><span><?php echo esc_html($navigation[$key]); ?></span></a>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    </details><?php endif; ?>
                                 </div>
                             <?php endforeach; ?>
                         </nav>
                     </details>
                 </header>
                 <?php if ($storage === 'restricted') : ?><div class="wpi-notice" role="status"><?php self::icon('warning'); ?><p><?php esc_html_e('Diagnostic storage is unavailable or restricted. Missing data is not a healthy result.', 'wp-internals'); ?></p></div><?php endif; ?>
-                <?php $outcome = $_GET['wpi_run'] ?? ''; if ($outcome === 'saved') : ?><div class="wpi-notice" role="status"><?php self::icon('check'); ?><p><?php esc_html_e('Diagnostic results saved. Review the session progress and latest available records below.', 'wp-internals'); ?></p></div>
+                <?php $outcome = $_GET['wpi_run'] ?? ''; if ($outcome === 'saved') : ?><div class="wpi-notice" role="status" data-wpi-success><?php self::icon('check'); ?><p><?php esc_html_e('Diagnostic results saved. Review the session progress and latest available records below.', 'wp-internals'); ?></p></div>
                 <?php elseif ($outcome === 'busy') : ?><div class="wpi-notice" role="status"><?php self::icon('clock'); ?><p><?php esc_html_e('A diagnostic request or saved scan is already active. Resume the saved scan or retry after the request finishes.', 'wp-internals'); ?></p></div>
                 <?php elseif ($outcome === 'restricted') : ?><div class="wpi-notice" role="status"><?php self::icon('warning'); ?><p><?php
                     $reasons=array('session_changed'=>__('The saved scan changed. Refresh before continuing.','wp-internals'),'no_progress'=>__('The scanner made no progress in this step. Saved evidence is retained; retry once or review host limits.','wp-internals'),'working_state_missing'=>__('Required working data is missing. Earlier reports remain intact.','wp-internals'),'capability'=>__('Required diagnostic permissions are unavailable.','wp-internals'));
@@ -379,17 +384,9 @@ final class Dashboard
                             <?php endif; ?>
                         </aside>
                     </section>
-                    <section aria-labelledby="wpi-areas-heading" class="wpi-section"><header class="wpi-section-head"><div><h2 id="wpi-areas-heading"><?php esc_html_e('Explore your site', 'wp-internals'); ?></h2><p class="wpi-muted"><?php esc_html_e('Choose an area to see its checks and results.', 'wp-internals'); ?></p></div></header>
-                        <div class="wpi-module-grid">
-                            <?php foreach ($modules as $key => $module) : ?><article class="panel wpi-module"><div class="wpi-module-top"><span class="wpi-module-icon"><?php self::icon($key); ?></span><span class="wpi-small-label"><?php echo esc_html($groups[$key] ? sprintf(__('%d recent checks', 'wp-internals'), count($groups[$key])) : ($storage === 'uninitialized' ? __('Not checked yet', 'wp-internals') : __('No recent records', 'wp-internals'))); ?></span></div><h3><?php echo esc_html($module['title']); ?></h3><p><?php echo esc_html($module['description']); ?></p><a class="wpi-module-link" href="<?php echo self::link($key); ?>"><?php echo esc_html(sprintf(__('Explore %s', 'wp-internals'), $module['title'])); ?><?php self::icon('arrow'); ?></a></article><?php endforeach; ?>
-                        </div>
-                    </section>
-                    <section class="wpi-module-grid" aria-label="<?php esc_html_e('Native WordPress information','wp-internals'); ?>">
-                        <article class="panel wpi-module"><div class="wpi-module-top"><span class="wpi-module-icon"><?php self::icon('health'); ?></span><span class="wpi-small-label"><?php echo esc_html(sprintf(__('%d recent checks','wp-internals'),count($groups['health']))); ?></span></div><h3><?php esc_html_e('Site Health','wp-internals'); ?></h3><p><?php esc_html_e('Verify REST API, loopback and other native WordPress checks.','wp-internals'); ?></p><a class="wpi-module-link" href="<?php echo self::link('health'); ?>"><?php esc_html_e('Explore Site Health','wp-internals'); ?><?php self::icon('arrow'); ?></a></article>
-                        <article class="panel wpi-module"><div class="wpi-module-top"><span class="wpi-module-icon"><?php self::icon('site_info'); ?></span></div><h3><?php esc_html_e('Site information','wp-internals'); ?></h3><p><?php esc_html_e('Review native WordPress, server, database, themes, plugins and media information.','wp-internals'); ?></p><a class="wpi-module-link" href="<?php echo self::link('site_info'); ?>"><?php esc_html_e('View site information','wp-internals'); ?><?php self::icon('arrow'); ?></a></article>
-                        <article class="panel wpi-module"><div class="wpi-module-top"><span class="wpi-module-icon"><?php self::icon('infrastructure'); ?></span></div><h3><?php esc_html_e('Infrastructure','wp-internals'); ?></h3><p><?php esc_html_e('Observe permitted hosting resource measurements and existing cache services.','wp-internals'); ?></p><a class="wpi-module-link" href="<?php echo self::link('infrastructure'); ?>"><?php esc_html_e('View infrastructure','wp-internals'); ?><?php self::icon('arrow'); ?></a></article>
-                    </section>
-                    <section class="panel wpi-environment" aria-labelledby="wpi-environment-heading"><header class="wpi-section-head"><div><h2 id="wpi-environment-heading"><?php esc_html_e('Your environment', 'wp-internals'); ?></h2><p class="wpi-muted"><?php esc_html_e('Reported software versions, not compatibility assessments.', 'wp-internals'); ?></p></div></header><dl class="wpi-environment-grid"><div><dt><?php esc_html_e('WordPress', 'wp-internals'); ?></dt><dd><?php echo esc_html(get_bloginfo('version')); ?></dd></div><div><dt><?php esc_html_e('PHP', 'wp-internals'); ?></dt><dd><?php echo esc_html(PHP_VERSION); ?></dd></div><div><dt><?php esc_html_e('Latest finding', 'wp-internals'); ?></dt><dd class="wpi-last"><?php echo esc_html($last); ?></dd></div></dl></section>
+                    <?php require_once __DIR__.'/Overview.php';
+                    Overview::render($latest,$groups,$last,Overview::phpReport(),
+                        static function($key){self::icon($key);},static function($key){return self::link($key);}); ?>
                 <?php elseif ($active === 'components') : require_once __DIR__ . '/Components.php'; Components::render(); ?>
                 <?php elseif ($active === 'site_info') : require_once __DIR__ . '/SiteInformation.php'; SiteInformation::render(); ?>
                 <?php elseif ($active === 'infrastructure') : require_once __DIR__ . '/Infrastructure.php'; Infrastructure::render(); ?>

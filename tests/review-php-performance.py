@@ -123,6 +123,7 @@ with sync_playwright() as p:
     page.clock.run_for(2000);assert state["requests"]>count
     page.locator('.wpi-nav a[href*="wpi_view=overview"]').first.click()
     page.wait_for_function("document.querySelector('#wpi-dashboard').dataset.wpiView==='overview'")
+    assert page.locator("[data-overview-opcache]").inner_text()=="98.7%"
     count=state["requests"];page.clock.run_for(5000);assert state["requests"]==count
     page.close();browser.close()
     print("PASS: automatic display timer, counter identity reset, hidden-tab resume and navigation disposal; no start/stop controls or artificial sampling.")

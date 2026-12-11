@@ -35,7 +35,7 @@ final class ComponentActions
     {
         $state=$_GET['wpi_work_result']??'';
         if(is_string($state)&&in_array($state,array('saved','requested','restricted','failed','busy','cached','unreachable','rate_limited'),true)){
-            ?><p role="status" class="wpi-notice"><?php self::e(self::status($state)); ?>.</p><?php
+            ?><p role="status" class="wpi-notice"<?php if($state==='saved'&&($_GET['wpi_category']??'')!=='components.vulnerabilities')echo ' data-wpi-success'; ?>><?php self::e(self::status($state)); ?>.</p><?php
         }
     }
     public static function context(string $id,?array $report): ?array
