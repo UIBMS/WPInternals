@@ -124,7 +124,11 @@ with sync_playwright() as pw:
         assert inner.locator("..").get_attribute("open") is not None
         database=tab.locator(".wpi-nav a").filter(has_text="Database")
         database.wait_for(state="visible",timeout=5000)
-        database.click(trial=True,timeout=5000)
+        # Keep the native keyboard-only test independent from pointer trial
+        # clicks. In WebKit a trial click scrolls/changes the focus context;
+        # the same link is focusable before that simulated pointer interaction.
+        # Pointer hit testing is separately required for every submenu link
+        # in assert_header() across all three engines and all widths.
         database.focus()
         assert database.evaluate("(e)=>e===document.activeElement"),(engine,"native keyboard link focus",database.get_attribute("tabindex"))
         tab.keyboard.press("Enter")
