@@ -33,7 +33,7 @@ final class Overview
     {
         $last='';
         foreach($records as $r)if(is_string($r['measured_at']??null)&&$r['measured_at']>$last)$last=$r['measured_at'];
-        return $last!==''?$last.' UTC':self::t('No recorded observations');
+        return $last!==''?self::t('Latest group record:').' '.$last.' UTC':self::t('No recorded observations');
     }
     private static function meta(string $text): void
     { ?><p class="wpi-overview-note"><?php self::e($text); ?></p><?php }
@@ -171,7 +171,7 @@ final class Overview
         self::bar('Core tables with reported size',$sized,$expected,'information',$sized!==null&&$expected!==null?self::format($sized).' / '.self::format($expected):self::t('Not measured'));
         ?><dl class="wpi-overview-facts"><?php self::fact('Sampled autoload payload',self::bytes(self::value($options,'autoload_bytes')));self::fact('Sampled option rows',self::format(self::value($options,'sampled_rows'))); ?></dl>
         <?php self::meta(self::t('Core-table data + indexes only; not total database size or hosting quota.'));self::meta(self::stamp($groups['database'])); ?></a>
-        <?php self::cardStart('runtime','PHP',$icon,$link,$hostAllowed?' data-overview-native="1"':'');
+        <?php self::cardStart('runtime','PHP',$icon,$link,$hostAllowed?' data-overview-native="1" data-overview-unavailable="'.esc_html(self::t('Not available')).'" data-overview-cache-scope="'.esc_html(self::t('Shared cache instance')).'"':'');
         $s=self::series($php);
         ?><div class="wpi-overview-primary"><span><?php self::e(self::t('Average observed request execution')); ?></span><strong><?php self::e($s['duration']===null?self::t('Not measured'):self::format($s['duration'],1).' ms'); ?></strong></div>
         <?php self::trend($s); ?>

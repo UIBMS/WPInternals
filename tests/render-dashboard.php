@@ -83,6 +83,17 @@ if($mode==='sample') {
  add_record('runtime.wordpress','information','runtime_wordpress_versions',array('wp_major'=>7,'wp_minor'=>1,'wp_patch'=>5,'php_version_id'=>80428,'reference_date'=>20261203));
  add_record('runtime.database_advisor','information','runtime_mariadb_maintained',array('major'=>10,'minor'=>11,'patch'=>20,'mariadb_reported'=>true,'reference_date'=>20261203,'community_end'=>20280216));
 }
+// Overview-only retained synthetic observations; no change to diagnostic workspace fixtures.
+if($_GET['wpi_view']==='overview'&&$mode==='sample'){
+    add_record('core.audit_version','information','core_audit_update_none_reported',array('fresh_version_response'=>true,'available_core_updates'=>0));
+    add_record('core.audit_integrity','warning','core_audit_integrity_attention',array('matched'=>3199,'mismatched'=>1));
+    add_record('core.audit_vulnerabilities','not_verified','core_audit_vulnerability_unavailable',array());
+    add_record('database.tables','not_verified','database_tables_partial',array('expected_tables'=>10,'tables_with_size'=>8,'estimated_data_index_bytes'=>8388608));
+    add_record('components.plugins','information','components_observed',array('observed_components'=>8,'active_components'=>5,'inactive_components'=>3,'network_active_components'=>0,'inventory_complete'=>true));
+    add_record('components.themes','information','components_observed',array('observed_components'=>2,'active_components'=>1,'inactive_components'=>1,'inventory_complete'=>true));
+    add_record('components.updates','not_verified','components_partial',array('observed_components'=>10,'updates_reported'=>0,'updates_unknown'=>2));
+}
+if(in_array(($argv[3]??''),array('notice-saved','notice-busy','notice-restricted'),true))$_GET['wpi_run']=substr($argv[3],7);
 $auditState=array();
 if(($argv[3]??'')==='core_polish'){
     $_GET['wpi_category']='core.audit_urls';$_GET['wpi_detail']='integrity';
