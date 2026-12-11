@@ -1,0 +1,52 @@
+name: Scanner v0.0.49 pinned promotion review
+on:
+  push:
+    branches: ['demo/scanner-049']
+permissions:
+  contents: read
+concurrency:
+  group: scanner-049-promotion
+  cancel-in-progress: true
+jobs:
+  review:
+    if: github.repository == 'UIBMS/WPInternals' && github.ref == 'refs/heads/demo/scanner-049'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Review exact product tree and deterministic ZIP
+        run: |
+          set -euo pipefail
+          source_commit=16aa1f1606b103a506d6aa824ceeafddbbda50d0
+          tree=4ca63faabfda384c44dcb66f7cb140324199f16f
+          test "$(git rev-parse "$source_commit:wp-internals")" = "$tree"
+          test "$(git rev-parse HEAD:wp-internals)" = "$tree"
+          test "$(bash scripts/version.sh)" = "0.0.49"
+          for test_file in tests/navigation.php tests/review-navigation.py; do
+            test "$(git rev-parse "HEAD:$test_file")" = "$(git rev-parse "$source_commit:$test_file")"
+          done
+          mkdir -p dist
+          git archive --format=zip --output=dist/wp-internals-0.0.49.zip "$source_commit" wp-internals
+          unzip -tq dist/wp-internals-0.0.49.zip
+          python3 ci/consumer/verify-package.py dist/wp-internals-0.0.49.zip
+          python3 ci/demo/verify-preview.py dist/wp-internals-0.0.49.zip
+          echo "PRODUCT_TREE=$tree"
+          sha256sum dist/wp-internals-0.0.49.zip
+          for recovery in ci/demo/prepare-recovery-*.py; do python3 "$recovery"; done
+          version="$(python3 -c 'import json; print(json.load(open("ci/demo/preview-release.json"))["target"]["version"])')"
+          if [[ "$version" == 0.0.49 ]]; then
+              python3 -c 'import json,sys; r=json.load(open("ci/demo/preview-release.json")); assert r["target"]["source_commit"]==sys.argv[1] and r["target"]["plugin_tree"]==sys.argv[2] and "0.0.48" in r["recovery"]' "$source_commit" "$tree"
+              python3 ci/demo/verify-release.py dist/wp-internals-0.0.49.zip
+          else
+              echo 'PREFLIGHT ONLY: exact tree and archive digest; no promotion until pinned manifest passes.'
+          fi
+      - name: Isolated product and deployment contracts
+        run: |
+          set -euo pipefail
+          php tests/navigation.php
+          php tests/core-filesystem.php
+          python3 -m unittest discover -s ci/demo -p 'test_*.py'
+          python3 -m py_compile ci/demo/deploy.py
