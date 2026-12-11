@@ -15,10 +15,29 @@ function wp_get_upload_dir(){return array('baseurl'=>'https://example.invalid/wp
 function get_theme_root(){return '/var/www/example/wp-content/themes';}
 function get_stylesheet_directory(){return '/var/www/example/wp-content/themes/example';}
 function wp_using_ext_object_cache(){return true;}
+if(($argv[1]??'')==='overview'&&($argv[3]??'')==='overview-sampled'){
+    define('ARRAY_A','ARRAY_A');
+    function wp_load_alloptions(){return array('uibms_wpi_php_passive_rate'=>'5');}
+    function get_option($key,$default=false){return $key==='uibms_wpi_php_passive_schema'?'1':$default;}
+}
 class PreviewDatabase {
+ public $prefix='wp_',$last_error='';
  public $charset='utf8mb4',$collate='utf8mb4_unicode_ci',$dbuser='PRIVATE_USERNAME';
  public function suppress_errors($v){return false;}
- public function get_results($sql,$mode){return array(array('Variable_name'=>'max_connections','Value'=>'150'),array('Variable_name'=>'innodb_buffer_pool_size','Value'=>'268435456'),array('Variable_name'=>'slow_query_log','Value'=>'OFF'),array('Variable_name'=>'max_allowed_packet','Value'=>'67108864'));}
+ public function get_results($sql,$mode){
+ if(($GLOBALS['argv'][3]??'')==='overview-sampled'){
+    if(strpos($sql,'SELECT ')!==0||substr($sql,-8)!=='LIMIT 92')throw new RuntimeException('Unexpected overview query');
+    $b=intdiv(time(),300);$rows=array();
+    foreach(array(array(0,$b-2,3,100000),array(1,$b-2,1,300000),array(0,$b,2,0)) as $v){
+        list($lane,$bucket,$n,$duration)=$v;
+        $r=array('lane'=>$lane,'slot'=>$bucket%12,'bucket'=>$bucket,'n'=>$n,'last_at'=>$bucket*300,'limit_last'=>268435456);
+        foreach(array('duration'=>$duration,'memory'=>25165824,'peak'=>33554432) as $m=>$value)
+            foreach(array('sum'=>$value*$n,'min'=>$value,'max'=>$value,'last'=>$value) as $k=>$val)$r[$m.'_'.$k]=$val;
+        $rows[]=$r;
+    }
+    return $rows;
+ }
+ return array(array('Variable_name'=>'max_connections','Value'=>'150'),array('Variable_name'=>'innodb_buffer_pool_size','Value'=>'268435456'),array('Variable_name'=>'slow_query_log','Value'=>'OFF'),array('Variable_name'=>'max_allowed_packet','Value'=>'67108864'));}
 }
 $wpdb=new PreviewDatabase();
 function get_plugins(){return array('example/plugin.php'=>array('Name'=>'Example plugin','Description'=>'Adds example content management tools.','PluginURI'=>'https://example.com/product/'));}
