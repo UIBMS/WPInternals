@@ -101,6 +101,50 @@
         load(key).then(()=>{if(generation===mountGeneration&&moduleKey()===key)dispose=registry.get(key)();})
             .catch(()=>{if(generation===mountGeneration)message('Interactive controls could not load.',committed);});
     }
+    // Carry only the last already-observed scoped readings across the admin
+    // document's AJAX navigation. No storage, background collection or history.
+    let infrastructureSnapshot=null,runtimeSnapshot=null;
+    const validTime=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC$/.test(v);
+    function rememberInfrastructure(){
+        if(root.dataset.wpiView!=='infrastructure')return;
+        if(!root.querySelector('#wpi-infra-refresh')){infrastructureSnapshot=null;return;}
+        const next={};
+        for(const key of ['cpu','memory','swap','filesystem-capacity']){
+            const node=root.querySelector('[data-infra-gauge="'+key+'"][data-wpi-overview-time]');
+            if(!node||!validTime(node.dataset.wpiOverviewTime))continue;
+            const raw=node.dataset.wpiOverviewPercent,percent=raw!==''?Number(raw):null;
+            next[key]={percent:percent!==null&&Number.isFinite(percent)&&percent>=0?percent:null,
+                label:node.dataset.wpiOverviewLabel||'',scope:node.dataset.wpiOverviewScope||'',time:node.dataset.wpiOverviewTime};
+        }
+        if(Object.keys(next).length)infrastructureSnapshot=next;
+    }
+    function rememberRuntime(value){
+        if(root.dataset.wpiView!=='runtime'||!root.querySelector('#wpi-php-performance[data-php-nonce]')||
+            !value||!Number.isFinite(value.time)||value.time<=0||value.time>253402300799)return;
+        runtimeSnapshot={time:value.time,hits:Number.isFinite(value.op_hits)&&value.op_hits>=0&&value.op_hits<=100?value.op_hits:null};
+    }
+    function paintOverview(){
+        if(root.dataset.wpiView!=='overview')return;
+        const infra=root.querySelector('[data-overview-card="infrastructure"]');
+        if(!infra?.hasAttribute('data-overview-native'))infrastructureSnapshot=null;
+        if(infra&&infrastructureSnapshot){
+            for(const bar of infra.querySelectorAll('[data-overview-resource]')){
+                const value=infrastructureSnapshot[bar.dataset.overviewResource];
+                if(!value)continue;
+                bar.querySelector('[data-overview-value]').textContent=value.label;
+                bar.querySelector('[data-overview-scope]').textContent=value.scope+' · '+value.time;
+                bar.querySelector('.wpi-overview-track i').style.inlineSize=(value.percent===null?0:Math.min(100,value.percent))+'%';
+                bar.dataset.tone=value.percent===null?'neutral':value.percent>=80?'attention':'information';
+            }
+        }
+        const php=root.querySelector('[data-overview-card="runtime"]');
+        if(!php?.hasAttribute('data-overview-native'))runtimeSnapshot=null;
+        if(php&&runtimeSnapshot){
+            if(runtimeSnapshot.hits!==null)php.querySelector('[data-overview-opcache]').textContent=new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(runtimeSnapshot.hits)+'%';
+            else php.querySelector('[data-overview-opcache]').textContent=php.dataset.overviewUnavailable||'Not available';
+            php.querySelector('[data-overview-opcache-scope]').textContent=(php.dataset.overviewCacheScope||'Shared cache instance')+' · '+new Date(runtimeSnapshot.time*1000).toISOString().slice(0,19).replace('T',' ')+' UTC';
+        }
+    }
     function commit(doc,url,mode){
         const next=doc.querySelector('#wpi-dashboard'),newView=next.dataset.wpiView;
         const oldView=root.dataset.wpiView,scroll=window.scrollY,active=document.activeElement;
@@ -109,14 +153,22 @@
         const sameSection=oldView===newView&&['wpi_category','wpi_settings_category','wpi_tab'].every(k=>url.searchParams.get(k)===committed.searchParams.get(k));
         const openDetails=new Set(sameSection?[...root.querySelectorAll('details[open]')].map(e=>e.id||e.querySelector(':scope > summary')?.getAttribute('aria-label')).filter(Boolean):[]);
         const children=[...next.children].filter(e=>!e.matches('.wpi-header,.wpi-footer')).map(e=>document.importNode(e,true));
-        const activeNav=next.querySelector('.wpi-nav a[aria-current="page"]')?.getAttribute('href');
+        const activeLink=next.querySelector('.wpi-header .wpi-nav a[aria-current="page"]');
+        const activeNav=activeLink?.getAttribute('href'),activeKey=activeLink?.dataset.wpiNavKey;
         if(!activeNav)throw Error('navigation state');
+        rememberInfrastructure();
+        if(oldView==='runtime'&&!root.querySelector('#wpi-php-performance[data-php-nonce]:not([data-php-nonce=""])'))runtimeSnapshot=null;
         unmount();
         for(const child of [...root.children])if(child!==header&&child!==footer&&child!==status)child.remove();
         footer.before(...children);
         for(const e of root.querySelectorAll('details'))if(openDetails.has(e.id||e.querySelector(':scope > summary')?.getAttribute('aria-label')))e.open=true;
         root.dataset.wpiView=newView;root.dataset.wpiNavNonce=next.dataset.wpiNavNonce;
-        for(const a of header.querySelectorAll('.wpi-nav a')){if(a.getAttribute('href')===activeNav)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
+        let matched=false;
+        for(const a of header.querySelectorAll('.wpi-nav a')){
+            const current=!matched&&(activeKey?a.dataset.wpiNavKey===activeKey:a.getAttribute('href')===activeNav);
+            if(current){a.setAttribute('aria-current','page');matched=true;}else a.removeAttribute('aria-current');
+        }
+        paintOverview();
         if(mode==='push'&&url.href!==location.href)history.pushState(null,'',url.href);
         if(mode==='replace'&&url.href!==location.href)history.replaceState(null,'',url.href);
         committed=new URL(location.href);
@@ -228,7 +280,7 @@
         if(write){queuedPop=u;return;}
         navigate(u,'pop');
     });
-    window.wpiNavigation={register:(key,factory)=>{if(Object.prototype.hasOwnProperty.call(files,key)&&typeof factory==='function')registry.set(key,factory);},read,leaving:()=>moving,
+    window.wpiNavigation={register:(key,factory)=>{if(Object.prototype.hasOwnProperty.call(files,key)&&typeof factory==='function')registry.set(key,factory);},read,rememberRuntime,leaving:()=>moving,
         refresh:()=>{if(!write&&!readController)return navigate(location.href,'replace');return Promise.resolve(false);}};
     // Static conditional scripts execute before DOMContentLoaded. A direct
     // fixture/native page without this layer still runs its original controller.
@@ -236,45 +288,80 @@
 })();
 
 
-/* UI-024: presentation only. The existing navigation controller owns
- * requests/history; the native disclosure stays usable without JavaScript. */
+/* POL-04: split parent links / native dropdown disclosures. No additional
+ * navigation requests; keyboard and no-JS native links remain available. */
 (function(){
     'use strict';
     function init(){
         const menu=document.querySelector('#wpi-dashboard [data-wpi-header-menu]');
         if(!menu)return;
-        const header=menu.closest('.wpi-header'),summary=menu.querySelector('summary'),nav=menu.querySelector('.wpi-nav');
+        const header=menu.closest('.wpi-header'),summary=menu.querySelector(':scope > summary'),nav=menu.querySelector(':scope > .wpi-nav');
         if(!header||!summary||!nav)return;
-        const current=summary.querySelector('.wpi-nav-current');
+        const current=summary.querySelector('.wpi-nav-current'),dropdowns=[...nav.querySelectorAll('.wpi-nav-dropdown')];
         if(!current)return;
-        let wide=false;
-        function close(){
+        let wide=null;
+        function closeDropdown(d,restore){
+            if(!d.open)return;
+            const focused=d.contains(document.activeElement);
+            d.open=false;
+            if(restore&&focused)d.querySelector(':scope > summary')?.focus({preventScroll:true});
+        }
+        function closeAll(restore){for(const d of dropdowns)closeDropdown(d,restore);}
+        function closeMenu(){
             if(!menu.open)return;
             const focus=nav.contains(document.activeElement);
-            menu.open=false;
+            closeAll(false);menu.open=false;
             if(focus)summary.focus({preventScroll:true});
         }
         function fit(){
             const style=getComputedStyle(header),font=parseFloat(getComputedStyle(document.documentElement).fontSize)||16;
             const available=header.clientWidth-parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd);
             const next=available>=62*font;
-            if(next===wide&&header.hasAttribute('data-wpi-wide'))return;
+            if(next===wide)return;
             wide=next;header.dataset.wpiWide=next?'1':'0';
+            closeAll(true);
             if(wide)menu.open=true;
-            else close();
+            else closeMenu();
         }
         function sync(){
-            const active=nav.querySelector('a[aria-current="page"] span');
-            if(active)current.textContent=active.textContent;
-            if(!wide)close();
+            const active=nav.querySelector('a[aria-current="page"]');
+            if(active)current.textContent=active.querySelector('span')?.textContent||active.textContent;
+            for(const group of nav.querySelectorAll('.wpi-nav-group'))group.toggleAttribute('data-wpi-group-active',!!group.querySelector('a[aria-current="page"]'));
+            if(wide)closeAll(true);else closeMenu();
         }
-        fit();
+        fit();sync();
         if(window.ResizeObserver)new ResizeObserver(fit).observe(header);
         else window.addEventListener('resize',fit,{passive:true});
         if(window.MutationObserver)new MutationObserver(sync).observe(nav,{subtree:true,attributes:true,attributeFilter:['aria-current']});
+        for(const d of dropdowns)d.addEventListener('toggle',()=>{if(d.open)for(const other of dropdowns)if(other!==d)closeDropdown(other,false);});
         menu.addEventListener('keydown',event=>{
-            if(event.key==='Escape'&&!wide&&menu.open){event.preventDefault();close();summary.focus({preventScroll:true});}
+            if(event.key!=='Escape')return;
+            const opened=event.target.closest('.wpi-nav-dropdown[open]')||dropdowns.find(d=>d.open);
+            if(opened){event.preventDefault();closeDropdown(opened,true);opened.querySelector(':scope > summary')?.focus({preventScroll:true});}
+            else if(!wide&&menu.open){event.preventDefault();closeMenu();summary.focus({preventScroll:true});}
         });
+        document.addEventListener('click',event=>{if(!nav.contains(event.target))closeAll(false);});
+        // Close only after successful async navigation (sync), or native navigation.
+        // On failed requests the current section and its menu remain usable.
     }
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+
+/* Only confirmed, server-marked success messages. Warnings, ongoing progress,
+ * provider coverage and navigation failures are never timed away. */
+(function(){
+    'use strict';
+    const root=document.getElementById('wpi-dashboard');
+    if(!root)return;
+    const seen=new WeakSet();
+    function arm(){
+        for(const notice of root.querySelectorAll('[data-wpi-success]')){
+            if(seen.has(notice))continue;
+            seen.add(notice);
+            if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)setTimeout(()=>{if(notice.isConnected)notice.classList.add('wpi-notice-fading');},4850);
+            setTimeout(()=>{if(notice.isConnected)notice.remove();},5000);
+        }
+    }
+    arm();
+    if(window.MutationObserver)new MutationObserver(arm).observe(root,{childList:true,subtree:true});
 })();

@@ -242,7 +242,7 @@
                 const next=checkedReport(env.data.report),r=checkedRuntime(env.data.runtime,runtimeHistory[runtimeHistory.length-1]);
                 if(own!==generation||!active())return;
                 if(runtime&&r.time<=runtime.time)runtimeHistory=[];
-                report=next;runtime=r;runtimeHistory.push(r);runtimeHistory=runtimeHistory.filter(x=>x.time>=r.time-300).slice(-61);stale=false;render();
+                report=next;runtime=r;window.wpiNavigation?.rememberRuntime?.(r);runtimeHistory.push(r);runtimeHistory=runtimeHistory.filter(x=>x.time>=r.time-300).slice(-61);stale=false;render();
             }catch(_){if(own===generation&&active()){stale=true;render();}}
             finally{
                 clearTimeout(timeout);if(request===controller)request=null;
