@@ -164,6 +164,7 @@ final class DatabaseMaintenanceView
                 <div class="wpi-db-maint-result"><strong><?php self::e(self::label($r['operation']).($r['table']!==''?' · '.$r['table']:'')); ?></strong><small><?php self::e(gmdate('Y-m-d H:i:s',$r['at']).' UTC'); ?></small>
                     <span><?php self::e($r['done'].' / '.$r['requested'].' · '.self::t($r['state']==='started'?'Started; completion not confirmed':ucfirst($r['state']))); ?></span>
                     <progress max="<?php self::e($r['requested']); ?>" value="<?php self::e($r['done']); ?>" aria-label="<?php self::e(self::t('Confirmed targets')); ?>"></progress>
+                    <?php if($r['targets']): ?><details><summary><?php self::e(self::t('Previewed target IDs')); ?></summary><p><?php self::e(implode(', ',$r['targets'])); ?></p><small><?php self::e(self::t('Confirmed targets are the first reported number in this order; an interrupted target may require independent verification.')); ?></small></details><?php endif; ?>
                     <?php if($r['before']!==null): ?><small><?php self::e(self::t('Reported data + index size before/after').': '.number_format($r['before']/1048576,2).' / '.($r['after']===null?'—':number_format($r['after']/1048576,2)).' MiB'); ?></small><?php endif; ?>
                     <?php if($r['corruption']): ?><small><?php self::e(self::t('Engine reported possible corruption. Review host guidance before repair.')); ?></small><?php endif; ?>
                 </div>

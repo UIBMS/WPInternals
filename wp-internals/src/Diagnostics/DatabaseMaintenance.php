@@ -107,6 +107,7 @@ final class DatabaseMaintenance
     }
     private function locked(callable $fn): array
     {
+        if(!self::permitted())throw new \RuntimeException('restricted');
         $old=$this->db->suppress_errors(true);$held=false;
         try{
             if((string)$this->scalar('SELECT GET_LOCK(%s,0)',array($this->lock))!=='1')throw new \RuntimeException('busy');
@@ -155,8 +156,16 @@ final class DatabaseMaintenance
                 'corruption'=>($r['corruption']??false)===true,'before'=>self::id($r['before']??null),'after'=>self::id($r['after']??null),
                 'signature'=>is_string($r['signature']??null)&&preg_match('/\A[a-f0-9]{64}\z/D',$r['signature'])?$r['signature']:'',
                 'user'=>self::id($r['user']??null),'keep'=>self::id($r['keep']??null),
-                'next'=>is_string($r['next']??null)&&preg_match('/\A[0-9]{1,15}:[0-9]{1,15}\z/D',$r['next'])?$r['next']:'');
+                'next'=>is_string($r['next']??null)&&preg_match('/\A[0-9]{1,15}:[0-9]{1,15}\z/D',$r['next'])?$r['next']:'',
+                'targets'=>self::auditTargets($r['targets']??array()));
         }
+        return $out;
+    }
+    private static function auditTargets($targets): array
+    {
+        if(!is_array($targets)||count($targets)>self::BATCH)return array();
+        $out=array();
+        foreach($targets as $id){if(!is_string($id)||!preg_match('/\A[0-9]{1,15}:[0-9]{1,15}\z/D',$id))return array();$out[]=$id;}
         return $out;
     }
     private function record(array $r): void
@@ -481,7 +490,8 @@ final class DatabaseMaintenance
             $this->consume($raw);
             $r=array('token'=>$token,'operation'=>$sel['operation'],'state'=>'started','at'=>time(),'requested'=>count($p['items']),
                 'done'=>0,'table'=>$table?$sel['table']:'','corruption'=>false,'before'=>null,'after'=>null,
-                'user'=>$p['user'],'keep'=>$sel['keep'],'next'=>$p['next'],'signature'=>'');
+                'user'=>$p['user'],'keep'=>$sel['keep'],'next'=>$p['next'],'signature'=>'',
+                'targets'=>$table?array():array_map(static function($item){return $item['id'].':'.$item['second'];},$p['items']));
             $this->record($r);
             try{
                 if($table){$r=array_merge($r,$this->maintenance($sel,$p['items'][0]));}

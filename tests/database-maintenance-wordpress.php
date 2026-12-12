@@ -41,6 +41,10 @@ $wpdb->update($wpdb->posts,array('post_status'=>'draft'),array('ID'=>$trash));cl
 denied(static function()use($w,$p){$w->execute($p['token'],true,true);},'stale');
 maint(actual($wpdb->posts,'ID',$trash),'Changed preview cannot delete');
 $wpdb->update($wpdb->posts,array('post_status'=>'trash'),array('ID'=>$trash));clean_post_cache($trash);
+$p=plan($w,'trash_posts',$trash);
+$expired=$p;$expired['at']=time()-Work::TTL-1;update_option(Work::PLAN,wp_json_encode($expired),false);
+denied(static function()use($w,$p){$w->execute($p['token'],true,true);},'stale');
+maint(actual($wpdb->posts,'ID',$trash),'Expired preview cannot delete');
 $p=plan($w,'trash_posts',$trash);$w->cancel($p['token']);
 denied(static function()use($w,$p){$w->execute($p['token'],true,true);},'stale');
 $p=plan($w,'trash_posts',$trash);runPlan($w,$p,1);
@@ -64,11 +68,11 @@ maint($spam&&$trashed&&$approved,'Comment fixtures');
 $p=plan($w,'spam',$spam);maint(contains($p,$spam)&&!contains($p,$approved),'Spam only');runPlan($w,$p,1);
 $p=plan($w,'trash_comments',$trashed);runPlan($w,$p,1);
 maint(actual($wpdb->comments,'comment_ID',$approved),'Approved comment retained');
-$miss=900000001;
+$miss=900000001;$valid_meta=array();
 foreach(array('orphan_postmeta'=>array('postmeta','post_id',$parent),'orphan_commentmeta'=>array('commentmeta','comment_id',$approved),'orphan_termmeta'=>array('termmeta','term_id',1)) as $op=>$m){
     list($t,$owner,$live)=$m;$table=$wpdb->$t;
     maint($wpdb->insert($table,array($owner=>$miss,'meta_key'=>'PRIVATE_POL06_META','meta_value'=>'secret'))===1,'Orphan meta fixture');$id=(int)$wpdb->insert_id;
-    maint($wpdb->insert($table,array($owner=>$live,'meta_key'=>'PRIVATE_POL06_RETAIN','meta_value'=>'keep'))===1,'Retained meta fixture');$valid=(int)$wpdb->insert_id;
+    maint($wpdb->insert($table,array($owner=>$live,'meta_key'=>'PRIVATE_POL06_RETAIN','meta_value'=>'keep'))===1,'Retained meta fixture');$valid=(int)$wpdb->insert_id;$valid_meta[]=array($table,$valid);
     $p=plan($w,$op,$id);maint(contains($p,$id)&&!contains($p,$valid),'Only missing parent meta');runPlan($w,$p,1);
     maint(!actual($table,'meta_id',$id)&&actual($table,'meta_id',$valid),'Conditional orphan removal');
 }
@@ -101,5 +105,9 @@ try{
 $history=Work::history();maint(count($history)<=20&&count($history)>0&&!strpos(wp_json_encode($history),'PRIVATE_POL06'),'Bounded aggregate audit, no values');
 maint(get_option(Work::PLAN,false)===false,'Consumed preview removed');
 maint(!isset(wp_load_alloptions()[Work::AUDIT])&&!isset(wp_load_alloptions()[Work::PLAN]),'Maintenance records not autoloaded');
+// Restore the disposable fixture's unrelated baseline before the remaining CI suites.
+foreach($valid_meta as $v)$wpdb->delete($v[0],array('meta_id'=>$v[1]));
+wp_delete_comment($approved,true);wp_delete_term((int)$term['term_id'],'category');delete_transient('pol06_future');
+foreach(array($child,$protected,$recent,$published,$parent) as $id)wp_delete_post($id,true);
 delete_option(Work::AUDIT);
 WP_CLI::success('POL-06: all eleven cleanup categories, protected content, stale/cancel/replay/backup, cap, continuation, actual native table actions, repair eligibility and bounded private history.');
