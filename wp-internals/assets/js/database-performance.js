@@ -59,7 +59,7 @@
         function clock(t){return new Date(t*1000).toISOString().slice(11,19);}
         function render(){
             const btn=buttons.find(b=>b.dataset.dbMetric===selected),unit=btn.dataset.unit;
-            const last=history.at(-1),v=last?.values[selected]??null;
+            const last=history[history.length-1],v=last?.values[selected]??null;
             for(const b of buttons){
                 b.setAttribute('aria-pressed',String(b===btn));
                 b.querySelector('[data-db-value]').textContent=fmt(last?.values[b.dataset.dbMetric],b.dataset.unit);
@@ -82,7 +82,7 @@
                 const top=Math.max(unit==='%'?100:0.001,...valid),first=history[0].time,end=Math.max(first+1,last.time);
                 for(let i=0;i<=4;i++){
                     const y=16+i*45;
-                    svg.append(el('line',{x1:80,y1:y,x2:628,y2:y,class:'wpi-db-axis'}),el('text',{x:74,y:y+4,'text-anchor':'end',class:'wpi-db-axis-text'},fmt(top*(1-i/4))));
+                    svg.append(el('line',{x1:80,y1:y,x2:628,y2:y,class:'wpi-db-axis'}),el('text',{x:74,y:y+4,'text-anchor':'end',class:'wpi-db-axis-text'},new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:3}).format(top*(1-i/4))));
                 }
                 let segment=[],lastTime=null;
                 const flush=()=>{if(segment.length>1)svg.append(el('polyline',{points:segment.map(a=>a.join(',')).join(' '),class:'wpi-db-line'}));segment=[];};
@@ -103,7 +103,7 @@
                 rows.append(tr);
             }
         }
-        function status(key,time){state.textContent=state.dataset[key]+(time?' · '+new Date(time*1000).toISOString().slice(0,19).replace('T',' ')+' UTC':'');}
+        function status(key,time){time=time||history[history.length-1]?.time;state.textContent=state.dataset[key]+(time?' · '+new Date(time*1000).toISOString().slice(0,19).replace('T',' ')+' UTC':'');}
         function controls(){start.disabled=enabled||!!request;stop.disabled=!enabled;}
         function active(){return enabled&&!disposed&&!document.hidden&&!window.wpiNavigation?.leaving()&&root.isConnected;}
         function halt(key){
@@ -121,7 +121,7 @@
         }
         function schedule(){
             clearTimeout(timer);timer=null;
-            if(!enabled||disposed||document.hidden||request)return;
+            if(!enabled||disposed||document.hidden||request||!root.isConnected)return;
             timer=setTimeout(poll,Math.max(0,nextAt-performance.now(),window.wpiNavigation?.leaving()?1000:0));
         }
         async function poll(){
