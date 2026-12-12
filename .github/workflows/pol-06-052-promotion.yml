@@ -20,14 +20,14 @@ jobs:
       - name: Review exact product tree and deterministic ZIP
         run: |
           set -euo pipefail
-          source_commit=6ec862aaab24b0d8f752a5d5027138d7abfe7c55
-          validated_commit=6ec862aaab24b0d8f752a5d5027138d7abfe7c55
-          tree=fb169b9ec088991eac42b119119a1dd02c42dc5f
+          source_commit=149d5efc2080dbb02eb32908fa9dedd0415bd265
+          validated_commit=149d5efc2080dbb02eb32908fa9dedd0415bd265
+          tree=d3eb3580dbc5abaf214a2a46b0d6cacc1dfcc378
           test "$(git rev-parse "$validated_commit:wp-internals")" = "$tree"
           test "$(git rev-parse "$source_commit:wp-internals")" = "$tree"
           test "$(git rev-parse HEAD:wp-internals)" = "$tree"
           test "$(bash scripts/version.sh)" = "0.0.52"
-          for test_file in tests/admin-bootstrap.php tests/navigation.php tests/review-navigation.py tests/render-dashboard.php tests/review.py tests/database-maintenance.php tests/database-maintenance-wordpress.php tests/review-database-maintenance.py scripts/test-php.sh scripts/test-wordpress.sh; do
+          for test_file in tests/admin-bootstrap.php tests/navigation.php tests/review-navigation.py tests/render-dashboard.php tests/review.py tests/database-maintenance.php tests/database-maintenance-wordpress.php tests/review-database-maintenance.py scripts/test-php.sh scripts/test-wordpress.sh tests/bootstrap.php tests/frontend-probe.php; do
             test "$(git rev-parse "HEAD:$test_file")" = "$(git rev-parse "$validated_commit:$test_file")"
           done
           mkdir -p dist

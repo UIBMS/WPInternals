@@ -170,7 +170,10 @@ final class DatabaseMaintenance
     }
     private function record(array $r): void
     {
-        $rows=self::cleanHistory(self::decoded($this->rawOption(self::AUDIT)));
+        $raw=$this->rawOption(self::AUDIT);$decoded=self::decoded($raw);
+        if($raw!==null&&($decoded===null||count($decoded)>20))throw new \RuntimeException('storage');
+        $rows=self::cleanHistory($decoded);
+        if($decoded!==null&&count($rows)!==count($decoded))throw new \RuntimeException('storage');
         $rows=array_values(array_filter($rows,static function($x)use($r){return $x['token']!==$r['token'];}));
         $rows[]=$r;$this->store(self::AUDIT,array_slice($rows,-20));
     }
@@ -444,7 +447,11 @@ final class DatabaseMaintenance
     }
     private function maintenance(array $sel,array $preview): array
     {
-        $op=$sel['operation'];$table=$this->table($sel['table']);$current=$this->tableCandidate($sel);
+        // Repair evidence was validated immediately before consuming the
+        // preview and writing its durable started entry, under the same lock.
+        // Our own started entry must not replace that prior check for this
+        // operation. Recheck the actual table identity/metadata here.
+        $op=$sel['operation'];$table=$this->table($sel['table']);$current=$this->tableInfo($sel['table']);
         if($current!==$preview)throw new \RuntimeException('stale');
         $old=self::id($this->scalar('SELECT @@SESSION.lock_wait_timeout'));
         if($old===null||$old<1)throw new \RuntimeException('restricted');

@@ -107,7 +107,5 @@ add_action('admin_post_wpi_component_work',static function(){
     Admin\ComponentActions::handle();
 });
 
-add_action('admin_post_wpi_database_maintenance',static function(){
-    require_once __DIR__.'/src/Admin/DatabaseMaintenanceView.php';
-    Admin\DatabaseMaintenanceView::handle();
-});
+// Keep the new callback out of the public entrypoint's compiled closure set.
+require_once __DIR__.'/src/Admin/DatabaseMaintenanceRoute.php';
