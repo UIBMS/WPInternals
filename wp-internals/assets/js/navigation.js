@@ -11,7 +11,7 @@
     if(base.origin!==location.origin||assets.origin!==location.origin)return;
     const views=new Set(['overview','core','database','runtime','components','health','site_info','infrastructure','findings','settings','automation']);
     const files={core:'core-scan.js',infrastructure:'infrastructure.js',advisory:'component-advisory.js',php:'php-performance.js',database:'database-performance.js'};
-    const actions=new Set(['wpi_run_diagnostics','wpi_component_work','wpi_automation']);
+    const actions=new Set(['wpi_run_diagnostics','wpi_component_work','wpi_automation','wpi_database_maintenance']);
     const registry=new Map(),loads=new Map();
     const status=document.createElement('div');status.className='wpi-navigation-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.hidden=true;
     const header=root.querySelector(':scope > .wpi-header'),footer=root.querySelector(':scope > .wpi-footer');
