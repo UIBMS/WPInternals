@@ -21,13 +21,13 @@ jobs:
         run: |
           set -euo pipefail
           source_commit=ef7a1ee19b1cf9d6a95030c530580030c2a62388
-          validated_commit=ef7a1ee19b1cf9d6a95030c530580030c2a62388
+          validated_commit=aac0ce3d161501b7104a247054015778dfa431e4
           tree=f9d72b50dbf36a2993147bb4c65e66b10b6eb54f
           test "$(git rev-parse "$validated_commit:wp-internals")" = "$tree"
           test "$(git rev-parse "$source_commit:wp-internals")" = "$tree"
           test "$(git rev-parse HEAD:wp-internals)" = "$tree"
           test "$(bash scripts/version.sh)" = "0.0.51"
-          for test_file in tests/navigation.php tests/review-navigation.py tests/review-header.py tests/database-performance.php tests/database-wordpress.php tests/review-database-performance.py scripts/test-php.sh scripts/test-wordpress.sh; do
+          for test_file in tests/navigation.php tests/review-navigation.py tests/review-header.py tests/database-performance.php tests/database-wordpress.php tests/review-database-performance.py scripts/test-php.sh scripts/test-wordpress.sh tests/review.py; do
             test "$(git rev-parse "HEAD:$test_file")" = "$(git rev-parse "$validated_commit:$test_file")"
           done
           mkdir -p dist
