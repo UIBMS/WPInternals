@@ -227,11 +227,14 @@ final class DatabaseMaintenance
             FROM $table WHERE ID=%d AND OCTET_LENGTH(post_content)+OCTET_LENGTH(post_title)+OCTET_LENGTH(post_excerpt)<=%d LIMIT 1",array($id,self::MAX_VALUE_BYTES));
         if(count($rows)!==1||!$this->plausible($op,$rows[0]))return null;
         $r=$rows[0];
-        if(!current_user_can('delete_post',$id))return null;
+        if(!in_array($op,array('revisions','autosaves'),true)&&!current_user_can('delete_post',$id))return null;
         $when=max((int)strtotime($r['post_modified_gmt'].' UTC'),(int)strtotime($r['post_date_gmt'].' UTC'));
         if($op==='auto_drafts'&&($when<=0||$when>time()-7*86400))return null;
         if($op==='revisions'||$op==='autosaves'){
-            $parent=self::id($r['post_parent']);if(!$parent||!current_user_can('edit_post',$parent))return null;
+            // Core intentionally maps delete_post on revision IDs to do_not_allow.
+            // Native pruning is authorized against the actual parent, never
+            // by granting a capability or accepting arbitrary revision IDs.
+            $parent=self::id($r['post_parent']);if(!$parent||!current_user_can('edit_post',$parent)||!current_user_can('delete_post',$parent))return null;
             if($r['post_status']!=='inherit')return null;
             $p=$this->query("SELECT post_type,post_status FROM $table WHERE ID=%d LIMIT 1",array($parent));
             if(count($p)!==1||!in_array($p[0]['post_type'],array('post','page'),true)||in_array($p[0]['post_status'],array('trash','auto-draft'),true))return null;

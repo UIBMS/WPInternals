@@ -55,8 +55,9 @@ $auto2=makePost('inherit','revision',$parent,$parent.'-autosave-v2');agePost($au
 // Ensure the fixture uses exact native autosave markers, regardless of slug filters.
 $wpdb->update($wpdb->posts,array('post_name'=>$parent.'-autosave-v1'),array('ID'=>$auto1));clean_post_cache($auto1);
 $wpdb->update($wpdb->posts,array('post_name'=>$parent.'-autosave-v2'),array('ID'=>$auto2));clean_post_cache($auto2);
+maint(!current_user_can('delete_post',$rev[0])&&current_user_can('edit_post',$parent)&&current_user_can('delete_post',$parent),'Native revision permission maps to parent, direct delete_post denied');
 $p=plan($w,'revisions',$rev[0],0,3);
-maint(array_column($p['items'],'id')===array_slice($rev,0,2),'Retain three newest regular revisions, autosaves excluded');
+maint(array_column($p['items'],'id')===array_slice($rev,0,2),'Retain three newest regular revisions, autosaves excluded; observed IDs '.json_encode(array_column($p['items'],'id')).' expected '.json_encode(array_slice($rev,0,2)));
 runPlan($w,$p,2);
 foreach(array_slice($rev,2) as $id)maint(actual($wpdb->posts,'ID',$id),'Retained revision');
 $p=plan($w,'autosaves',$auto1);maint(contains($p,$auto1)&&!contains($p,$auto2),'Old superseded autosave only');runPlan($w,$p,1);
