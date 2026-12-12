@@ -214,7 +214,17 @@
     }
     async function send(form,url,data,direct){
         if(write)return;
+        // The maintenance rows use the existing single explicit POST/GET
+        // flow. Local busy text and focus follow only the submitting row.
+        const cleanup=data.get('action')==='wpi_database_maintenance'?form.closest('[data-db-cleanup]'):null;
+        const cleanupId=cleanup?.id;
+        const buttons=cleanup?[...cleanup.querySelectorAll('button[type="submit"]')].map(button=>({button,disabled:button.disabled,text:button.textContent})):[];
+
         cancelRead();write=true;moving=true;busy(true);
+        if(cleanup){
+            cleanup.setAttribute('aria-busy','true');
+            for(const b of buttons){b.button.disabled=true;if(form.contains(b.button))b.button.textContent='Working…';}
+        }
         // Only the operation actually submitted is run. Never re-submit after
         // timeout, network failure or an unconfirmed response.
         const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),180000);
@@ -228,9 +238,17 @@
             else{target=route(result.location);if(!target)throw Error('destination');doc=await read(target,controller.signal);}
             if(queuedPop)return;
             commit(doc,target,'push');message('');
+            if(cleanupId){
+                const row=document.getElementById(cleanupId);
+                const notice=root.querySelector('#wpi-db-maintenance > .wpi-notice:not([data-wpi-success])');
+                const focus=target.searchParams.get('wpi_db_result')==='preview'&&row?.querySelector('[data-db-maint-review-heading]')||notice||row?.querySelector('[data-db-cleanup-status]');
+                if(focus){focus.setAttribute('tabindex','-1');focus.focus({preventScroll:true});focus.scrollIntoView({block:'nearest'});}
+            }
         }catch(_){
             message('The result could not be confirmed. Review the current records before retrying; the action will not be repeated automatically.',route(committed));
+            if(cleanupId){status.setAttribute('tabindex','-1');status.focus({preventScroll:true});status.scrollIntoView({block:'nearest'});}
         }finally{
+            if(cleanup){cleanup.removeAttribute('aria-busy');for(const b of buttons){b.button.disabled=b.disabled;b.button.textContent=b.text;}}
             clearTimeout(timeout);write=false;moving=false;busy(false);
             if(queuedPop){const target=queuedPop;queuedPop=null;navigate(target,'pop');}
         }
