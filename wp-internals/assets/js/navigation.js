@@ -241,7 +241,7 @@
             if(cleanupId){
                 const row=document.getElementById(cleanupId);
                 const notice=root.querySelector('#wpi-db-maintenance > .wpi-notice:not([data-wpi-success])');
-                const focus=data.get('wpi_db_intent')==='preview'&&row?.querySelector('[data-db-maint-review-heading]')||notice||row?.querySelector('[data-db-cleanup-status]');
+                const focus=target.searchParams.get('wpi_db_result')==='preview'&&row?.querySelector('[data-db-maint-review-heading]')||notice||row?.querySelector('[data-db-cleanup-status]');
                 if(focus){focus.setAttribute('tabindex','-1');focus.focus({preventScroll:true});focus.scrollIntoView({block:'nearest'});}
             }
         }catch(_){

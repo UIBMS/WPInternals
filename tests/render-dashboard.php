@@ -25,14 +25,14 @@ if(($argv[1]??'')==='database'){
         $case=$GLOBALS['argv'][3]??'';
         if($key==='uibms_wpi_db_maintenance_plan'&&in_array($case,array('maintenance-preview','maintenance-table','maintenance-empty'),true)){
             $table=$case==='maintenance-table';$empty=$case==='maintenance-empty';
-            return json_encode(array('token'=>str_repeat('a',48),'user'=>1,'at'=>time(),'selection'=>array('operation'=>$table?'optimize':'revisions','table'=>'links','keep'=>5,'cursor'=>'0:0'),
+            return json_encode(array('token'=>str_repeat('a',48),'user'=>1,'at'=>time(),'selection'=>array('operation'=>$table?'optimize':'revisions','table'=>'links','keep'=>3,'cursor'=>'0:0'),
                 'items'=>$empty?array():($table?array(array('table'=>'links','engine'=>'innodb','bytes'=>16384,'free'=>0,'collation'=>'utf8mb4_unicode_ci')):array(array('id'=>14,'second'=>0,'hash'=>str_repeat('b',64),'bytes'=>4096),array('id'=>17,'second'=>0,'hash'=>str_repeat('c',64),'bytes'=>2048))),
                 'scanned'=>$table?0:24,'next'=>$table?'':'24:0'));
         }
         if($key==='uibms_wpi_db_maintenance_history'&&in_array($case,array('maintenance-result','maintenance-partial','maintenance-started'),true)){
             $state=$case==='maintenance-result'?'completed':($case==='maintenance-partial'?'partial':'started');
             $done=$state==='completed'?2:($state==='partial'?1:0);
-            return json_encode(array(array('token'=>str_repeat('a',48),'operation'=>'revisions','state'=>$state,'at'=>time(),'requested'=>2,'done'=>$done,'table'=>'','corruption'=>false,'before'=>null,'after'=>null,'user'=>1,'keep'=>5,'next'=>'24:0')));
+            return json_encode(array(array('token'=>str_repeat('a',48),'operation'=>'revisions','state'=>$state,'at'=>time(),'requested'=>2,'done'=>$done,'table'=>'','corruption'=>false,'before'=>null,'after'=>null,'user'=>1,'keep'=>3,'next'=>'24:0')));
         }
         return $default;
     }

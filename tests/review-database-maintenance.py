@@ -108,7 +108,7 @@ with sync_playwright() as pw:
             else:
                 assert fields["wpi_db_intent"]=="execute" and fields["wpi_db_confirm"]=="1" and fields["wpi_db_backup"]=="1"
                 target="maintenance-result"
-            r.fulfill(content_type="application/json",body=json.dumps({"success":True,"data":{"version":VERSION,"location":BASE+"&wpi_case="+target}}));return
+            r.fulfill(content_type="application/json",body=json.dumps({"success":True,"data":{"version":VERSION,"location":BASE+"&wpi_case="+target+"&wpi_db_result="+("preview" if target=="maintenance-preview" else "completed")}}));return
         case=parse_qs(u.query).get("wpi_case",[""])[0];html=CASES[case]
         if req.headers.get("x-wpi-navigation")=="1":
             r.fulfill(content_type="application/json",body=json.dumps({"success":True,"data":{"version":VERSION,"html":html}}));return
@@ -119,6 +119,7 @@ with sync_playwright() as pw:
     row.locator("[data-db-cleanup-button]").click()
     expect(row.locator("[data-db-maint-preview]")).to_be_visible()
     expect(row.locator("[data-db-cleanup-status]")).to_contain_text("2 eligible in this window")
+    expect(row.locator("[name=keep]")).to_have_value("3")
     expect(row.locator("[data-db-maint-review-heading]")).to_be_focused()
     assert len(posts)==1
     root.locator("[data-db-maint-execute]").click();assert len(posts)==1
@@ -127,7 +128,9 @@ with sync_playwright() as pw:
     expect(root.locator("progress")).to_be_visible()
     expect(row.locator("[data-db-cleanup-status]")).to_contain_text("2 removed in last operation")
     expect(row.locator("[data-db-cleanup-status]")).to_be_focused()
-    expect(row.get_by_text("Preview next window",exact=True)).to_be_visible()
+    next_button=row.get_by_text("Preview next window",exact=True)
+    expect(next_button).to_be_visible()
+    assert next_button.evaluate("(b)=>{let f=new FormData(b.form);return [f.get('operation'),f.get('keep'),f.get('cursor')]}")==["revisions","3","24:0"]
     assert row.locator("[data-db-maint-execute]").count()==0
     assert len(posts)==2
     page.go_back();expect(root.locator("[data-db-maint-preview]")).to_be_visible()
