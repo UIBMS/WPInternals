@@ -48,7 +48,7 @@ with sync_playwright() as pw:
                     assert root.locator("[data-db-maint-preview]").count()==1
                     expect(root.locator("[name=wpi_db_confirm]")).not_to_be_checked()
                     expect(root.locator("[name=wpi_db_backup]")).not_to_be_checked()
-                    assert root.locator("form").filter(has=root.locator("[data-db-maint-execute]")).count()==1
+                    assert root.locator("form").filter(has=page.locator("[data-db-maint-execute]")).count()==1
                     assert root.locator("[data-db-maint-execute]").evaluate("(e)=>!e.form.checkValidity()")
                     root.locator("[name=wpi_db_backup]").check()
                     root.locator("[name=wpi_db_confirm]").check()
