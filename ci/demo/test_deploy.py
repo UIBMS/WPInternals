@@ -33,6 +33,15 @@ class Contract(unittest.TestCase):
         for bad in (raw.replace(b'data-db-metric="locks"',b'data-db-metric="unknown"'),raw.replace(b'data-db-stop disabled',b'data-db-stop'),raw.replace(b'data-database-nonce="abcdef1234"',b'data-database-nonce=""')):
             with self.assertRaises(Stop):client.verify_database_monitor(bad,Page(bad),assets)
         self.assertEqual(len(calls),1)
+    def test_database_maintenance_contract(self):
+        groups=(("transients","spam","trash_comments","auto_drafts","trash_posts","revisions","autosaves","orphan_postmeta","orphan_commentmeta","orphan_termmeta","orphan_relationships"),("check","analyze","optimize","repair"))
+        forms=[]
+        for i,group in enumerate(groups):
+            forms.append('<form method="post" action="/wp-admin/admin-post.php"><input name="action" value="wpi_database_maintenance"><input name="wpi_db_intent" value="preview"><input name="wpi_nonce" value="abcdef1234">'+''.join('<input type="radio" name="operation" value="'+k+'">' for k in group)+('<input name="keep" type="number" min="1" max="50" value="5">' if i==0 else '')+'</form>')
+        raw=('<section id="wpi-db-maintenance"><h2>Database Maintenance &amp; Optimization</h2><p>Nothing runs automatically.</p>'+''.join(forms)+'<summary>Recent maintenance operations</summary></section>').encode()
+        Client.verify_database_maintenance(raw,Page(raw))
+        for bad in (raw.replace(b'value="spam"',b'value="other"'),raw.replace(b'value="preview"',b'value="execute"',1),raw.replace(b'value="abcdef1234"',b'value=""',1),raw+b'<button data-db-maint-execute>Execute</button>',raw.replace(b'/wp-admin/admin-post.php',b'https://example.invalid/wp-admin/admin-post.php',1)):
+            with self.assertRaises(Stop):Client.verify_database_maintenance(bad,Page(bad))
     def test_login_classification(self):
         self.assertEqual(Client.login_result(b'<div id="login_error">The password you entered is incorrect.</div>'),"password rejected")
         self.assertEqual(Client.login_result(b'<div id="login_error">The username is not registered on this site.</div>'),"unknown account identifier")

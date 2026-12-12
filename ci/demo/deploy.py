@@ -322,7 +322,7 @@ class Client:
                     "Plugin changed during deployment; replacement refused.")
             if current["active"] and getattr(self,"automation_baseline",None) is not None:
                 self.verify_automation_defaults(current["version"])
-            if current["active"] and getattr(self,"monitoring_baseline",None) is not None and current["version"] in ("0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+            if current["active"] and getattr(self,"monitoring_baseline",None) is not None and current["version"] in ("0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                 self.verify_monitoring_preferences(current["version"])
             print("Confirming replacement of exact plugin.", flush=True)
             self.request(link, referer=form, stage="Native replacement confirmation")
@@ -366,9 +366,9 @@ class Client:
             order = [urllib.parse.parse_qs(urllib.parse.urlsplit(link["href"]).query).get("wpi_view",[""])[0] for link in links]
             require(order == ["overview","site_info","core","components","database","runtime","infrastructure","health","findings","settings"],"Primary menu order differs.")
             print("PASS: grouped primary navigation, exact route order and native disclosure.",flush=True)
-        if version in ("0.0.50","0.0.51"):
+        if version in ("0.0.50","0.0.51","0.0.52"):
             self.verify_compact_overview(raw)
-        if version in ("0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+        if version in ("0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
             script = url(page.ids.get("wp-internals-navigation-js", {}).get("src", ""))
             require(urllib.parse.urlsplit(script).path == "/wp-content/plugins/wp-internals/assets/js/navigation.js"
                     and hashlib.sha256(self.request(script)).hexdigest() == assets["navigation.js"],
@@ -389,11 +389,11 @@ class Client:
             info = Page(self.request("/wp-admin/admin.php?page=wp-internals&wpi_view=site_info"))
             require("wpi-health-heading" in health.ids and "wpi-info-heading" in info.ids,
                     "New Site Health and Site Information screens not confirmed.")
-        if version in ("0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+        if version in ("0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
             for view in ("core","database","runtime","health"):
                 diagnostic_html = self.request("/wp-admin/admin.php?page=wp-internals&wpi_view="+view)
                 diagnostics = Page(diagnostic_html)
-                if version in ("0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+                if version in ("0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                     require(b"Recorded evidence; see the finding explanation for context." not in diagnostic_html,
                             "Generic evidence filler is still present.")
                     require(b'class="wpi-diagnostic-table"' not in diagnostic_html,
@@ -420,30 +420,34 @@ class Client:
                             and hashlib.sha256(self.request(php_script)).hexdigest()==assets["php-performance.js"],
                             "PHP dashboard controller does not match verified package.")
                     print("PASS: Option A PHP workspace, exact asset, three meters, six charts, seven retained checks; inert GET; no live sample requested.",flush=True)
-                elif version in ("0.0.48","0.0.49","0.0.50","0.0.51") and view=="runtime":
+                elif version in ("0.0.48","0.0.49","0.0.50","0.0.51","0.0.52") and view=="runtime":
                     self.verify_php_task_manager(diagnostic_html, diagnostics, assets)
                 else:
                     require("wpi-diagnostic-summary" in diagnostics.ids and "wpi-results-heading" in diagnostics.ids,
                             "Diagnostic workspace summary/results unavailable.")
                     require("wp-internals-php-performance-js" not in diagnostics.ids,"PHP module leaked outside its workspace.")
-                if version == "0.0.51" and view == "database":
+                if version in ("0.0.51","0.0.52") and view == "database":
                     self.verify_database_monitor(diagnostic_html, diagnostics, assets)
+                    if version == "0.0.52":
+                        self.verify_database_maintenance(diagnostic_html, diagnostics)
                 else:
                     require("wp-internals-database-performance-js" not in diagnostics.ids,"Database monitor leaked outside its workspace.")
+                if view!="database":
+                    require("wpi-db-maintenance" not in diagnostics.ids,"Database maintenance leaked outside its workspace.")
                 require("wp-internals-infrastructure-js" not in diagnostics.ids, "Infrastructure script unexpectedly loaded on diagnostic page.")
-                if version in ("0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51") and view == "core":
+                if version in ("0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52") and view == "core":
                     require(all(k in diagnostics.ids for k in ("wpi-core-controls-heading","wpi-diagnostic-workspace")), "Comprehensive WordPress scan workspace unavailable.")
-                    if version in ("0.0.26","0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+                    if version in ("0.0.26","0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                         require("wpi-core-mode" in diagnostics.ids or diagnostics.ids.get("wpi-core-session",{}).get("data-active")=="1","Scan command or saved active session unavailable.")
                         require(all("wpi-provider-"+key in diagnostics.ids for key in ("wpvulnerability","nvd")),"Advisory verification controls unavailable.")
-                        if version in ("0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+                        if version in ("0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                             require("wpi-advisory-reference-links" in diagnostics.ids and b"https://www.wordfence.com/threat-intel/vulnerabilities/wordpress-core" in diagnostic_html,"Manual core advisory references unavailable.")
                     else:
                         require("wpi-core-choice" in diagnostics.ids,"Custom scan choice unavailable.")
-                    if version in ("0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+                    if version in ("0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                         require(b"File changes and recursive permissions" in diagnostic_html and b"wpi_detail=file_latest" in diagnostic_html,"Core filesystem survey links unavailable.")
                         saved=diagnostics.ids.get("wpi-core-session",{})
-                        if version in ("0.0.48","0.0.49","0.0.50","0.0.51"):
+                        if version in ("0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                             fingerprint=tuple(saved.get(k) for k in ("data-scan-id","data-phase","data-saved","data-active"))
                             if capture_existing:
                                 self.scanner_baseline=fingerprint
@@ -458,7 +462,7 @@ class Client:
                             if tuple(saved.get(k) for k in ("data-scan-id","data-phase","data-saved"))!=tuple(after.get(k) for k in ("data-scan-id","data-phase","data-saved")):
                                 print("NOTE: concurrent scan session change; exact preservation not confirmed.",flush=True)
                         print("PASS: latest and last-complete filesystem report routes; no filesystem scan requested.",flush=True)
-                    if version in ("0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+                    if version in ("0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                         session=diagnostics.ids.get("wpi-core-session",{})
                         if session.get("data-active")=="1":
                             require("wpi-core-quick-paused" in diagnostics.ids and b'value="core_audit_continue"' in diagnostic_html and b'data-core-field="saved_steps"' in diagnostic_html,"Manual or separate quick scan control unavailable.")
@@ -472,18 +476,18 @@ class Client:
                     print("PASS: thirteen-category WordPress workspace and exact core scan script; no scan requested.",flush=True)
                 else:
                     require("wp-internals-core-scan-js" not in diagnostics.ids,"Core scan script loaded outside its workspace.")
-            if version in ("0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+            if version in ("0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                 self.verify_security_reports()
-            if version in ("0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+            if version in ("0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                 self.verify_cron_report()
-            if version in ("0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+            if version in ("0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                 self.verify_function_report()
             print("PASS: all four diagnostic pages and summary/results routes; no diagnostic run requested.",flush=True)
-        if version in ("0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+        if version in ("0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
             self.verify_automation_defaults(version, capture_existing=capture_existing)
-        if version in ("0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+        if version in ("0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
             self.verify_history_view()
-        if version in ("0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+        if version in ("0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
             self.verify_components_view(version,assets)
         require("wp-internals-infrastructure-js" not in page.ids and "wp-internals-core-scan-js" not in page.ids and "wp-internals-php-performance-js" not in page.ids and "wp-internals-database-performance-js" not in page.ids, "Unexpected module script on Overview.")
         if "infrastructure.js" in assets:
@@ -506,7 +510,7 @@ class Client:
             fields={"wpi_infra_nonce":nonce,"wpi_infra_action":"refresh","wpi_infra_section":"overview"}
             snapshot=Page(self.request(action,urllib.parse.urlencode(fields).encode(),"application/x-www-form-urlencoded",referer=target,stage="Infrastructure read-only snapshot"))
             require(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC",snapshot.ids.get("wpi-infra-snapshot",{}).get("data-time","")) is not None, "Authorized infrastructure snapshot not confirmed.")
-            if version in ("0.0.18","0.0.19","0.0.20","0.0.21","0.0.22","0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+            if version in ("0.0.18","0.0.19","0.0.20","0.0.21","0.0.22","0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                 form = forms[0]["attrs"]
                 require("wpi-infra-interval" in infra.ids and "wpi-infra-live" in infra.ids and "wpi-infra-apply" in infra.ids, "Compact interval control unavailable.")
                 require(re.fullmatch(r"[0-9]{1,6}", form.get("data-interval","")) is not None, "Invalid saved refresh interval.")
@@ -526,18 +530,18 @@ class Client:
                         require("wpi-infra-tech-table" in packet["data"].get("markup","") and "wpi-infra-missing" in packet["data"].get("markup",""),"Available-first table not confirmed.")
                 settings=Page(self.request("/wp-admin/admin.php?page=wp-internals&wpi_view=settings"))
                 require("wpi-settings-heading" in settings.ids and "wpi-settings-duration-seconds" in settings.ids and "wpi-infra-settings" not in settings.ids and "wp-internals-infrastructure-js" not in settings.ids,"Settings workspace or isolation not confirmed.")
-                if version in ("0.0.19","0.0.20","0.0.21","0.0.22","0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+                if version in ("0.0.19","0.0.20","0.0.21","0.0.22","0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                     require(all(k in settings.ids for k in ("wpi-cache-redis","wpi-cache-memcached","wpi-cache-save")), "Cache integration settings unavailable.")
                     print("PASS: Redis/Valkey and Memcached integration controls; no live service configuration changed.",flush=True)
-                if version in ("0.0.21","0.0.22","0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+                if version in ("0.0.21","0.0.22","0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                     require(all("wpi-cache-pane-"+key in infra.ids for key in ("redis","memcached","opcache")), "Shared cache workspaces unavailable.")
                     print("PASS: shared Redis/Valkey, Memcached and OPcache workspaces.",flush=True)
-                if version in ("0.0.22","0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+                if version in ("0.0.22","0.0.23","0.0.24","0.0.25","0.0.26","0.0.27","0.0.28","0.0.29","0.0.30","0.0.31","0.0.32","0.0.33","0.0.34","0.0.35","0.0.36","0.0.37","0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                     require("wpi-infra-overview-context" in infra.ids and "wpi-infra-resource-scope" in infra.ids,"Scoped overview or context panels unavailable.")
                     print("PASS: scoped native overview and distinct account-quota placeholders.",flush=True)
                 print("PASS: compact controls, personal Settings GET, available-first tables and authorized full/fast samples.",flush=True)
             print("PASS: seven Infrastructure sections, inert GET, exact local script and authorized live-site read-only snapshot.", flush=True)
-        if version in ("0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+        if version in ("0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
             self.verify_monitoring_preferences(version, capture_existing=capture_existing)
         print("PASS: public homepage, active dashboard and exact deployed CSS.", flush=True)
 
@@ -587,6 +591,30 @@ class Client:
                 and hashlib.sha256(self.request(script)).hexdigest()==assets["database-performance.js"],
                 "Database observation controller differs from verified package.")
         print("PASS: fourteen database metric selectors, inert initial GET, retained diagnostics, exact controller asset; no live observation requested.",flush=True)
+
+    @staticmethod
+    def verify_database_maintenance(raw, diagnostics):
+        require("wpi-db-maintenance" in diagnostics.ids and b"Database Maintenance &amp; Optimization" in raw
+                and b"Nothing runs automatically." in raw and b"Recent maintenance operations" in raw,
+                "Database maintenance workspace unavailable.")
+        forms=[f for f in diagnostics.forms if f["fields"].get("action",{}).get("value")=="wpi_database_maintenance"]
+        require(len(forms)==2,"Initial database maintenance GET must expose only two preview forms.")
+        expected=[
+            ["transients","spam","trash_comments","auto_drafts","trash_posts","revisions","autosaves","orphan_postmeta","orphan_commentmeta","orphan_termmeta","orphan_relationships"],
+            ["check","analyze","optimize","repair"]]
+        for form,keys in zip(forms,expected):
+            fields=form["fields"]
+            _,q=endpoint(form["attrs"].get("action",""),"/wp-admin/admin-post.php",{})
+            require(not q and form["attrs"].get("method")=="post"
+                    and fields.get("wpi_db_intent",{}).get("value")=="preview"
+                    and re.fullmatch(r"[a-zA-Z0-9]{10}",fields.get("wpi_nonce",{}).get("value","")) is not None
+                    and [i.get("value") for i in form["inputs"] if i.get("name")=="operation" and i.get("type")=="radio"]==keys
+                    and not any(k in fields for k in ("wpi_db_confirm","wpi_db_backup","wpi_db_token")),
+                    "Unexpected initial maintenance operation, authorization or route.")
+        require(b'data-db-maint-execute' not in raw and b'data-db-maint-preview' not in raw
+                and b'name="keep" type="number" min="1" max="50" value="5"' in raw,
+                "Unexpected live preview/execution controls or revision retention default.")
+        print("PASS: eleven cleanup choices and four native table actions, inert initial GET, exact nonce-protected preview forms; no maintenance or preview submitted.",flush=True)
 
     def verify_php_task_manager(self, raw, diagnostics, assets):
         ids=("wpi-php-performance","wpi-php-state","wpi-php-workload","wpi-php-period","wpi-php-chart",
@@ -639,13 +667,13 @@ class Client:
         require(len(display)==1 and display[0] in ("0","1"),"Invalid saved information display preference.")
         php=None
         passive_rate=None
-        if version in ("0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+        if version in ("0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
             require(all(k in settings.ids for k in ("wpi-monitoring-infrastructure","wpi-monitoring-php","wpi-settings-php-duration-hours","wpi-settings-php-duration-minutes","wpi-settings-php-duration-seconds")),"Unified monitoring controls unavailable.")
-            php=profile("wpi_php_duration_","wpi_php_default_live",legacy_hidden=version in ("0.0.48","0.0.49","0.0.50","0.0.51"))
+            php=profile("wpi_php_duration_","wpi_php_default_live",legacy_hidden=version in ("0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"))
             runtime=Page(self.request("/wp-admin/admin.php?page=wp-internals&wpi_view=runtime"))
             root=runtime.ids.get("wpi-php-performance",{})
             require(root.get("data-interval")==str(php[0]) and root.get("data-live-default")==str(int(php[1])),"PHP dashboard does not use saved profile.")
-            if version in ("0.0.48","0.0.49","0.0.50","0.0.51"):
+            if version in ("0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                 passive=settings.selects.get("wpi-php-passive-rate",{})
                 options=passive.get("options",[])
                 require(passive.get("attrs",{}).get("name")=="wpi_php_passive_rate"
@@ -721,13 +749,13 @@ class Client:
                 require(len(forms)==1 and forms[0]["attrs"].get("method","").lower()=="post"
                         and "wpi_nonce" in forms[0]["fields"],"Explicit component action unavailable.")
                 endpoint(forms[0]["attrs"].get("action",""),"/wp-admin/admin-post.php",{})
-            if version in ("0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+            if version in ("0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                 require(raw.count(b'class="wpi-component-nav-title"')==9 and raw.count(b'class="wpi-component-nav-group"')==4,
                         "Grouped navigation unavailable.")
-                inventory = version in ("0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51") and key in ("plugins","themes")
+                inventory = version in ("0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52") and key in ("plugins","themes")
                 if inventory:
                     require(b'class="stack wpi-component-inventory-view"' in raw,"Infrastructure-style component inventory workspace unavailable.")
-                if version in ("0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51") and b"Recorded component detail" in raw and b"retained rows match this selection" in raw and b"No matching retained component detail" not in raw:
+                if version in ("0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52") and b"Recorded component detail" in raw and b"retained rows match this selection" in raw and b"No matching retained component detail" not in raw:
                     table = b'class="wpi-component-table wpi-component-inventory"' if inventory else b'class="wpi-component-table"'
                     require(table in raw and b'class="wpi-component-cell-label"' in raw,
                             "Responsive component report markup unavailable.")
@@ -735,15 +763,15 @@ class Client:
                         require(b'class="wpi-component-record-identity"' in raw and b'class="wpi-component-record-declarations"' in raw,
                                 "Native inventory identity and retained declarations unavailable.")
                 if key in ("plugins","themes","updates"):
-                    require((b"Native maintenance" in raw or (version in ("0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51") and b"native maintenance" in raw)) and b"Check for updates" in raw,"Native maintenance controls unavailable.")
-                if version in ("0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+                    require((b"Native maintenance" in raw or (version in ("0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52") and b"native maintenance" in raw)) and b"Check for updates" in raw,"Native maintenance controls unavailable.")
+                if version in ("0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                     require(b'class="panel stack wpi-component-toolbar"' in raw and b'class="wpi-component-disclosure"' in raw,"Compact component controls unavailable.")
-        if version in ("0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+        if version in ("0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
             raw=self.request(route+"&wpi_category=components.vulnerabilities")
             page=Page(raw)
             require("wpi-components" in page.ids and b"Recorded component coverage" in raw and b"WPVulnerability" in raw,
                     "Recorded component advisory workspace unavailable.")
-            if version in ("0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51") and b'name="wpi_targets[]"' in raw:
+            if version in ("0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52") and b'name="wpi_targets[]"' in raw:
                 require(b'class="wpi-component-table"' in raw and b'class="wpi-component-version"' in raw and b'class="wpi-component-identity"' in raw,
                         "Responsive advisory report markup unavailable.")
             script=url(page.ids.get("wp-internals-component-advisory-js",{}).get("src",""))
@@ -757,7 +785,7 @@ class Client:
                             "Advisory action is not an explicit nonce-protected POST.")
                     endpoint(f["attrs"].get("action",""),"/wp-admin/admin-post.php",{})
             print("PASS: nine grouped routes, maintenance and advisory controls; GET only, no scans or mutations.",flush=True)
-            if version in ("0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+            if version in ("0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
                 print("PASS: plugin/theme inventory workspace and native disclosure markup where retained detail exists; no new observation.",flush=True)
         raw=self.request("/wp-admin/admin.php?page=wp-internals&wpi_view=findings&wpi_tab=history&wpi_area=components&wpi_check=components.plugins&wpi_lane=manual_web")
         page=Page(raw)
@@ -769,7 +797,7 @@ class Client:
         # Read-only verification. Never submit an automation form or request a live event.
         legacy="/wp-admin/admin.php?page=wp-internals&wpi_view=automation"
         route=legacy
-        if version in ("0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51"):
+        if version in ("0.0.38","0.0.39","0.0.40","0.0.41","0.0.42","0.0.43","0.0.44","0.0.45","0.0.46","0.0.47","0.0.48","0.0.49","0.0.50","0.0.51","0.0.52"):
             settings_route="/wp-admin/admin.php?page=wp-internals&wpi_view=settings"
             settings=Page(self.request(settings_route))
             route=settings_route+"&wpi_settings_category=automation"
