@@ -42,6 +42,17 @@ class Contract(unittest.TestCase):
         Client.verify_database_maintenance(raw,Page(raw))
         for bad in (raw.replace(b'value="spam"',b'value="other"'),raw.replace(b'value="preview"',b'value="execute"',1),raw.replace(b'value="abcdef1234"',b'value=""',1),raw+b'<button data-db-maint-execute>Execute</button>',raw.replace(b'/wp-admin/admin-post.php',b'https://example.invalid/wp-admin/admin-post.php',1)):
             with self.assertRaises(Stop):Client.verify_database_maintenance(bad,Page(bad))
+    def test_cleanup_rows_contract(self):
+        keys=("transients","spam","trash_comments","auto_drafts","trash_posts","revisions","autosaves","orphan_postmeta","orphan_commentmeta","orphan_termmeta","orphan_relationships")
+        begin='<form method="post" action="/wp-admin/admin-post.php"><input name="action" value="wpi_database_maintenance"><input name="wpi_db_intent" value="preview"><input name="wpi_nonce" value="abcdef1234">'
+        rows=[]
+        for key in keys:
+            rows.append('<section id="wpi-cleanup-'+key+'" data-db-cleanup="'+key+'"><div data-db-cleanup-status="unknown"></div>'+begin+'<input type="hidden" name="operation" value="'+key+'">'+('<input name="keep" type="number" min="1" max="50" value="5">' if key=="revisions" else '')+'<button id="wpi-cleanup-'+key+'-button" type="submit" data-db-cleanup-button="'+key+'">Review</button></form></section>')
+        table=begin+''.join('<input type="radio" name="operation" value="'+k+'">' for k in ("check","analyze","optimize","repair"))+'</form>'
+        raw=('<section id="wpi-db-maintenance"><h2>Database Maintenance &amp; Optimization</h2><p>Nothing runs automatically.</p><details id="wpi-db-cleanup-manager">'+''.join(rows)+'</details>'+table+'<summary>Recent maintenance operations</summary></section>').encode()
+        Client.verify_cleanup_rows(raw,Page(raw))
+        for bad in (raw.replace(b'type="hidden" name="operation" value="spam"',b'type="radio" name="operation" value="spam"'),raw.replace(b'data-db-cleanup-button="spam"',b'data-db-cleanup-button="trash_posts"'),raw.replace(b'value="5"',b'value="51"',1),raw.replace(b'value="preview"',b'value="execute"',1),raw+b'<button data-db-maint-execute>Execute</button>'):
+            with self.assertRaises(Stop):Client.verify_cleanup_rows(bad,Page(bad))
     def test_login_classification(self):
         self.assertEqual(Client.login_result(b'<div id="login_error">The password you entered is incorrect.</div>'),"password rejected")
         self.assertEqual(Client.login_result(b'<div id="login_error">The username is not registered on this site.</div>'),"unknown account identifier")
