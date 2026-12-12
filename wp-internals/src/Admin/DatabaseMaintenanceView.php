@@ -31,7 +31,7 @@ final class DatabaseMaintenanceView
     {
         echo '<form method="post" class="wpi-db-maint-form" action="'.esc_url(admin_url('admin-post.php')).'">';
         self::hidden('action','wpi_database_maintenance');self::hidden('wpi_db_intent',$intent);
-        wp_nonce_field('wpi_db_maintenance_'.$intent.($token!==''?'_'.$token:''),'wpi_nonce',false);
+        self::hidden('wpi_nonce',wp_create_nonce('wpi_db_maintenance_'.$intent.($token!==''?'_'.$token:'')));
     }
     private static function url(): string{return admin_url('admin.php?page=wp-internals&wpi_view=database');}
     private static function label(string $op): string{return self::t(self::LABELS[$op][0]??'Unknown operation');}

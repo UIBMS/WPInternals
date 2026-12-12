@@ -20,6 +20,19 @@ if(($argv[1]??'')==='overview'&&($argv[3]??'')==='overview-sampled'){
     function wp_load_alloptions(){return array('uibms_wpi_php_passive_rate'=>'5');}
     function get_option($key,$default=false){return $key==='uibms_wpi_php_passive_schema'?'1':$default;}
 }
+if(($argv[1]??'')==='database'){
+    function get_option($key,$default=false){
+        $case=$GLOBALS['argv'][3]??'';
+        if($key==='uibms_wpi_db_maintenance_plan'&&in_array($case,array('maintenance-preview','maintenance-table','maintenance-empty'),true)){
+            $table=$case==='maintenance-table';$empty=$case==='maintenance-empty';
+            return json_encode(array('token'=>str_repeat('a',48),'user'=>1,'at'=>time(),'selection'=>array('operation'=>$table?'optimize':'revisions','table'=>'links','keep'=>5,'cursor'=>'0:0'),
+                'items'=>$empty?array():($table?array(array('table'=>'links','engine'=>'innodb','bytes'=>16384,'free'=>0,'collation'=>'utf8mb4_unicode_ci')):array(array('id'=>14,'second'=>0,'hash'=>str_repeat('b',64),'bytes'=>4096),array('id'=>17,'second'=>0,'hash'=>str_repeat('c',64),'bytes'=>2048))),
+                'scanned'=>$table?0:24,'next'=>$table?'':'24:0'));
+        }
+        if($key==='uibms_wpi_db_maintenance_history'&&$case==='maintenance-result')return json_encode(array(array('token'=>str_repeat('a',48),'operation'=>'revisions','state'=>'completed','at'=>time(),'requested'=>2,'done'=>2,'table'=>'','corruption'=>false,'before'=>null,'after'=>null,'user'=>1,'keep'=>5,'next'=>'24:0')));
+        return $default;
+    }
+}
 class PreviewDatabase {
  public $prefix='wp_',$last_error='';
  public $charset='utf8mb4',$collate='utf8mb4_unicode_ci',$dbuser='PRIVATE_USERNAME';
@@ -45,10 +58,12 @@ function is_plugin_active($p){return true;}
 function get_site_transient($key){return false;}
 class PreviewTheme{public function get($key){return array('Name'=>'Example theme','Description'=>'A clean theme for publishing content.','ThemeURI'=>'https://example.com/theme/')[$key]??'';}}
 function wp_get_themes(){return array('example'=>new PreviewTheme());}
-function current_user_can($cap) { return in_array($cap, array('manage_options','view_site_health_checks','list_users'), true); }
+function current_user_can($cap) { return in_array($cap, array('manage_options','view_site_health_checks','list_users'), true)&&!(($GLOBALS['argv'][3]??'')==='maintenance-restricted'&&$cap==='view_site_health_checks'); }
 function __($s, $domain) { return $s; }
 function esc_html($s) { return htmlspecialchars((string) $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function esc_html_e($s, $domain) { echo esc_html($s); }
+function esc_attr($s){return esc_html($s);}
+function get_current_user_id(){return 1;}
 function get_bloginfo($key) { return '7.1.5'; }
 function admin_url($path='') { return 'http://example.invalid/wp-admin/' . $path; }
 function esc_url($s) { return esc_html($s); }
@@ -73,6 +88,7 @@ require dirname(__DIR__) . '/wp-internals/src/Admin/Menu.php';
 require dirname(__DIR__) . '/wp-internals/src/Admin/Dashboard.php';
 $_GET['wpi_view'] = $argv[1] ?? 'overview';
 $mode=$argv[2] ?? 'empty';
+if(($argv[3]??'')==='maintenance-result'){$_GET['wpi_db_result']='completed';$_GET['wpi_db_record']=str_repeat('a',48);}
 $records=array();
 function add_record($id,$status,$code,$data) {
  global $records;

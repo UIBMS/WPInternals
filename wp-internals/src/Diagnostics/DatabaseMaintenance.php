@@ -35,7 +35,7 @@ final class DatabaseMaintenance
         $prefix=$db->prefix??null;
         if(!is_string($prefix)||!preg_match('/\A[A-Za-z0-9_]+\z/D',$prefix))throw new \RuntimeException('restricted');
         foreach(self::TABLES as $t)if(($db->$t??null)!==$prefix.$t||strlen($prefix.$t)>64)throw new \RuntimeException('restricted');
-        if(function_exists('wp_suspend_cache_invalidation')&&wp_suspend_cache_invalidation())throw new \RuntimeException('restricted');
+        if(!empty($GLOBALS['_wp_suspend_cache_invalidation']))throw new \RuntimeException('restricted');
         $this->db=$db;$this->prefix=$prefix;
         $this->lock='wpi_db_'.substr(hash('sha256',(defined('DB_NAME')?DB_NAME:'')."\0".$prefix),0,56);
     }
