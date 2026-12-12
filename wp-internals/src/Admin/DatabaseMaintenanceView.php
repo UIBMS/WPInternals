@@ -39,6 +39,7 @@ final class DatabaseMaintenanceView
     {
         return self::t(array('preview'=>'Preview prepared. No cleanup or table maintenance has run.',
             'completed'=>'The selected operation was verified. Review the retained result below.',
+            'cancelled'=>'Preview cancelled. No maintenance operation executed.',
             'partial'=>'Operation stopped after partial progress. Review the result and make a fresh preview.',
             'unconfirmed'=>'Completion was not confirmed. Inspect the database and recovery backup; do not retry blindly.',
             'attention'=>'The database engine did not report an unqualified OK. Review table status and hosting guidance.',
@@ -60,11 +61,11 @@ final class DatabaseMaintenanceView
         if(!Work::permitted()){wp_die(esc_html(self::message('restricted')),'',array('response'=>403));return;}
         if(($_SERVER['REQUEST_METHOD']??'')!=='POST'){wp_die(esc_html(self::message('invalid')),'',array('response'=>405));return;}
         $intent=$_POST['wpi_db_intent']??null;$token=$_POST['wpi_db_token']??'';
-        if(!is_string($intent)||!in_array($intent,array('preview','execute'),true)||!is_string($token)
-            ||($intent==='execute'&&!preg_match('/\A[a-f0-9]{48}\z/D',$token))||($intent==='preview'&&$token!=='')){
+        if(!is_string($intent)||!in_array($intent,array('preview','execute','cancel'),true)||!is_string($token)
+            ||($intent!=='preview'&&!preg_match('/\A[a-f0-9]{48}\z/D',$token))||($intent==='preview'&&$token!=='')){
             wp_die(esc_html(self::message('invalid')),'',array('response'=>400));return;
         }
-        $allowed=$intent==='preview'?array('action','wpi_db_intent','wpi_nonce','operation','table','keep','cursor'):array('action','wpi_db_intent','wpi_nonce','wpi_db_token','wpi_db_confirm','wpi_db_backup');
+        $allowed=$intent==='preview'?array('action','wpi_db_intent','wpi_nonce','operation','table','keep','cursor'):($intent==='cancel'?array('action','wpi_db_intent','wpi_nonce','wpi_db_token'):array('action','wpi_db_intent','wpi_nonce','wpi_db_token','wpi_db_confirm','wpi_db_backup'));
         foreach($_POST as $k=>$v)if(!in_array($k,$allowed,true)||!is_string($v)){wp_die(esc_html(self::message('invalid')),'',array('response'=>400));return;}
         check_admin_referer('wpi_db_maintenance_'.$intent.($token!==''?'_'.$token:''),'wpi_nonce');
         require_once dirname(__DIR__).'/Monitoring/PhpStats.php';\UIBMS\WPInternals\Monitoring\PhpStats::excludeCurrent();
@@ -72,13 +73,14 @@ final class DatabaseMaintenanceView
         try{
             $work=new Work($wpdb);
             if($intent==='preview'){$work->preview($_POST);$result='preview';}
+            elseif($intent==='cancel'){$work->cancel($token);$result='cancelled';}
             else{$r=$work->execute($token,($_POST['wpi_db_confirm']??'')==='1',($_POST['wpi_db_backup']??'')==='1');$result=$r['state'];}
         }catch(\Throwable $e){
             // Only our fixed status identifiers, never raw native/plugin errors.
             $code=$e->getMessage();
             if($e instanceof \RuntimeException&&in_array($code,array('busy','stale','cache','table_limit','repair_engine','repair_check','confirmation','restricted','storage','budget','invalid','unavailable'),true))$result=$code;
         }
-        require_once __DIR__.'/Navigation.php';Navigation::complete(self::url().'&wpi_db_result='.$result);
+        require_once __DIR__.'/Navigation.php';Navigation::complete(self::url().'&wpi_db_result='.$result.(isset($r)&&is_array($r)?'&wpi_db_record='.$r['token']:''));
     }
     private static function choices(array $keys): void
     {
@@ -91,11 +93,15 @@ final class DatabaseMaintenanceView
             <h2><?php self::e(self::t('Database Maintenance & Optimization')); ?></h2>
             <p class="wpi-muted"><?php self::e(self::t('Preview specific cleanup or table actions before authorizing a bounded operation. Nothing runs automatically.')); ?></p>
             <?php if(!Work::permitted()): ?><p><?php self::e(self::t('Maintenance is restricted to authorized single-site administrators on supported native databases.')); ?></p></section><?php return; endif; ?>
-            <?php $result=$_GET['wpi_db_result']??'';$plan=Work::viewPlan();if(is_string($result)&&$result!==''): ?>
+            <?php $result=$_GET['wpi_db_result']??'';$plan=Work::viewPlan();$history=Work::history();$record=null;
+                foreach($history as $r)if($r['token']===($_GET['wpi_db_record']??null))$record=$r;
+                if(in_array($result,array('completed','partial','unconfirmed','attention'),true)&&(!$record||$record['state']!==$result))$result='';
+                if($result==='preview'&&!$plan)$result='';
+                if(is_string($result)&&$result!==''): ?>
                 <p class="wpi-notice" role="status"<?php if($result==='completed')echo ' data-wpi-success'; ?>><?php self::e(self::message($result)); ?></p>
             <?php endif; ?>
             <details class="wpi-db-maint-group"<?php if($plan&&!in_array($plan['selection']['operation']??'',Work::MAINT,true))echo ' open'; ?>><summary><?php self::e(self::t('Cleanup manager')); ?></summary>
-                <p><?php self::e(self::t('Scan a bounded primary-key window and preview up to eight matching targets at a time. Results are not a full database count. Published content, attachments, custom post types and network data are excluded from post deletion.')); ?></p>
+                <p><?php self::e(self::t('Scan a bounded primary-key window and preview up to eight matching targets at a time. Results are not a full database count. Published content, attachments, custom post types and network data are excluded from post deletion. Parents with children or comments and larger dependent sets require native WordPress review.')); ?></p>
                 <?php self::begin('preview'); ?>
                 <div class="wpi-db-maint-choices"><?php self::choices(Work::CLEAN); ?></div>
                 <div class="cluster"><label><?php self::e(self::t('Regular revisions to retain per post')); ?> <input name="keep" type="number" min="1" max="50" value="5" required></label><button type="submit"><?php self::e(self::t('Preview cleanup')); ?></button></div>
@@ -109,7 +115,7 @@ final class DatabaseMaintenanceView
                 </form>
             </details>
             <?php if($plan)self::preview($plan); ?>
-            <?php self::history(Work::history()); ?>
+            <?php self::history($history,$record!==null);if($record&&$record['state']==='completed'&&$record['next']!==''&&$record['user']===get_current_user_id()&&!$plan){self::begin('preview');foreach(array('operation'=>$record['operation'],'keep'=>(string)$record['keep'],'cursor'=>$record['next']) as $k=>$v)self::hidden($k,$v); ?><button type="submit"><?php self::e(self::t('Preview next window')); ?></button></form><?php } ?>
             <details><summary><?php self::e(self::t('Safety and coverage')); ?></summary>
                 <p><?php self::e(self::t('Keep a current, independently restorable full-site/database backup before confirming. This tool does not create or verify backups. Use a quiet maintenance window; native deletion hooks and table operations may have effects beyond a selected row. Row payload estimates exclude indexes, related rows and filesystem space. Physical disk recovery is not guaranteed. A consumed preview cannot be replayed. Interrupted or partial operations require inspection and a fresh preview.')); ?></p>
                 <p><?php self::e(self::t('Unknown/custom taxonomies and plugin tables are not deleted. Autoload changes, index changes, engine conversion and collation changes require separate review.')); ?></p>
@@ -145,13 +151,14 @@ final class DatabaseMaintenanceView
             <?php if($p['next']!==''): self::begin('preview');foreach(array('operation'=>$op,'table'=>$sel['table'],'keep'=>(string)$sel['keep'],'cursor'=>$p['next']) as $k=>$v)self::hidden($k,$v); ?>
                 <button type="submit"><?php self::e(self::t('Preview next window instead')); ?></button></form>
             <?php endif; ?>
-            <p class="wpi-muted"><?php self::e(self::t('A new preview replaces the previous one. To continue after execution, prepare a new preview.')); ?></p>
+            <?php self::begin('cancel',$p['token']);self::hidden('wpi_db_token',$p['token']); ?><button type="submit"><?php self::e(self::t('Cancel preview')); ?></button></form>
+            <p class="wpi-muted"><?php self::e(self::t('A new preview replaces the previous one. Each next window requires explicit preview and confirmation.')); ?></p>
         </section>
         <?php
     }
-    private static function history(array $rows): void
+    private static function history(array $rows,bool $open=false): void
     {
-        ?><details class="wpi-db-maint-history"><summary><?php self::e(self::t('Recent maintenance operations')); ?></summary>
+        ?><details class="wpi-db-maint-history"<?php if($open)echo ' open'; ?>><summary><?php self::e(self::t('Recent maintenance operations')); ?></summary>
         <?php if(!$rows): ?><p><?php self::e(self::t('No retained operation records.')); ?></p><?php else: ?>
             <div class="wpi-db-maint-results"><?php foreach(array_reverse($rows) as $r): ?>
                 <div class="wpi-db-maint-result"><strong><?php self::e(self::label($r['operation']).($r['table']!==''?' · '.$r['table']:'')); ?></strong><small><?php self::e(gmdate('Y-m-d H:i:s',$r['at']).' UTC'); ?></small>

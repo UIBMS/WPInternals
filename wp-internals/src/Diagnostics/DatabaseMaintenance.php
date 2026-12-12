@@ -16,6 +16,7 @@ final class DatabaseMaintenance
     const TTL=300;
     const MAX_TABLE_BYTES=33554432;
     const MAX_VALUE_BYTES=1048576;
+    const MAX_DEPENDENTS=32;
     const TABLES=array('posts','comments','links','options','postmeta','terms','term_taxonomy','term_relationships','termmeta','commentmeta');
     const CLEAN=array('transients','spam','trash_comments','auto_drafts','trash_posts','revisions','autosaves','orphan_postmeta','orphan_commentmeta','orphan_termmeta','orphan_relationships');
     const MAINT=array('check','analyze','optimize','repair');
@@ -34,6 +35,7 @@ final class DatabaseMaintenance
         $prefix=$db->prefix??null;
         if(!is_string($prefix)||!preg_match('/\A[A-Za-z0-9_]+\z/D',$prefix))throw new \RuntimeException('restricted');
         foreach(self::TABLES as $t)if(($db->$t??null)!==$prefix.$t||strlen($prefix.$t)>64)throw new \RuntimeException('restricted');
+        if(function_exists('wp_suspend_cache_invalidation')&&wp_suspend_cache_invalidation())throw new \RuntimeException('restricted');
         $this->db=$db;$this->prefix=$prefix;
         $this->lock='wpi_db_'.substr(hash('sha256',(defined('DB_NAME')?DB_NAME:'')."\0".$prefix),0,56);
     }
@@ -150,7 +152,10 @@ final class DatabaseMaintenance
                 ||$r['requested']<1||$r['requested']>self::BATCH||$r['done']<0||$r['done']>$r['requested'])continue;
             $out[]=array('token'=>$r['token'],'operation'=>$r['operation'],'state'=>$r['state'],'at'=>$r['at'],
                 'requested'=>$r['requested'],'done'=>$r['done'],'table'=>in_array($r['table']??null,self::TABLES,true)?$r['table']:'',
-                'corruption'=>($r['corruption']??false)===true,'before'=>self::id($r['before']??null),'after'=>self::id($r['after']??null));
+                'corruption'=>($r['corruption']??false)===true,'before'=>self::id($r['before']??null),'after'=>self::id($r['after']??null),
+                'signature'=>is_string($r['signature']??null)&&preg_match('/\A[a-f0-9]{64}\z/D',$r['signature'])?$r['signature']:'',
+                'user'=>self::id($r['user']??null),'keep'=>self::id($r['keep']??null),
+                'next'=>is_string($r['next']??null)&&preg_match('/\A[0-9]{1,15}:[0-9]{1,15}\z/D',$r['next'])?$r['next']:'');
         }
         return $out;
     }
@@ -199,6 +204,11 @@ final class DatabaseMaintenance
         if(!is_string($hash)||!preg_match('/\A[a-f0-9]{64}\z/D',$hash)||$bytes===null||$bytes>self::MAX_VALUE_BYTES)return null;
         return array('id'=>$id,'second'=>$second,'hash'=>$hash,'bytes'=>$bytes);
     }
+    private function smallDependency(string $table,string $field,int $id): bool
+    {
+        // Field names below come only from the fixed internal call sites.
+        return count($this->query("SELECT $field FROM ".$this->table($table)." WHERE $field=%d LIMIT ".(self::MAX_DEPENDENTS+1),array($id)))<=self::MAX_DEPENDENTS;
+    }
     private function post(array $sel,int $id): ?array
     {
         $op=$sel['operation'];$table=$this->table('posts');
@@ -230,6 +240,13 @@ final class DatabaseMaintenance
             }
             if($n<($op==='revisions'?$sel['keep']:1))return null;
         }
+        // Bound native cascades. Do not delete a parent with revisions,
+        // children/attachments or comments in this workspace; those require
+        // separately reviewed native WordPress deletion. Metadata and term
+        // relationships are limited to small, known dependency sets.
+        if($this->scalar("SELECT ID FROM $table WHERE post_parent=%d LIMIT 1",array($id))!==null
+            ||$this->scalar('SELECT comment_ID FROM '.$this->table('comments').' WHERE comment_post_ID=%d LIMIT 1',array($id))!==null
+            ||!$this->smallDependency('postmeta','post_id',$id)||!$this->smallDependency('term_relationships','object_id',$id))return null;
         return self::item($r,$id);
     }
     private function comment(array $sel,int $id): ?array
@@ -239,6 +256,7 @@ final class DatabaseMaintenance
             SHA2(CONCAT_WS(CHAR(0),comment_ID,comment_post_ID,comment_parent,comment_approved,comment_date_gmt,comment_content,comment_author,comment_author_email,comment_author_url,comment_author_IP,user_id,comment_type),256) AS fingerprint
             FROM $table WHERE comment_ID=%d AND OCTET_LENGTH(comment_content)<=%d LIMIT 1",array($id,self::MAX_VALUE_BYTES));
         if(count($r)!==1||!$this->plausible($sel['operation'],$r[0])||!current_user_can('edit_comment',$id))return null;
+        if(!$this->smallDependency('commentmeta','comment_id',$id)||!$this->smallDependency('comments','comment_parent',$id))return null;
         return self::item($r[0],$id);
     }
     private function transient(int $id): ?array
@@ -249,8 +267,8 @@ final class DatabaseMaintenance
         // standalone timeouts, site transients, autoloaded values or external cache.
         $r=$this->query("SELECT b.option_id AS second,a.option_name AS marker,b.option_name AS value_name,a.option_value AS expiry,
             OCTET_LENGTH(a.option_value)+OCTET_LENGTH(b.option_value) AS bytes,
-            SHA2(CONCAT_WS(CHAR(0),a.option_id,b.option_id,a.option_name,b.option_name,a.option_value,b.option_value,a.autoload,b.autoload),256) AS fingerprint
-            FROM $t a JOIN $t b ON BINARY b.option_name=BINARY CONCAT('_transient_',SUBSTRING(a.option_name,20))
+            SHA2(CONCAT_WS(CHAR(0),a.option_id,b.option_id,a.option_name,b.option_name,SHA2(a.option_value,256),SHA2(b.option_value,256),a.autoload,b.autoload),256) AS fingerprint
+            FROM $t a JOIN $t b ON b.option_name=CONCAT('_transient_',SUBSTRING(a.option_name,20)) AND BINARY b.option_name=BINARY CONCAT('_transient_',SUBSTRING(a.option_name,20))
             WHERE a.option_id=%d AND BINARY LEFT(a.option_name,19)='_transient_timeout_'
             AND a.option_value REGEXP '^[0-9]{1,10}$' AND CAST(a.option_value AS UNSIGNED)>0 AND CAST(a.option_value AS UNSIGNED)<%d
             AND a.autoload IN ('no','off','auto-off') AND b.autoload IN ('no','off','auto-off')
@@ -263,7 +281,7 @@ final class DatabaseMaintenance
         list($table,$pk,$owner,$parent,$parentPk)=$m;
         $t=$this->table($table);$p=$this->table($parent);
         $r=$this->query("SELECT m.$owner AS owner,OCTET_LENGTH(m.meta_value)+OCTET_LENGTH(m.meta_key) AS bytes,
-            SHA2(CONCAT_WS(CHAR(0),m.$pk,m.$owner,m.meta_key,m.meta_value),256) AS fingerprint
+            SHA2(CONCAT_WS(CHAR(0),m.$pk,m.$owner,SHA2(m.meta_key,256),SHA2(m.meta_value,256)),256) AS fingerprint
             FROM $t m LEFT JOIN $p p ON p.$parentPk=m.$owner WHERE m.$pk=%d AND m.$owner>0 AND p.$parentPk IS NULL
             AND OCTET_LENGTH(m.meta_value)+OCTET_LENGTH(m.meta_key)<=%d LIMIT 1",array($id,self::MAX_VALUE_BYTES));
         if(count($r)!==1||!self::id($r[0]['owner']??null))return null;
@@ -285,7 +303,7 @@ final class DatabaseMaintenance
         $r=$this->query("SELECT t.taxonomy,0 AS bytes,SHA2(CONCAT_WS(CHAR(0),r.object_id,r.term_taxonomy_id,r.term_order,t.taxonomy,t.term_id),256) AS fingerprint
             FROM $rel r JOIN $tt t ON t.term_taxonomy_id=r.term_taxonomy_id JOIN $terms tm ON tm.term_id=t.term_id
             LEFT JOIN $posts p ON p.ID=r.object_id WHERE r.object_id=%d AND r.term_taxonomy_id=%d AND p.ID IS NULL LIMIT 1",array($id,$second));
-        if(count($r)!==1||!self::postTaxonomy((string)$r[0]['taxonomy']))return null;
+        if(count($r)!==1||!self::postTaxonomy((string)$r[0]['taxonomy'])||!$this->smallDependency('term_relationships','term_taxonomy_id',$second))return null;
         return self::item($r[0],$id,$second);
     }
     private function candidate(array $sel,int $id,int $second=0): ?array
@@ -300,8 +318,8 @@ final class DatabaseMaintenance
     private function tableInfo(string $key): array
     {
         $r=$this->query("SELECT TABLE_NAME,ENGINE,TABLE_COLLATION,DATA_LENGTH,INDEX_LENGTH,DATA_FREE FROM information_schema.TABLES
-            WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME=%s AND TABLE_TYPE='BASE TABLE' LIMIT 1",array($this->prefix.$key));
-        if(count($r)!==1)throw new \RuntimeException('restricted');
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s AND TABLE_TYPE='BASE TABLE' LIMIT 1",array($this->prefix.$key));
+        if(count($r)!==1||($r[0]['TABLE_NAME']??null)!==$this->prefix.$key)throw new \RuntimeException('restricted');
         $x=$r[0];$data=self::id($x['DATA_LENGTH']??null);$index=self::id($x['INDEX_LENGTH']??null);
         $engine=strtolower((string)($x['ENGINE']??''));
         if($data===null||$index===null||$data+$index>self::MAX_TABLE_BYTES||!in_array($engine,array('innodb','myisam'),true))
@@ -316,7 +334,7 @@ final class DatabaseMaintenance
             if($info['engine']!=='myisam')throw new \RuntimeException('repair_engine');
             $history=self::cleanHistory(self::decoded($this->rawOption(self::AUDIT)));
             $last=null;foreach(array_reverse($history) as $r)if($r['table']===$sel['table']){$last=$r;break;}
-            if(!$last||$last['operation']!=='check'||!$last['corruption']||time()-$last['at']>3600)
+            if(!$last||$last['operation']!=='check'||!$last['corruption']||time()-$last['at']>3600||$last['signature']!==hash('sha256',wp_json_encode($info)))
                 throw new \RuntimeException('repair_check');
         }
         return $info;
@@ -368,11 +386,11 @@ final class DatabaseMaintenance
             $names=$this->query("SELECT option_name FROM $t WHERE option_id IN (%d,%d) LIMIT 2",array($id,$second));
             // Conditional, single statement matching both exact records and
             // current expiry. Mirrors native expired-transient pair cleanup.
-            $n=$this->change("DELETE a,b FROM $t a JOIN $t b ON BINARY b.option_name=BINARY CONCAT('_transient_',SUBSTRING(a.option_name,20))
+            $n=$this->change("DELETE a,b FROM $t a JOIN $t b ON b.option_name=CONCAT('_transient_',SUBSTRING(a.option_name,20)) AND BINARY b.option_name=BINARY CONCAT('_transient_',SUBSTRING(a.option_name,20))
                 WHERE a.option_id=%d AND b.option_id=%d AND BINARY LEFT(a.option_name,19)='_transient_timeout_'
                 AND a.option_value REGEXP '^[0-9]{1,10}$' AND CAST(a.option_value AS UNSIGNED)>0 AND CAST(a.option_value AS UNSIGNED)<%d
                 AND a.autoload IN ('no','off','auto-off') AND b.autoload IN ('no','off','auto-off')
-                AND SHA2(CONCAT_WS(CHAR(0),a.option_id,b.option_id,a.option_name,b.option_name,a.option_value,b.option_value,a.autoload,b.autoload),256)=%s",
+                AND SHA2(CONCAT_WS(CHAR(0),a.option_id,b.option_id,a.option_name,b.option_name,SHA2(a.option_value,256),SHA2(b.option_value,256),a.autoload,b.autoload),256)=%s",
                 array($id,$second,time(),$hash));
             foreach($names as $r)if(is_string($r['option_name']??null))$this->clearOptionCache($r['option_name']);
             return $n===2&&!$this->exists('options','option_id',$id)&&!$this->exists('options','option_id',$second);
@@ -381,7 +399,7 @@ final class DatabaseMaintenance
         if($m){
             list($table,$pk,$owner,$parent,$parentPk,$cache)=$m;$t=$this->table($table);$p=$this->table($parent);
             $n=$this->change("DELETE m FROM $t m LEFT JOIN $p p ON p.$parentPk=m.$owner WHERE m.$pk=%d AND m.$owner=%d
-                AND p.$parentPk IS NULL AND SHA2(CONCAT_WS(CHAR(0),m.$pk,m.$owner,m.meta_key,m.meta_value),256)=%s",array($id,$second,$hash));
+                AND p.$parentPk IS NULL AND SHA2(CONCAT_WS(CHAR(0),m.$pk,m.$owner,SHA2(m.meta_key,256),SHA2(m.meta_value,256)),256)=%s",array($id,$second,$hash));
             wp_cache_delete($second,$cache);return $n===1&&!$this->exists($table,$pk,$id);
         }
         if($op==='orphan_relationships'){
@@ -392,7 +410,7 @@ final class DatabaseMaintenance
                 LEFT JOIN $posts p ON p.ID=r.object_id WHERE r.object_id=%d AND r.term_taxonomy_id=%d AND p.ID IS NULL
                 AND BINARY t.taxonomy=%s AND SHA2(CONCAT_WS(CHAR(0),r.object_id,r.term_taxonomy_id,r.term_order,t.taxonomy,t.term_id),256)=%s",array($id,$second,$tax,$hash));
             if($n!==1)return false;
-            wp_cache_delete($id,$tax.'_relationships');wp_update_term_count_now(array($second),$tax);
+            wp_cache_delete($id,$tax.'_relationships');if(!wp_update_term_count_now(array($second),$tax)||$this->db->last_error!=='')return false;
             return $this->scalar("SELECT object_id FROM $rel WHERE object_id=%d AND term_taxonomy_id=%d LIMIT 1",array($id,$second))===null;
         }
         return false;
@@ -422,10 +440,20 @@ final class DatabaseMaintenance
         try{
             $this->guard();
             $rows=$this->query(strtoupper($op).' TABLE '.$table.($op==='check'?' QUICK':''));
+            foreach($rows as $row){if(!is_string($row['Table']??null)||substr($row['Table'],-strlen('.'.$this->prefix.$sel['table']))!=='.'.$this->prefix.$sel['table'])throw new \RuntimeException('unavailable');}
             $result=self::classifyTable($rows,$op);
             $after=null;try{$after=$this->tableInfo($sel['table'])['bytes'];}catch(\Throwable $e){}
-            return array('state'=>$result['ok']?'completed':'attention','done'=>$result['ok']?1:0,'corruption'=>$result['corruption'],'before'=>$preview['bytes'],'after'=>$after);
+            return array('state'=>$result['ok']?'completed':'attention','done'=>$result['ok']?1:0,'corruption'=>$result['corruption'],'before'=>$preview['bytes'],'after'=>$after,'signature'=>hash('sha256',wp_json_encode($preview)));
         }finally{$this->change('SET SESSION lock_wait_timeout=%d',array($old));}
+    }
+    public function cancel(string $token): array
+    {
+        return $this->locked(function()use($token){
+            $raw=$this->rawOption(self::PLAN);$p=self::decoded($raw);
+            if(!self::validPlan($p)||!hash_equals($p['token'],$token)||$p['user']!==get_current_user_id())
+                throw new \RuntimeException('stale');
+            $this->guard();$this->consume($raw);return array();
+        });
     }
     public function execute(string $token,bool $confirmed,bool $backup): array
     {
@@ -452,7 +480,8 @@ final class DatabaseMaintenance
             // Unconfirmed interruption is never replayed automatically.
             $this->consume($raw);
             $r=array('token'=>$token,'operation'=>$sel['operation'],'state'=>'started','at'=>time(),'requested'=>count($p['items']),
-                'done'=>0,'table'=>$table?$sel['table']:'','corruption'=>false,'before'=>null,'after'=>null);
+                'done'=>0,'table'=>$table?$sel['table']:'','corruption'=>false,'before'=>null,'after'=>null,
+                'user'=>$p['user'],'keep'=>$sel['keep'],'next'=>$p['next'],'signature'=>'');
             $this->record($r);
             try{
                 if($table){$r=array_merge($r,$this->maintenance($sel,$p['items'][0]));}
