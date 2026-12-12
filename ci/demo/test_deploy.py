@@ -19,6 +19,20 @@ class Contract(unittest.TestCase):
         Client.verify_compact_overview(raw)
         for broken in (raw.replace(b'tabindex="0"',b'tabindex="-1"',1),raw.replace(b'data-overview-card="core"',b'data-overview-card="unknown"'),raw.replace(b'wpi_view=database',b'wpi_view=bad',1)):
             with self.assertRaises(Stop):Client.verify_compact_overview(broken)
+    def test_database_monitor_contract(self):
+        import hashlib
+        keys=("latency","activity","connections","running","slow","buffer","hits","locks","lock_rate","temporary","disk_temp","errors","read","write")
+        raw=('<section id="wpi-db-monitor" data-database-nonce="abcdef1234" data-endpoint="/wp-admin/admin.php?page=wp-internals&amp;wpi_view=database"><div class="wpi-db-actions" hidden><button data-db-start>Start</button><button data-db-stop disabled>Stop</button></div><p>Monitoring is off.</p><p>No observations yet</p>'+''.join('<button data-db-metric="'+k+'">Metric</button>' for k in keys)+''.join('<p>database.'+k+'</p>' for k in ("version","connection","tables","options","transients","revisions"))+'</section><script id="wp-internals-database-performance-js" src="/wp-content/plugins/wp-internals/assets/js/database-performance.js"></script>').encode()
+        client=Client();calls=[]
+        def read(target,*args,**kwargs):
+            self.assertFalse(args or kwargs);calls.append(target);return b"fixture"
+        client.request=read
+        assets={"database-performance.js":hashlib.sha256(b"fixture").hexdigest()}
+        client.verify_database_monitor(raw,Page(raw),assets)
+        self.assertEqual(calls,["https://btcy.eu/wp-content/plugins/wp-internals/assets/js/database-performance.js"])
+        for bad in (raw.replace(b'data-db-metric="locks"',b'data-db-metric="unknown"'),raw.replace(b'data-db-stop disabled',b'data-db-stop'),raw.replace(b'data-database-nonce="abcdef1234"',b'data-database-nonce=""')):
+            with self.assertRaises(Stop):client.verify_database_monitor(bad,Page(bad),assets)
+        self.assertEqual(len(calls),1)
     def test_login_classification(self):
         self.assertEqual(Client.login_result(b'<div id="login_error">The password you entered is incorrect.</div>'),"password rejected")
         self.assertEqual(Client.login_result(b'<div id="login_error">The username is not registered on this site.</div>'),"unknown account identifier")

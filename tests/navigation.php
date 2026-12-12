@@ -23,5 +23,5 @@ $_SERVER['HTTP_X_WPI_NAV_NONCE']='fixture';$_SERVER['REQUEST_METHOD']='POST';$_P
 try{Nav::serve($render);throw new LogicException('Expected route error');}catch(RuntimeException $e){expectNav($e->getCode()===400,'Denied cross-view POST');}
 expectNav($count===1,'Denied requests never render');
 Nav::complete('https://example.invalid/wp-admin/admin.php?page=wp-internals&wpi_run=saved');
-expectNav(strpos($result['location'],'wpi_run=saved')!==false&&$result['version']==='0.0.50','Native completion envelope');
+expectNav(strpos($result['location'],'wpi_run=saved')!==false&&$result['version']==='0.0.51','Native completion envelope');
 echo "PASS: UI-023 route/method/nonce/capability and completion contracts.\n";

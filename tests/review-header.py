@@ -28,6 +28,8 @@ def routes(tab,mode="empty",profile=""):
         if "wpi_run" in q:page_html=render(view,mode,"notice-"+q["wpi_run"][0])
         elif view=="overview" and (mode!="empty" or profile):page_html=render(view,mode,profile)
         else:page_html=htmls.get(view,htmls["overview"])
+        if urlparse(r.request.url).path.endswith("database-performance.js"):
+            r.fulfill(content_type="application/javascript",body=(ROOT/"wp-internals/assets/js/database-performance.js").read_text());return
         if urlparse(r.request.url).path.endswith("php-performance.js"):
             r.fulfill(content_type="application/javascript",body=PHP_SCRIPT); return
         if urlparse(r.request.url).path.endswith("core-scan.js"):

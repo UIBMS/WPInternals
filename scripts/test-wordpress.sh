@@ -85,7 +85,7 @@ custom_line="$(grep -nE "id=['\"]wp-internals-custom-css['\"]" "$work/admin.html
 admin_line="$(grep -nE "id=['\"]wp-internals-admin-css['\"]" "$work/admin.html" | head -n 1 | cut -d: -f1)"
 [[ "$framework_line" -lt "$custom_line" && "$custom_line" -lt "$admin_line" ]]
 grep -Fq 'wp-internals-navigation-js' "$work/admin.html"
-if grep -Eiq '<script[^>]+wp-internals/assets/js/(core-scan|infrastructure|component-advisory|php-performance)\.js' "$work/admin.html"; then
+if grep -Eiq '<script[^>]+wp-internals/assets/js/(core-scan|infrastructure|component-advisory|php-performance|database-performance)\.js' "$work/admin.html"; then
     echo "FAIL: unrelated module scripts loaded on Overview" >&2; exit 1
 fi
 # Authenticated read-only native screen fragments; no full WP admin chrome.
@@ -171,6 +171,19 @@ for id in database.version database.connection database.tables database.options 
 done
 grep -Fq 'Options and autoload payload' "$work/database.html"
 if grep -Fq 'wpi_ci_private_option_name' "$work/database.html"; then echo 'FAIL: private option name exposed'; exit 1; fi
+# POL-05: explicitly request a read-only observation from the authenticated native screen.
+db_nonce="$(sed -nE 's/.*data-database-nonce="([^"]+)".*/\1/p' "$work/database.html" | head -n 1)"
+[[ "$db_nonce" =~ ^[a-zA-Z0-9]+$ ]]
+grep -Fq 'wp-internals-database-performance-js' "$work/database.html"
+db_url="$dashboard&wpi_view=database"
+db_code="$(curl -sS --max-time 30 -b "$work/admin.cookies" -H 'X-WPI-Database-Observation: 1' -H "X-WPI-Database-Nonce: $db_nonce" -o /dev/null -w '%{http_code}' "$db_url")"
+[[ "$db_code" == 405 ]]
+db_code="$(curl -sS --max-time 30 -X POST -b "$work/admin.cookies" -H 'X-WPI-Database-Observation: 1' -H 'X-WPI-Database-Nonce: invalid' -o /dev/null -w '%{http_code}' "$db_url")"
+[[ "$db_code" == 403 ]]
+db_code="$(curl -sS --max-time 30 -X POST -b "$work/reader.cookies" -H 'X-WPI-Database-Observation: 1' -H "X-WPI-Database-Nonce: $db_nonce" -o /dev/null -w '%{http_code}' "$db_url")"
+[[ "$db_code" == 403 ]]
+curl -fsS --max-time 30 -X POST -b "$work/admin.cookies" -H 'X-WPI-Database-Observation: 1' -H "X-WPI-Database-Nonce: $db_nonce" "$db_url" -o "$work/database-monitor.json"
+php -r '$x=json_decode(file_get_contents($argv[1]),true);$s=$x["data"]["sample"]??[];if(($x["success"]??null)!==true||($s["state"]??null)!=="observed"||!isset($s["latency_ms"],$s["status"]["questions"],$s["limits"]["max_connections"])||isset($s["limits"]["hostname"]))exit(1);' "$work/database-monitor.json"
 wp_test eval-file "$root/tests/database-wordpress.php"
 # DIA-05 main acceptance: actual dedicated PHP and native Site Health routes.
 # All new writes and intercepted requests are confined to this disposable site.
