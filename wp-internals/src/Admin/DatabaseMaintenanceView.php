@@ -86,6 +86,65 @@ final class DatabaseMaintenanceView
     {
         foreach($keys as $op){?><div class="wpi-db-maint-choice"><label><input type="radio" name="operation" value="<?php self::e($op); ?>" required><strong><?php self::e(self::label($op)); ?></strong></label><small><?php self::e(self::t(self::LABELS[$op][1])); ?></small></div><?php }
     }
+    /** Display only the current bounded preview or retained, verified operation.
+     * A missing record is unknown, never a zero count or a clean database. */
+    private static function cleanupStatus(?array $plan,?array $last): array
+    {
+        if($plan){
+            $count=count($plan['items']);
+            return array('state'=>'preview','text'=>sprintf(self::t('%d eligible in this window'),$count),'at'=>$plan['at']);
+        }
+        if(!$last)return array('state'=>'unknown','text'=>self::t('No recorded result'),'at'=>null);
+        $done=$last['done'];$requested=$last['requested'];
+        $state=$last['state'];
+        $label=$state==='completed'?sprintf(self::t('%d removed in last operation'),$done):
+            ($state==='partial'?sprintf(self::t('%d of %d confirmed removed — partial'),$done,$requested):
+            sprintf(self::t('%d of %d confirmed removed — completion not confirmed'),$done,$requested));
+        return array('state'=>$state,'text'=>$label,'at'=>$last['at']);
+    }
+    private static function nextWindow(array $r): void
+    {
+        self::begin('preview');
+        foreach(array('operation'=>$r['operation'],'keep'=>(string)$r['keep'],'cursor'=>$r['next']) as $k=>$v)self::hidden($k,$v);
+        ?><button type="submit"><?php self::e(self::t('Preview next window')); ?></button></form><?php
+    }
+    private static function cleanupRows(?array $plan,array $history,?array $record): void
+    {
+        $latest=array();
+        foreach(array_reverse($history) as $r)if(in_array($r['operation'],Work::CLEAN,true)&&!isset($latest[$r['operation']]))$latest[$r['operation']]=$r;
+        ?><div class="wpi-db-cleanup-list"><?php
+        foreach(Work::CLEAN as $op){
+            $active=$plan&&($plan['selection']['operation']??null)===$op?$plan:null;
+            $last=$latest[$op]??null;
+            $status=self::cleanupStatus($active,$last);
+            $keep=$active?Work::id($active['selection']['keep']??null):($last?Work::id($last['keep']??null):null);
+            if($keep===null||$keep<1||$keep>50)$keep=5;
+            $id='wpi-cleanup-'.$op;
+            ?>
+            <section class="wpi-db-cleanup-row" id="<?php self::e($id); ?>" data-db-cleanup="<?php self::e($op); ?>" aria-labelledby="<?php self::e($id.'-title'); ?>">
+                <div class="wpi-db-cleanup-line">
+                    <div class="wpi-db-cleanup-description">
+                        <h3 id="<?php self::e($id.'-title'); ?>"><?php self::e(self::label($op)); ?></h3>
+                        <small><?php self::e(self::t(self::LABELS[$op][1])); ?></small>
+                    </div>
+                    <div class="wpi-db-cleanup-status" data-db-cleanup-status="<?php self::e($status['state']); ?>" tabindex="-1">
+                        <strong><?php self::e($status['text']); ?></strong>
+                        <?php if($status['at']!==null): ?><small><?php self::e(gmdate('Y-m-d H:i:s',$status['at']).' UTC'); ?></small><?php endif; ?>
+                    </div>
+                    <div class="wpi-db-cleanup-action">
+                        <?php self::begin('preview');self::hidden('operation',$op); ?>
+                        <?php if($op==='revisions'): ?><label class="wpi-db-cleanup-retention" for="<?php self::e($id.'-keep'); ?>"><?php self::e(self::t('Keep revisions')); ?> <input id="<?php self::e($id.'-keep'); ?>" name="keep" type="number" min="1" max="50" value="<?php self::e($keep); ?>" required></label><?php endif; ?>
+                        <button id="<?php self::e($id.'-button'); ?>" type="submit" class="primary" data-db-cleanup-button="<?php self::e($op); ?>" aria-label="<?php self::e(self::t('Preview cleanup').' — '.self::label($op)); ?>"><?php self::e(self::t('Review & clean')); ?></button>
+                        </form>
+                    </div>
+                </div>
+                <?php if($active)self::preview($active); ?>
+                <?php if(!$plan&&$record&&$last&&$last['token']===$record['token']&&$record['operation']===$op&&$record['state']==='completed'&&$record['next']!==''&&$record['user']===get_current_user_id()): ?>
+                    <div class="wpi-db-cleanup-next"><small><?php self::e(self::t('Continue through the next bounded window, or start a fresh review above.')); ?></small><?php self::nextWindow($record); ?></div>
+                <?php endif; ?>
+            </section>
+        <?php } ?></div><?php
+    }
     public static function render(): void
     {
         ?>
@@ -100,12 +159,10 @@ final class DatabaseMaintenanceView
                 if(is_string($result)&&$result!==''): ?>
                 <p class="wpi-notice" role="status"<?php if($result==='completed')echo ' data-wpi-success'; ?>><?php self::e(self::message($result)); ?></p>
             <?php endif; ?>
-            <details class="wpi-db-maint-group"<?php if($plan&&!in_array($plan['selection']['operation']??'',Work::MAINT,true))echo ' open'; ?>><summary><?php self::e(self::t('Cleanup manager')); ?></summary>
-                <p><?php self::e(self::t('Scan a bounded primary-key window and preview up to eight matching targets at a time. Results are not a full database count. Published content, attachments, custom post types and network data are excluded from post deletion. Parents with children or comments and larger dependent sets require native WordPress review.')); ?></p>
-                <?php self::begin('preview'); ?>
-                <div class="wpi-db-maint-choices"><?php self::choices(Work::CLEAN); ?></div>
-                <div class="cluster"><label><?php self::e(self::t('Regular revisions to retain per post')); ?> <input name="keep" type="number" min="1" max="50" value="5" required></label><button type="submit"><?php self::e(self::t('Preview cleanup')); ?></button></div>
-                </form>
+            <details class="wpi-db-maint-group" id="wpi-db-cleanup-manager" open><summary><?php self::e(self::t('Cleanup manager')); ?></summary>
+                <p><?php self::e(self::t('Choose a cleanup action. Each button prepares its own preview; confirm the exact targets before deleting. Results refresh after your action, not through background scans. Counts refer to the current bounded window or last operation, not the whole database.')); ?></p>
+                <?php self::cleanupRows($plan,$history,$record); ?>
+                <p class="wpi-muted"><?php self::e(self::t('Published content, attachments, custom post types and network data are excluded from post deletion. Parents with children or comments and larger dependent sets require native WordPress review.')); ?></p>
             </details>
             <details class="wpi-db-maint-group"<?php if($plan&&in_array($plan['selection']['operation']??'',Work::MAINT,true))echo ' open'; ?>><summary><?php self::e(self::t('Table maintenance')); ?></summary>
                 <p><?php self::e(self::t('Choose one of ten known site tables, up to 32 MiB of estimated data and indexes, on InnoDB or MyISAM. Commands may block traffic or run longer than the browser request. No arbitrary SQL, plugin tables, table conversion or automatic index changes.')); ?></p>
@@ -114,8 +171,8 @@ final class DatabaseMaintenanceView
                 <div class="cluster"><label><?php self::e(self::t('Site table')); ?> <select name="table"><?php foreach(Work::TABLES as $table): ?><option value="<?php self::e($table); ?>"><?php self::e($table); ?></option><?php endforeach; ?></select></label><button type="submit"><?php self::e(self::t('Preview table action')); ?></button></div>
                 </form>
             </details>
-            <?php if($plan)self::preview($plan); ?>
-            <?php self::history($history,$record!==null);if($record&&$record['state']==='completed'&&$record['next']!==''&&$record['user']===get_current_user_id()&&!$plan){self::begin('preview');foreach(array('operation'=>$record['operation'],'keep'=>(string)$record['keep'],'cursor'=>$record['next']) as $k=>$v)self::hidden($k,$v); ?><button type="submit"><?php self::e(self::t('Preview next window')); ?></button></form><?php } ?>
+            <?php if($plan&&in_array($plan['selection']['operation']??null,Work::MAINT,true))self::preview($plan); ?>
+            <?php self::history($history,$record!==null); ?>
             <details><summary><?php self::e(self::t('Safety and coverage')); ?></summary>
                 <p><?php self::e(self::t('Keep a current, independently restorable full-site/database backup before confirming. This tool does not create or verify backups. Use a quiet maintenance window; native deletion hooks and table operations may have effects beyond a selected row. Row payload estimates exclude indexes, related rows and filesystem space. Physical disk recovery is not guaranteed. A consumed preview cannot be replayed. Interrupted or partial operations require inspection and a fresh preview.')); ?></p>
                 <p><?php self::e(self::t('Unknown/custom taxonomies and plugin tables are not deleted. Autoload changes, index changes, engine conversion and collation changes require separate review.')); ?></p>
@@ -130,7 +187,7 @@ final class DatabaseMaintenanceView
         foreach($items as $r){$n=Work::id($r['bytes']??null);if($n===null)return;$bytes+=$n;}
         ?>
         <section class="wpi-db-maint-preview stack" data-db-maint-preview>
-            <h3><?php self::e(self::t('Review').' — '.self::label($op)); ?></h3>
+            <h3 data-db-maint-review-heading tabindex="-1"><?php self::e(self::t('Review').' — '.self::label($op)); ?></h3>
             <p class="wpi-muted"><?php self::e(self::t('Preview created').' '.gmdate('Y-m-d H:i:s',$p['at']).' UTC · '.self::t('Valid for five minutes.')); ?></p>
             <?php if($table&&count($items)===1): $r=$items[0]; ?>
                 <p><?php self::e($sel['table'].' · '.($r['engine']??'').' · '.number_format($bytes/1048576,2).' MiB'); ?></p>

@@ -290,7 +290,9 @@ with sync_playwright() as p:
                     assert page.locator('#wpi-db-monitor [data-db-start]').is_hidden()
                     assert page.locator('#wpi-db-monitor [data-db-stop]').is_disabled()
                     assert page.locator('#wpi-db-maintenance').count()==1
-                    assert page.locator('#wpi-db-maintenance form').count()==2
+                    assert page.locator('#wpi-db-maintenance form').count()==12
+                    assert page.locator('#wpi-db-cleanup-manager [data-db-cleanup-button]').count()==11
+                    assert page.locator('#wpi-db-cleanup-manager input[type=radio]').count()==0
                     assert page.locator('#wpi-db-maintenance [data-db-maint-execute]').count()==0
                 if view=='runtime':
                     assert page.locator('#wpi-php-state[role="status"]').count()==1
