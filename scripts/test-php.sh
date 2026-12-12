@@ -31,3 +31,5 @@ php "$root/tests/navigation.php"
 
 php "$root/tests/php-performance.php"
 php "$root/tests/php-passive.php"
+
+php "$root/tests/database-performance.php"

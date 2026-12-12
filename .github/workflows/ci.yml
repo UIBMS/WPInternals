@@ -242,6 +242,7 @@ jobs:
           WPI_REVIEW_OUTPUT: ${{ runner.temp }}/wpi-review
         run: |
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-php-performance.py
+          "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-database-performance.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-header.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review-navigation.py
           "$RUNNER_TEMP/wpi-browser/bin/python" tests/review.py

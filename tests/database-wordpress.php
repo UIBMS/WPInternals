@@ -62,3 +62,12 @@ foreach (DatabaseCheck::IDS as $id) {
     db_expect(in_array($result['status'], array('information','optimization'), true), 'Repeat measurement: ' . $id);
 }
 WP_CLI::success('DIA-04: real authorized measurements, non-default site prefix, bounded query/row samples, privacy, retention and no cleanup.');
+
+require_once WP_PLUGIN_DIR.'/wp-internals/src/Diagnostics/DatabasePerformance.php';
+$before=$wpdb->num_queries;
+$sample=\UIBMS\WPInternals\Diagnostics\DatabasePerformance::collect($wpdb);
+db_expect($wpdb->num_queries-$before===3,'POL-05 native observation has exactly three explicit read queries');
+db_expect($sample['state']==='observed'&&isset($sample['latency_ms'],$sample['status']['questions'],$sample['status']['threads_connected'],$sample['status']['uptime'],$sample['limits']['max_connections']),'POL-05 native MySQL/MariaDB status and connection observed');
+db_expect($sample['status']['questions']>=0&&$sample['limits']['max_connections']>0,'POL-05 numeric aggregate values');
+db_expect(!isset($sample['hostname'],$sample['server_id'],$sample['server_uuid'],$sample['version'])&&!isset($sample['limits']['hostname']),'POL-05 no backend identifier returned');
+WP_CLI::success('POL-05: native database status on real disposable engine, three read-only queries.');

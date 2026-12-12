@@ -283,7 +283,12 @@ with sync_playwright() as p:
                 if mode=='restricted':
                     assert page.locator('.wpi-notice[role="status"]').count()==1
                     assert 'Diagnostic storage is unavailable or restricted' in page.locator('.wpi-notice[role="status"]').inner_text()
-                    assert page.get_by_role('status').count()==(2 if view=='runtime' else 1)
+                    assert page.get_by_role('status').count()==(2 if view in ('runtime','database') else 1)
+                if view=='database':
+                    assert page.locator('#wpi-db-monitor [data-db-state][role="status"]').count()==1
+                    assert page.locator('#wpi-db-monitor [data-db-state]').inner_text()=='Monitoring is off.'
+                    assert page.locator('#wpi-db-monitor [data-db-start]').is_hidden()
+                    assert page.locator('#wpi-db-monitor [data-db-stop]').is_disabled()
                 if view=='runtime':
                     assert page.locator('#wpi-php-state[role="status"]').count()==1
                     assert 'Awaiting observations' in page.locator('#wpi-php-state').inner_text()
