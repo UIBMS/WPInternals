@@ -186,6 +186,13 @@ curl -fsS --max-time 30 -X POST -b "$work/admin.cookies" -H 'X-WPI-Database-Obse
 php -r '$x=json_decode(file_get_contents($argv[1]),true);$s=$x["data"]["sample"]??[];if(($x["success"]??null)!==true||($s["state"]??null)!=="observed"||!isset($s["latency_ms"],$s["status"]["questions"],$s["limits"]["max_connections"])||isset($s["limits"]["hostname"]))exit(1);' "$work/database-monitor.json"
 wp_test eval-file "$root/tests/database-wordpress.php"
 wp_test eval-file "$root/tests/database-maintenance-wordpress.php"
+# POL-06 cleanup forms expose independent preview actions, not radio selection.
+for op in transients spam trash_comments auto_drafts trash_posts revisions autosaves orphan_postmeta orphan_commentmeta orphan_termmeta orphan_relationships; do
+    grep -Fq "data-db-cleanup=\"$op\"" "$work/database.html"
+    grep -Fq "data-db-cleanup-button=\"$op\"" "$work/database.html"
+done
+[[ "$(grep -o 'type="radio" name="operation"' "$work/database.html" | wc -l)" -eq 4 ]]
+grep -Fq 'No recorded result' "$work/database.html"
 # POL-06 native HTTP authorization and actual selected-table preview/execute.
 maintenance_nonce="$(sed -nE 's/.*name="wpi_db_intent" value="preview"><input type="hidden" name="wpi_nonce" value="([^"]+)".*/\1/p' "$work/database.html" | head -n 1)"
 [[ "$maintenance_nonce" =~ ^[a-zA-Z0-9]+$ ]]
