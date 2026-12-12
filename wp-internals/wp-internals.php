@@ -2,7 +2,7 @@
 /**
  * Plugin Name: WP Internals by UIBMS
  * Description: WordPress diagnostics, optimization and repair. On-demand and optional scheduled diagnostics.
- * Version: 0.0.51
+ * Version: 0.0.52
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: UIBMS
@@ -105,4 +105,9 @@ add_action('admin_post_wpi_automation',static function(){
 add_action('admin_post_wpi_component_work',static function(){
     require_once __DIR__.'/src/Admin/ComponentActions.php';
     Admin\ComponentActions::handle();
+});
+
+add_action('admin_post_wpi_database_maintenance',static function(){
+    require_once __DIR__.'/src/Admin/DatabaseMaintenanceView.php';
+    Admin\DatabaseMaintenanceView::handle();
 });
