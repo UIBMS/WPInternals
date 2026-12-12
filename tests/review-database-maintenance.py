@@ -119,7 +119,7 @@ with sync_playwright() as pw:
     row.locator("[data-db-cleanup-button]").click()
     expect(row.locator("[data-db-maint-preview]")).to_be_visible()
     expect(row.locator("[data-db-cleanup-status]")).to_contain_text("2 eligible in this window")
-    expect(row.locator("[name=keep]")).to_have_value("3")
+    expect(row.locator("input[type=number][name=keep]")).to_have_value("3")
     expect(row.locator("[data-db-maint-review-heading]")).to_be_focused()
     assert len(posts)==1
     root.locator("[data-db-maint-execute]").click();assert len(posts)==1
