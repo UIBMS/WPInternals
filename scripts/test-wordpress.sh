@@ -185,6 +185,35 @@ db_code="$(curl -sS --max-time 30 -X POST -b "$work/reader.cookies" -H 'X-WPI-Da
 curl -fsS --max-time 30 -X POST -b "$work/admin.cookies" -H 'X-WPI-Database-Observation: 1' -H "X-WPI-Database-Nonce: $db_nonce" "$db_url" -o "$work/database-monitor.json"
 php -r '$x=json_decode(file_get_contents($argv[1]),true);$s=$x["data"]["sample"]??[];if(($x["success"]??null)!==true||($s["state"]??null)!=="observed"||!isset($s["latency_ms"],$s["status"]["questions"],$s["limits"]["max_connections"])||isset($s["limits"]["hostname"]))exit(1);' "$work/database-monitor.json"
 wp_test eval-file "$root/tests/database-wordpress.php"
+wp_test eval-file "$root/tests/database-maintenance-wordpress.php"
+# POL-06 native HTTP authorization and actual selected-table preview/execute.
+maintenance_nonce="$(sed -nE 's/.*name="wpi_db_intent" value="preview"><input type="hidden" name="wpi_nonce" value="([^"]+)".*/\1/p' "$work/database.html" | head -n 1)"
+[[ "$maintenance_nonce" =~ ^[a-zA-Z0-9]+$ ]]
+payload='action=wpi_database_maintenance&wpi_db_intent=preview&operation=check&table=links'
+status="$(curl -sS --max-time 30 -b "$work/reader.cookies" --data "$payload&wpi_nonce=$maintenance_nonce" -o /dev/null -w '%{http_code}' "$post")"
+[[ "$status" == 403 ]]
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" --data "$payload&wpi_nonce=invalid" -o /dev/null -w '%{http_code}' "$post")"
+[[ "$status" == 403 ]]
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" -o /dev/null -w '%{http_code}' "$post?action=wpi_database_maintenance")"
+[[ "$status" == 405 ]]
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" --data "$payload&wpi_nonce=$maintenance_nonce" -D "$work/maintenance.headers" -o /dev/null -w '%{http_code}' "$post")"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_db_result=preview' "$work/maintenance.headers"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$db_url&wpi_db_result=preview" -o "$work/maintenance-preview.html"
+grep -Fq 'data-db-maint-preview' "$work/maintenance-preview.html"
+execute_nonce="$(sed -nE 's/.*name="wpi_db_intent" value="execute"><input type="hidden" name="wpi_nonce" value="([^"]+)".*/\1/p' "$work/maintenance-preview.html" | head -n 1)"
+plan_token="$(sed -nE 's/.*name="wpi_db_intent" value="execute".*name="wpi_db_token" value="([a-f0-9]{48})".*/\1/p' "$work/maintenance-preview.html" | head -n 1)"
+[[ "$execute_nonce" =~ ^[a-zA-Z0-9]+$ && "$plan_token" =~ ^[a-f0-9]{48}$ ]]
+execute="action=wpi_database_maintenance&wpi_db_intent=execute&wpi_nonce=$execute_nonce&wpi_db_token=$plan_token&wpi_db_confirm=1"
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" --data "$execute" -D "$work/maintenance-denied.headers" -o /dev/null -w '%{http_code}' "$post")"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_db_result=confirmation' "$work/maintenance-denied.headers"
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" --data "$execute&wpi_db_backup=1" -D "$work/maintenance-done.headers" -o /dev/null -w '%{http_code}' "$post")"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_db_result=completed' "$work/maintenance-done.headers"
+status="$(curl -sS --max-time 30 -b "$work/admin.cookies" --data "$execute&wpi_db_backup=1" -D "$work/maintenance-replay.headers" -o /dev/null -w '%{http_code}' "$post")"
+[[ "$status" == 303 ]] && grep -Eiq '^location: .*wpi_db_result=stale' "$work/maintenance-replay.headers"
+curl -fsS --max-time 30 -b "$work/admin.cookies" "$db_url&wpi_db_result=completed&wpi_db_record=$plan_token" -o "$work/maintenance-result.html"
+grep -Fq 'The selected operation was verified.' "$work/maintenance-result.html"
+grep -Fq '1 / 1' "$work/maintenance-result.html"
+echo 'PASS: POL-06 authenticated native preview, backup confirmation, execution result, replay rejection and retained audit.'
 # DIA-05 main acceptance: actual dedicated PHP and native Site Health routes.
 # All new writes and intercepted requests are confined to this disposable site.
 wp_test eval-file "$root/tests/runtime-health-wordpress.php" before

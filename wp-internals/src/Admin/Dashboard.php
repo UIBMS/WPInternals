@@ -419,7 +419,7 @@ final class Dashboard
                 ?>
                 <?php elseif (isset($modules[$active])) : $module = $modules[$active]; ?>
                     <section class="panel wpi-module-hero"><div class="wpi-module-intro"><span class="wpi-module-icon"><?php self::icon($active); ?></span><div><h2><?php echo esc_html($module['title']); ?></h2><p><?php echo esc_html($module['intro']); ?></p></div></div><?php self::form($active, $module['action']); ?></section>
-                    <?php if($active==='database'){require_once __DIR__.'/DatabaseTaskManager.php';DatabaseTaskManager::render();} ?>
+                    <?php if($active==='database'){require_once __DIR__.'/DatabaseTaskManager.php';DatabaseTaskManager::render();require_once __DIR__.'/DatabaseMaintenanceView.php';DatabaseMaintenanceView::render();} ?>
                     <?php self::diagnosticSummary($groups[$active]); self::diagnosticWorkspace($groups[$active], __('Latest findings', 'wp-internals'), __('Run the check above to start reviewing this area.', 'wp-internals')); ?>
 
                 <?php elseif ($active==='findings' && ($_GET['wpi_tab']??'')==='history') : require_once __DIR__.'/History.php'; History::render(); ?>
